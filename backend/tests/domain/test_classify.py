@@ -1,0 +1,171 @@
+"""Boundary tests for rule.md section 7 (STORY-03 AC 1-6)."""
+
+import pytest
+
+from truckwx.domain.classify import (
+    WeatherSample,
+    classify,
+    classify_rain,
+    classify_snow,
+    classify_wind,
+)
+from truckwx.domain.risk import Driver, RiskLevel, UnknownReason
+from truckwx.domain.thresholds import CHECKPOINT_INTERVALS_MI, DEFAULT_INTERVAL_MI
+
+LOW = RiskLevel.LOW
+MODERATE = RiskLevel.MODERATE
+HIGH = RiskLevel.HIGH
+SEVERE = RiskLevel.SEVERE
+NO_TRAVEL = RiskLevel.NO_TRAVEL
+
+
+@pytest.mark.parametrize(
+    ("mph", "expected"),
+    [
+        (24.9, LOW),
+        (25, MODERATE),
+        (34.9, MODERATE),
+        (35, HIGH),
+        (44.9, HIGH),
+        (45, SEVERE),
+        (54.9, SEVERE),
+        (55, NO_TRAVEL),
+    ],
+)
+def test_wind_bands_without_load(mph: float, expected: RiskLevel) -> None:
+    assert classify_wind(mph, 0) == (expected, False)
+
+
+@pytest.mark.parametrize(
+    ("in_hr", "expected"),
+    [
+        (0.099, LOW),
+        (0.10, MODERATE),
+        (0.25, HIGH),
+        (0.50, SEVERE),
+        (1.00, SEVERE),
+        (1.01, NO_TRAVEL),
+    ],
+)
+def test_rain_bands(in_hr: float, expected: RiskLevel) -> None:
+    assert classify_rain(in_hr) is expected
+
+
+@pytest.mark.parametrize(
+    ("in_hr", "expected"),
+    [
+        (0.49, LOW),
+        (0.5, MODERATE),
+        (1.0, HIGH),
+        (2.0, SEVERE),
+        (3.0, SEVERE),
+        (3.01, NO_TRAVEL),
+    ],
+)
+def test_snow_bands(in_hr: float, expected: RiskLevel) -> None:
+    assert classify_snow(in_hr) is expected
+
+
+@pytest.mark.parametrize(
+    ("mph", "load_lb", "expected", "escalated"),
+    [
+        (45, 30_000, SEVERE, False),
+        (45, 30_001, NO_TRAVEL, True),
+        (54.9, 30_000, SEVERE, False),
+        (54.9, 30_001, NO_TRAVEL, True),
+        (35, 40_000, HIGH, False),
+        (35, 40_001, SEVERE, True),
+        (44.9, 40_000, HIGH, False),
+        (44.9, 40_001, SEVERE, True),
+        (55, 0, NO_TRAVEL, False),
+        (55, 30_000, NO_TRAVEL, False),
+        (55, 80_000, NO_TRAVEL, False),
+        (45, 40_001, NO_TRAVEL, True),
+        (34.9, 80_000, MODERATE, False),
+    ],
+)
+def test_wind_load_rules(mph: float, load_lb: int, expected: RiskLevel, escalated: bool) -> None:
+    assert classify_wind(mph, load_lb) == (expected, escalated)
+
+    result = classify(WeatherSample(wind_mph=mph, rain_in_hr=0, snow_in_hr=0), load_lb)
+    assert result.level is expected
+    assert result.load_escalated is escalated
+
+
+def test_max_of_names_the_single_driver() -> None:
+    result = classify(WeatherSample(wind_mph=20, rain_in_hr=0.30, snow_in_hr=0.6), 0)
+
+    assert result.level is HIGH
+    assert result.drivers == (Driver.RAIN,)
+    assert (result.wind_level, result.rain_level, result.snow_level) == (LOW, HIGH, MODERATE)
+    assert result.unknown_reason is None
+
+
+def test_equal_levels_list_every_contributing_driver() -> None:
+    result = classify(WeatherSample(wind_mph=36, rain_in_hr=0.30, snow_in_hr=1.5), 0)
+
+    assert result.level is HIGH
+    assert result.drivers == (Driver.WIND, Driver.RAIN, Driver.SNOW)
+
+
+def test_load_escalation_counts_only_when_wind_drives_the_level() -> None:
+    sample = WeatherSample(wind_mph=40, rain_in_hr=1.01, snow_in_hr=0)
+
+    result = classify(sample, 42_000)
+
+    assert result.wind_level is SEVERE
+    assert result.level is NO_TRAVEL
+    assert result.drivers == (Driver.RAIN,)
+    assert result.load_escalated is False
+
+
+def test_escalated_wind_tied_with_rain_is_reported_as_load_escalated() -> None:
+    result = classify(WeatherSample(wind_mph=47, rain_in_hr=1.5, snow_in_hr=0), 42_000)
+
+    assert result.level is NO_TRAVEL
+    assert result.drivers == (Driver.WIND, Driver.RAIN)
+    assert result.load_escalated is True
+
+
+def test_partial_data_with_known_no_travel_is_no_travel() -> None:
+    result = classify(WeatherSample(wind_mph=None, rain_in_hr=1.01, snow_in_hr=None), 0)
+
+    assert result.level is NO_TRAVEL
+    assert result.drivers == (Driver.RAIN,)
+    assert result.wind_level is None
+    assert result.unknown_reason is None
+
+
+def test_partial_data_below_no_travel_is_unknown() -> None:
+    result = classify(WeatherSample(wind_mph=None, rain_in_hr=0.50, snow_in_hr=0), 0)
+
+    assert result.level is None
+    assert result.unknown_reason == "forecast_unavailable"
+    assert result.unknown_reason is UnknownReason.FORECAST_UNAVAILABLE
+    assert result.drivers == ()
+    # Known per-variable levels stay available for the checkpoint detail.
+    assert (result.rain_level, result.snow_level) == (SEVERE, LOW)
+
+
+def test_missing_wind_hides_a_load_escalation() -> None:
+    result = classify(WeatherSample(wind_mph=50, rain_in_hr=None, snow_in_hr=0), 0)
+
+    assert result.level is None
+    assert result.load_escalated is False
+
+
+def test_all_missing_is_unknown() -> None:
+    result = classify(WeatherSample(wind_mph=None, rain_in_hr=None, snow_in_hr=None), 80_000)
+
+    assert result.level is None
+    assert result.unknown_reason is UnknownReason.FORECAST_UNAVAILABLE
+
+
+def test_risk_score_scale() -> None:
+    # A-15: the enum value is the average-risk score, ordered LOW < ... < NO_TRAVEL.
+    assert [int(level) for level in RiskLevel] == [0, 1, 2, 3, 4]
+    assert sorted(RiskLevel) == [LOW, MODERATE, HIGH, SEVERE, NO_TRAVEL]
+
+
+def test_default_interval_is_selectable() -> None:
+    assert DEFAULT_INTERVAL_MI in CHECKPOINT_INTERVALS_MI

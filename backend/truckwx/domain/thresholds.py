@@ -1,0 +1,46 @@
+"""Every number from the brief, defined once (rule.md section 7).
+
+No other backend or frontend file re-types these values. Bands are lower-bound inclusive;
+the brief's "No Travel >" bounds for rain and snow are strict, so the top value stays Severe.
+"""
+
+from typing import Final
+
+# Wind (sustained 10 m wind, mph, A-01): inclusive lower bound of each band.
+WIND_MODERATE_MPH: Final = 25.0
+WIND_HIGH_MPH: Final = 35.0
+WIND_SEVERE_MPH: Final = 45.0
+WIND_NO_TRAVEL_MPH: Final = 55.0
+
+# Rain (liquid only, in/hr, A-02): inclusive lower bounds, then a strict No Travel bound.
+RAIN_MODERATE_IN_HR: Final = 0.10
+RAIN_HIGH_IN_HR: Final = 0.25
+RAIN_SEVERE_IN_HR: Final = 0.50
+RAIN_NO_TRAVEL_ABOVE_IN_HR: Final = 1.00
+
+# Snowfall (in/hr): inclusive lower bounds, then a strict No Travel bound.
+SNOW_MODERATE_IN_HR: Final = 0.5
+SNOW_HIGH_IN_HR: Final = 1.0
+SNOW_SEVERE_IN_HR: Final = 2.0
+SNOW_NO_TRAVEL_ABOVE_IN_HR: Final = 3.0
+
+# Load rules (cargo lb, A-04), strict ">" as the brief writes them.
+LOAD_NO_TRAVEL_ABOVE_LB: Final = 30_000  # with wind in the Severe band
+LOAD_SEVERE_ABOVE_LB: Final = 40_000  # with wind in the High band
+
+# Accepted cargo weight (FR-03). The cap catches typos; it is not a legal limit.
+LOAD_MIN_LB: Final = 0
+LOAD_MAX_LB: Final = 80_000
+
+# Gross weight of the truck profile used for routing, so routes fit any cargo (C-3).
+TRUCK_GROSS_LB: Final = 80_000
+
+# Checkpoint spacing along a route (FR-04).
+CHECKPOINT_INTERVALS_MI: Final = (10, 25, 50)
+DEFAULT_INTERVAL_MI: Final = 25
+
+# Heatmap corridor half-width around the routes (A-11).
+CORRIDOR_HALF_WIDTH_MI: Final = 30
+
+# Share of UNKNOWN miles above which a recommendation is low confidence (FR-13).
+LOW_CONFIDENCE_UNKNOWN_SHARE: Final = 0.10
