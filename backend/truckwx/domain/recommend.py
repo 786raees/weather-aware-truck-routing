@@ -13,6 +13,8 @@ from truckwx.domain.thresholds import AVG_RISK_DECIMALS, LOW_CONFIDENCE_UNKNOWN_
 class DecidingKey(StrEnum):
     """The first sort-key field on which the winner beats another route."""
 
+    # The other route has no forecast at all, so it is never compared on weather (A-16).
+    NO_FORECAST = "no_forecast"
     NO_TRAVEL = "no_travel"
     SEVERE = "severe"
     HIGH = "high"
@@ -30,11 +32,12 @@ class State(StrEnum):
     WITHHELD = "withheld"
 
 
-# (No Travel mi, Severe mi, High mi, average risk, duration s, label index).
-SortKey = tuple[float, float, float, float, float, int]
+# (no forecast, No Travel mi, Severe mi, High mi, average risk, duration s, label index).
+SortKey = tuple[bool, float, float, float, float, float, int]
 
 # The DecidingKey of each SortKey field before the label index, in order.
 _FIELDS = (
+    DecidingKey.NO_FORECAST,
     DecidingKey.NO_TRAVEL,
     DecidingKey.SEVERE,
     DecidingKey.HIGH,
@@ -46,11 +49,15 @@ _FIELDS = (
 def sort_key(summary: RouteSummary, label_index: int) -> SortKey:
     """Lower sorts first. UNKNOWN miles count in no field (A-16).
 
-    A route with no known mile has an undefined average and sorts last on it (R5).
+    A route with no known mile sorts after every route with any forecast, whatever their
+    miles (A-16, R5): its zero No Travel, Severe and High miles say nothing about its risk.
     """
     miles = summary.miles_by_level
+    no_forecast = summary.avg_risk is None
+    # Any constant works: a no-forecast route only ever meets other no-forecast routes here.
     avg_key = math.inf if summary.avg_risk is None else round(summary.avg_risk, AVG_RISK_DECIMALS)
     return (
+        no_forecast,
         round_mi(miles[RiskLevel.NO_TRAVEL]),
         round_mi(miles[RiskLevel.SEVERE]),
         round_mi(miles[RiskLevel.HIGH]),

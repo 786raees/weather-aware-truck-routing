@@ -135,14 +135,39 @@ def test_a_route_without_any_forecast_ranks_last() -> None:
     c = summary(moderate=300, low=300, duration_s=SLOW)
     result = recommend([a, b, c])
     assert result.order == (2, 1, 0)
-    assert result.deciding == (DecidingKey.AVG_RISK, DecidingKey.AVG_RISK)
+    assert result.deciding == (DecidingKey.AVG_RISK, DecidingKey.NO_FORECAST)
     assert result.state is State.RECOMMENDED
     assert result.low_confidence
 
 
-def test_sort_key_uses_infinity_for_an_undefined_average() -> None:
-    assert sort_key(summary(unknown=100), 2) == (0, 0, 0, math.inf, 36_000, 2)
+def test_no_forecast_ranks_after_routes_with_severe_and_high_miles() -> None:
+    # A-16 beats the bare sort key: A's 0 Severe/High miles are not known to be safe.
+    a = summary(unknown=600, duration_s=1)
+    b = summary(severe=50, low=550)
+    c = summary(high=50, low=550)
+    result = recommend([a, b, c])
+    assert result.order == (2, 1, 0)
+    assert result.deciding == (DecidingKey.SEVERE, DecidingKey.NO_FORECAST)
+
+
+def test_no_forecast_ranks_after_no_travel_miles() -> None:
+    result = recommend([summary(unknown=600), summary(nt=600)])
+    assert result.order == (1, 0)
+    assert result.deciding == (DecidingKey.NO_FORECAST,)
+    assert result.state is State.RECOMMENDED
+
+
+def test_partial_forecast_still_ranks_on_its_known_miles() -> None:
+    # Only a route with no known mile at all is set apart; 1 known Low mile is enough.
+    result = recommend([summary(severe=50, low=550), summary(low=1, unknown=599)])
+    assert result.order == (1, 0)
+    assert result.deciding == (DecidingKey.SEVERE,)
+
+
+def test_sort_key_puts_no_forecast_first() -> None:
+    assert sort_key(summary(unknown=100), 2) == (True, 0, 0, 0, math.inf, 36_000, 2)
     assert sort_key(summary(nt=1.26, severe=2.34, high=3.46, low=10, avg=1.234), 0) == (
+        False,
         1.3,
         2.3,
         3.5,
@@ -155,19 +180,20 @@ def test_sort_key_uses_infinity_for_an_undefined_average() -> None:
 @pytest.mark.parametrize(
     ("other", "key"),
     [
-        ((1, 0, 0, 0, 0, 1), DecidingKey.NO_TRAVEL),
-        ((0, 1, 0, 0, 0, 1), DecidingKey.SEVERE),
-        ((0, 0, 1, 0, 0, 1), DecidingKey.HIGH),
-        ((0, 0, 0, 1, 0, 1), DecidingKey.AVG_RISK),
-        ((0, 0, 0, 0, 1, 1), DecidingKey.DURATION),
-        ((0, 0, 0, 0, 0, 1), DecidingKey.TIE),
-        ((1, 1, 1, 1, 1, 1), DecidingKey.NO_TRAVEL),
+        ((True, 0, 0, 0, 0, 0, 1), DecidingKey.NO_FORECAST),
+        ((False, 1, 0, 0, 0, 0, 1), DecidingKey.NO_TRAVEL),
+        ((False, 0, 1, 0, 0, 0, 1), DecidingKey.SEVERE),
+        ((False, 0, 0, 1, 0, 0, 1), DecidingKey.HIGH),
+        ((False, 0, 0, 0, 1, 0, 1), DecidingKey.AVG_RISK),
+        ((False, 0, 0, 0, 0, 1, 1), DecidingKey.DURATION),
+        ((False, 0, 0, 0, 0, 0, 1), DecidingKey.TIE),
+        ((True, 1, 1, 1, 1, 1, 1), DecidingKey.NO_FORECAST),
     ],
 )
 def test_deciding_key_is_the_first_differing_field(
-    other: tuple[float, float, float, float, float, int], key: DecidingKey
+    other: tuple[bool, float, float, float, float, float, int], key: DecidingKey
 ) -> None:
-    assert deciding_key((0, 0, 0, 0, 0, 0), other) is key
+    assert deciding_key((False, 0, 0, 0, 0, 0, 0), other) is key
 
 
 def test_all_routes_with_no_travel_is_least_risk() -> None:

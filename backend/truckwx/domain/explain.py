@@ -119,9 +119,9 @@ class _Text:
         other = self._route(runner)
         if key in _MILES_KEYS:
             return f"it has fewer miles rated {LEVEL_NAMES[_MILES_KEYS[key]]} than {other}."
+        if key is DecidingKey.NO_FORECAST:
+            return f"it has a forecast and {other} has none."
         if key is DecidingKey.AVG_RISK:
-            if self.summaries[runner].avg_risk is None:
-                return f"it has a forecast and {other} has none."
             return f"it has a lower average risk than {other}."
         if key is DecidingKey.DURATION:
             return f"it has the same weather risk as {other} and is faster."
@@ -138,11 +138,12 @@ class _Text:
                 f"first at mile {_mi(first.mile)} ({_time(first.eta, self.tz)}), against "
                 f"{_mi(won.miles_by_level[level])} mi on {w}. {self._trade_off(loser)}"
             )
+        if key is DecidingKey.NO_FORECAST:
+            # No weather claim about a route without forecast: only its travel time.
+            return f"{lo} has no forecast for any of its miles. {self._trade_off(loser)}"
         if key is DecidingKey.AVG_RISK:
-            worst = lost.worst
-            if worst is None:
-                return f"{lo} has no forecast for any of its miles. {self._trade_off(loser)}"
-            level, place = worst
+            assert lost.worst is not None  # it has known miles, or NO_FORECAST would decide
+            level, place = lost.worst
             return (
                 f"{lo} has an average risk of {lost.avg_risk:.2f} against {won.avg_risk:.2f} "
                 f"on {w}, and reaches {self._at(level, place.mile, place.eta)}. "

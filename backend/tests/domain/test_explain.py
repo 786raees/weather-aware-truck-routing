@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from tests.domain.decision import NT, H, L, M, S, U, levels, route
-from truckwx.domain.explain import MAX_REASONS, Explanation, explain
+from truckwx.domain.explain import MAX_REASONS, WITHHELD_HEADLINE, Explanation, explain
 from truckwx.domain.recommend import Recommendation, State, recommend
 from truckwx.domain.risk import RiskLevel
 from truckwx.domain.summary import RouteSummary
@@ -42,6 +42,12 @@ FIXTURES: dict[str, list[tuple[list[RiskLevel | None], float]]] = {
     "avg_risk_no_forecast": [
         (levels((U, 21)), -30),
         (levels((L, 10), (M, 1), (L, 10)), 0),
+    ],
+    # Ruling A: no forecast ranks after Severe and High miles, and gets no weather claim.
+    "no_forecast_last": [
+        (levels((U, 21)), -30),
+        (levels((L, 5), (S, 2), (L, 14)), 0),
+        (levels((L, 5), (H, 2), (L, 14)), 10),
     ],
     "duration": [
         (levels((L, 5), (M, 2), (L, 14)), 20),
@@ -111,6 +117,7 @@ def test_explanation_matches_its_snapshot(name: str) -> None:
         ("high", "fewer miles rated High than Route A"),
         ("avg_risk", "a lower average risk than Route A"),
         ("avg_risk_no_forecast", "it has a forecast and Route A has none"),
+        ("no_forecast_last", "fewer miles rated Severe than Route B"),
         ("duration", "All routes have the same weather risk; Route B is fastest."),
         ("duration_then_severe", "the same weather risk as Route A and is faster"),
         ("tie", "the same weather risk and travel time as Route B and is listed first"),
@@ -121,6 +128,27 @@ def test_headline_names_the_deciding_factor(name: str, factor: str) -> None:
     assert recommendation.state is State.RECOMMENDED
     assert factor in result.headline
     assert "Recommended" not in result.headline
+
+
+@pytest.mark.parametrize("name", list(FIXTURES))
+def test_no_weather_claim_about_a_route_without_forecast(name: str) -> None:
+    summaries, result, _ = build(name)
+    for i, s in enumerate(summaries):
+        if s.avg_risk is not None:
+            continue
+        label = f"Route {chr(ord('A') + i)}"
+        if result.headline != WITHHELD_HEADLINE:
+            assert result.headline.endswith(f"{label} has none.") or label not in result.headline
+        for reason in result.reasons:
+            m = NO_FORECAST_REASON.fullmatch(reason)
+            assert label not in reason or (m and f"Route {m['lo']}" == label), reason
+
+
+def test_no_forecast_route_ranks_after_severe_and_high() -> None:
+    _, result, recommendation = build("no_forecast_last")
+    assert recommendation.order == (2, 1, 0)
+    assert "Route A" not in result.headline
+    assert result.reasons[-1].startswith("Route A has no forecast for any of its miles.")
 
 
 def test_basis_sentence() -> None:
