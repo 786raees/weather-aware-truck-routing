@@ -47,9 +47,15 @@ def _band(value: float, floors: tuple[float, ...]) -> RiskLevel:
     return RiskLevel(bisect_right(floors, value))
 
 
-def classify_wind(mph: float, load_lb: int) -> tuple[RiskLevel, bool]:
-    """Wind level after the load rules, and whether a load rule raised it."""
-    level = _band(mph, _WIND_FLOORS)
+def classify_wind(mph: float | None, load_lb: int) -> tuple[RiskLevel | None, bool]:
+    """Wind level after the load rules, and whether a load rule raised it.
+
+    Missing or invalid wind gives `(None, False)`.
+    """
+    value = _usable(mph)
+    if value is None:
+        return None, False
+    level = _band(value, _WIND_FLOORS)
     if level is RiskLevel.SEVERE and load_lb > LOAD_NO_TRAVEL_ABOVE_LB:
         return RiskLevel.NO_TRAVEL, True
     if level is RiskLevel.HIGH and load_lb > LOAD_SEVERE_ABOVE_LB:
@@ -57,16 +63,24 @@ def classify_wind(mph: float, load_lb: int) -> tuple[RiskLevel, bool]:
     return level, False
 
 
-def classify_rain(in_hr: float) -> RiskLevel:
-    if in_hr > RAIN_NO_TRAVEL_ABOVE_IN_HR:
+def classify_rain(in_hr: float | None) -> RiskLevel | None:
+    """Rain level, or None when the value is missing or invalid."""
+    value = _usable(in_hr)
+    if value is None:
+        return None
+    if value > RAIN_NO_TRAVEL_ABOVE_IN_HR:
         return RiskLevel.NO_TRAVEL
-    return _band(in_hr, _RAIN_FLOORS)
+    return _band(value, _RAIN_FLOORS)
 
 
-def classify_snow(in_hr: float) -> RiskLevel:
-    if in_hr > SNOW_NO_TRAVEL_ABOVE_IN_HR:
+def classify_snow(in_hr: float | None) -> RiskLevel | None:
+    """Snow level, or None when the value is missing or invalid."""
+    value = _usable(in_hr)
+    if value is None:
+        return None
+    if value > SNOW_NO_TRAVEL_ABOVE_IN_HR:
         return RiskLevel.NO_TRAVEL
-    return _band(in_hr, _SNOW_FLOORS)
+    return _band(value, _SNOW_FLOORS)
 
 
 def classify(sample: WeatherSample, load_lb: int) -> Classification:
@@ -74,15 +88,9 @@ def classify(sample: WeatherSample, load_lb: int) -> Classification:
 
     A missing, non-finite or negative value counts as missing.
     """
-    wind_mph = _usable(sample.wind_mph)
-    rain_in_hr = _usable(sample.rain_in_hr)
-    snow_in_hr = _usable(sample.snow_in_hr)
-    wind: RiskLevel | None = None
-    wind_escalated = False
-    if wind_mph is not None:
-        wind, wind_escalated = classify_wind(wind_mph, load_lb)
-    rain = None if rain_in_hr is None else classify_rain(rain_in_hr)
-    snow = None if snow_in_hr is None else classify_snow(snow_in_hr)
+    wind, wind_escalated = classify_wind(sample.wind_mph, load_lb)
+    rain = classify_rain(sample.rain_in_hr)
+    snow = classify_snow(sample.snow_in_hr)
 
     known = {
         driver: level

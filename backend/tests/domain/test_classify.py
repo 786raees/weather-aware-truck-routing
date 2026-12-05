@@ -69,6 +69,17 @@ def test_snow_bands(in_hr: float, expected: RiskLevel) -> None:
     assert classify_snow(in_hr) is expected
 
 
+INVALID_VALUES = [math.nan, math.inf, -math.inf, -0.01]
+INVALID_IDS = ["nan", "inf", "-inf", "negative"]
+
+
+@pytest.mark.parametrize("bad", [None, *INVALID_VALUES], ids=["none", *INVALID_IDS])
+def test_variable_classifiers_reject_missing_and_invalid_input(bad: float | None) -> None:
+    assert classify_wind(bad, 80_000) == (None, False)
+    assert classify_rain(bad) is None
+    assert classify_snow(bad) is None
+
+
 @pytest.mark.parametrize(
     ("mph", "load_lb", "expected", "escalated"),
     [
@@ -192,10 +203,7 @@ def test_default_interval_is_selectable() -> None:
     assert DEFAULT_INTERVAL_MI in CHECKPOINT_INTERVALS_MI
 
 
-INVALID_VALUES = [math.nan, math.inf, -math.inf, -0.01]
-
-
-@pytest.mark.parametrize("bad", INVALID_VALUES, ids=["nan", "inf", "-inf", "negative"])
+@pytest.mark.parametrize("bad", INVALID_VALUES, ids=INVALID_IDS)
 @pytest.mark.parametrize("field", ["wind_mph", "rain_in_hr", "snow_in_hr"])
 def test_invalid_value_counts_as_missing(field: str, bad: float) -> None:
     sample = replace(WeatherSample(wind_mph=10, rain_in_hr=0, snow_in_hr=0), **{field: bad})
@@ -208,7 +216,7 @@ def test_invalid_value_counts_as_missing(field: str, bad: float) -> None:
     assert getattr(result, level_field) is None
 
 
-@pytest.mark.parametrize("bad", INVALID_VALUES, ids=["nan", "inf", "-inf", "negative"])
+@pytest.mark.parametrize("bad", INVALID_VALUES, ids=INVALID_IDS)
 def test_invalid_value_does_not_hide_known_no_travel(bad: float) -> None:
     result = classify(WeatherSample(wind_mph=bad, rain_in_hr=0, snow_in_hr=3.01), 0)
 
