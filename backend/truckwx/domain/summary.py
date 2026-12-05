@@ -12,7 +12,7 @@ from itertools import groupby
 
 from truckwx.domain.risk import Classification, Driver, RiskLevel
 from truckwx.domain.sampling import Checkpoint
-from truckwx.domain.thresholds import AVG_RISK_DECIMALS, MILES_DECIMALS
+from truckwx.domain.thresholds import AVG_RISK_DECIMALS, MILES_DECIMALS, SHARE_DECIMALS
 from truckwx.domain.units import SECONDS_PER_MINUTE
 
 
@@ -74,7 +74,7 @@ class RouteSummary:
 
     @property
     def unknown_share(self) -> float:
-        return self.unknown_mi / self.length_mi
+        return round(self.unknown_mi / self.length_mi, SHARE_DECIMALS)
 
     @property
     def unknown_pct(self) -> int:

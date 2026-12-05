@@ -49,6 +49,9 @@ LOW_CONFIDENCE_UNKNOWN_SHARE: Final = 0.10
 # decimal places, so floating-point noise cannot decide a ranking (FR-13).
 MILES_DECIMALS: Final = 1
 AVG_RISK_DECIMALS: Final = 2
+# Shares of a route's miles are compared at this many decimals: far finer than any shown
+# value, coarse enough that float error (10.07 / 100.7 mi) cannot cross the 10% bound.
+SHARE_DECIMALS: Final = 6
 
 # The provider's route length and the polyline's own length may differ by this share before
 # the route is flagged (FR-08); a route outside it is still served.

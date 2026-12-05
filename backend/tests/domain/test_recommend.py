@@ -258,6 +258,20 @@ def test_low_confidence_above_ten_percent_unknown_on_any_route(
     assert result.low_confidence is low_confidence
 
 
+@pytest.mark.parametrize(
+    ("length_mi", "unknown_mi"),
+    [(100.7, 10.07), (0.7, 0.07), (600, 60), (612.3, 61.23), (2817.9, 281.79), (10.3, 1.03)],
+)
+def test_exactly_ten_percent_unknown_is_never_low_confidence(
+    length_mi: float, unknown_mi: float
+) -> None:
+    # 10.07 of 100.7 mi divides to 0.10000000000000002 in floating point.
+    exact = summary(low=length_mi - unknown_mi, unknown=unknown_mi)
+    assert not recommend([exact]).low_confidence
+    over = summary(low=length_mi - unknown_mi * 1.01, unknown=unknown_mi * 1.01)
+    assert recommend([over]).low_confidence
+
+
 def test_low_confidence_boundary_shares() -> None:
     assert summary(low=540, unknown=60).unknown_share == 0.10
     assert summary(low=539.4, unknown=60.6).unknown_share == pytest.approx(0.101)
