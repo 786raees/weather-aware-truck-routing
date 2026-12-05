@@ -1,5 +1,8 @@
 """Boundary tests for rule.md section 7 (STORY-03 AC 1-6)."""
 
+import math
+from dataclasses import replace
+
 import pytest
 
 from truckwx.domain.classify import (
@@ -169,3 +172,27 @@ def test_risk_score_scale() -> None:
 
 def test_default_interval_is_selectable() -> None:
     assert DEFAULT_INTERVAL_MI in CHECKPOINT_INTERVALS_MI
+
+
+INVALID_VALUES = [math.nan, math.inf, -math.inf, -0.01]
+
+
+@pytest.mark.parametrize("bad", INVALID_VALUES, ids=["nan", "inf", "-inf", "negative"])
+@pytest.mark.parametrize("field", ["wind_mph", "rain_in_hr", "snow_in_hr"])
+def test_invalid_value_counts_as_missing(field: str, bad: float) -> None:
+    sample = replace(WeatherSample(wind_mph=10, rain_in_hr=0, snow_in_hr=0), **{field: bad})
+
+    result = classify(sample, 0)
+
+    assert result.level is None
+    assert result.unknown_reason is UnknownReason.FORECAST_UNAVAILABLE
+    level_field = field.split("_")[0] + "_level"
+    assert getattr(result, level_field) is None
+
+
+@pytest.mark.parametrize("bad", INVALID_VALUES, ids=["nan", "inf", "-inf", "negative"])
+def test_invalid_value_does_not_hide_known_no_travel(bad: float) -> None:
+    result = classify(WeatherSample(wind_mph=bad, rain_in_hr=0, snow_in_hr=3.01), 0)
+
+    assert result.level is NO_TRAVEL
+    assert result.drivers == (Driver.SNOW,)

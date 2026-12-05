@@ -1,5 +1,6 @@
 """Classify a weather sample into a risk level exactly per rule.md section 7."""
 
+import math
 from bisect import bisect_right
 from dataclasses import dataclass
 
@@ -36,6 +37,11 @@ class WeatherSample:
     snow_in_hr: float | None
 
 
+def _usable(value: float | None) -> float | None:
+    # NaN, infinities and negative rates or speeds are physically invalid: treat them as missing.
+    return value if value is not None and math.isfinite(value) and value >= 0 else None
+
+
 def _band(value: float, floors: tuple[float, ...]) -> RiskLevel:
     # The number of band floors at or below the value is the level (lower bound inclusive).
     return RiskLevel(bisect_right(floors, value))
@@ -64,13 +70,19 @@ def classify_snow(in_hr: float) -> RiskLevel:
 
 
 def classify(sample: WeatherSample, load_lb: int) -> Classification:
-    """Max of wind (after load rules), rain and snow, with the partial-data rule (FR-11)."""
+    """Max of wind (after load rules), rain and snow, with the partial-data rule (FR-11).
+
+    A missing, non-finite or negative value counts as missing.
+    """
+    wind_mph = _usable(sample.wind_mph)
+    rain_in_hr = _usable(sample.rain_in_hr)
+    snow_in_hr = _usable(sample.snow_in_hr)
     wind: RiskLevel | None = None
     wind_escalated = False
-    if sample.wind_mph is not None:
-        wind, wind_escalated = classify_wind(sample.wind_mph, load_lb)
-    rain = None if sample.rain_in_hr is None else classify_rain(sample.rain_in_hr)
-    snow = None if sample.snow_in_hr is None else classify_snow(sample.snow_in_hr)
+    if wind_mph is not None:
+        wind, wind_escalated = classify_wind(wind_mph, load_lb)
+    rain = None if rain_in_hr is None else classify_rain(rain_in_hr)
+    snow = None if snow_in_hr is None else classify_snow(snow_in_hr)
 
     known = {
         driver: level

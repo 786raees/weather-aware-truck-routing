@@ -121,7 +121,9 @@ The exact bands and boundary convention are in [rule.md §7](rule.md#7-domain-ru
 
 **Missing data (FR-11).** A checkpoint is UNKNOWN, never Low, when its forecast is missing.
 If only some variables are missing, the checkpoint is No Travel when the known ones already
-reach No Travel, and UNKNOWN otherwise, because a missing value could be worse. UNKNOWN
+reach No Travel, and UNKNOWN otherwise, because a missing value could be worse. A value
+that is not a finite number (NaN, infinity) or is negative is physically invalid and counts
+as missing, so it can never produce a real level. UNKNOWN
 records its reason (`forecast_unavailable` or `beyond_forecast_range`) and is excluded from
 the average-risk score.
 
