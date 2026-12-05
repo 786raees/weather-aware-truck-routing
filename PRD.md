@@ -1,0 +1,622 @@
+# PRD — Weather-Aware Truck Routing
+
+| | |
+|---|---|
+| Status | Draft v1 for architecture |
+| Owner | Project manager |
+| Source | Spotter full-stack assessment brief (not committed), `rule.md` |
+| Stack (fixed by brief) | React frontend, Django backend |
+
+Settled engineering and domain rules live in `rule.md`. This document references them and
+does not re-decide them. In particular, risk thresholds, load rules, band boundaries and the
+recommendation sort order are defined in **rule.md §7** and are not restated here.
+
+Keywords: **Must** = required for submission. **Should** = planned, cut only if it threatens a
+Must. Anything else is in §1.5 (out of scope).
+
+---
+
+## 1. Product
+
+### 1.1 Problem
+
+Before a truck leaves, a driver or dispatcher has to choose a route. The fastest route can
+cross high wind, heavy rain or snow at the moment the truck gets there, and a heavy load
+changes how dangerous wind is. Today that means opening a map, a weather site and a mental
+model of the load rules, and guessing where the truck will be at what hour. The tool does that
+join for them: three routes, weather at the truck's ETA along each, risk under the stated
+rules, and one clear recommendation with the reason.
+
+### 1.2 Users
+
+- **Primary: dispatcher** at a desk planning a load. Desktop, large screen, compares options,
+  needs the reasoning to justify the call to the driver.
+- **Secondary: truck driver** checking the plan before departure, often on a tablet or phone,
+  parked. Needs the verdict and the danger spots fast.
+
+Both are domain experts in trucking, not in meteorology. They read miles, mph, hours and
+pounds; they do not want raw model output.
+
+### 1.3 Goals
+
+1. **Correct risk.** Every checkpoint's risk follows rule.md §7 exactly, at the truck's ETA.
+2. **Clear decision.** One recommended route with a plain-language reason that matches the
+   numbers shown.
+3. **Fast, smooth map.** Routes, checkpoints and the corridor heatmap stay at 60 fps while
+   panning, zooming and scrubbing the 0–48 h slider.
+4. **Honest about uncertainty.** Missing or out-of-range forecasts are shown as UNKNOWN, never
+   as safe.
+5. **Commercial polish.** It looks and behaves like a shipped dispatch product.
+
+### 1.4 Non-goals (explicitly not built)
+
+- Accounts, login, saved trips, history, sharing.
+- Multi-stop trips, waypoints chosen by the user, turn-by-turn navigation, live re-routing.
+- Hours-of-service (HOS) breaks, fuel stops, tolls, live traffic in ETAs.
+- Guaranteed compliance with truck restrictions (bridge heights, hazmat, weight-restricted
+  roads). A truck routing profile is used if the provider has one (§5); compliance is not
+  claimed.
+- Risk factors other than the brief's wind, rain and snow (ice, fog, visibility, temperature,
+  official weather alerts).
+- Building a routing engine or weather model.
+- Metric units, languages other than US English, dark/light theme switching.
+- Native mobile apps.
+
+### 1.5 Nice-to-haves (out of scope for this submission)
+
+Listed so they are not re-proposed mid-build: departure-time optimizer ("leave 4 h later to
+avoid Severe"), NWS alert polygons overlay, radar tiles, gust-based risk mode, shareable URL
+state, recent searches, PDF/print export, metric toggle, weather-adjusted ETAs, a live hint on
+the weight field explaining which load rule applies, dark mode.
+
+---
+
+## 2. Functional requirements
+
+Each FR is testable by QA in the running app or by an automated test. Domain FRs (FR-07 to
+FR-14) are additionally covered by backend unit tests per rule.md §7 and §12.
+
+### Inputs
+
+#### FR-01 Origin and destination with geocoding autocomplete — Must
+
+- Two text fields, "Origin" and "Destination", each with a visible label.
+- Suggestions appear after ≥ 3 characters, debounced 250 ms, max 5 results, limited to the
+  contiguous United States (A-08).
+- Keyboard: ↑/↓ move, Enter selects, Esc closes; the list is an accessible combobox.
+- A field is **resolved** only when a suggestion is selected. Editing the text afterwards
+  clears the resolved place. Submit is disabled until both fields are resolved; the disabled
+  state explains why.
+- Origin and destination closer than 1 mile (straight line) → inline error "Origin and
+  destination are the same place".
+- A "swap" control exchanges origin and destination (Should).
+- Geocoder failure → inline message "Place search is unavailable. Try again." with a retry;
+  typed text is kept.
+
+**AC:** typing "dall" lists "Dallas, TX" within 500 ms p50 after the debounce; pressing Enter
+on a highlighted item resolves the field; changing one character un-resolves it; no secret key
+appears in browser network requests (rule.md §5).
+
+#### FR-02 Departure date/time and timezone — Must
+
+- One date and one time control, plus a "Now" shortcut. Default: now, rounded up to the next
+  15 minutes.
+- The time is interpreted in the **origin's local timezone** (IANA zone derived from the
+  origin coordinates). The control shows the zone abbreviation, e.g. "CST". Before an origin
+  is chosen, the browser's zone is used and labelled; when the origin is chosen in a different
+  zone, the wall-clock value is kept, the label changes and a one-line note says so.
+- Allowed range: from now − 15 min to now + 48 h (A-05). Outside it → inline error stating the
+  allowed window.
+- A local time that does not exist (spring-forward gap) → error "This time does not exist in
+  Central Time on that date". An ambiguous local time (fall-back) resolves to the first occurrence.
+- The API receives one unambiguous ISO 8601 instant with offset (rule.md §6).
+
+**AC:** with origin Denver, entering 08:00 sends `...T08:00:00-07:00` (or `-06:00` in DST);
+switching origin to Chicago keeps 08:00 and changes the label to CT; 49 h ahead is rejected.
+
+#### FR-03 Load weight — Must
+
+- Numeric field in pounds, suffix "lb", required, no default (placeholder "e.g. 42,000").
+- Accepts digits with or without thousands separators. Whole pounds only.
+- Bounds: 0 to 80,000 lb inclusive (0 = empty trailer; 80,000 = US federal gross limit, A-04).
+  Out of range or non-integer → inline error naming the bounds.
+- Validated again server-side; invalid → `400` with field errors (rule.md §6).
+
+**AC:** "42,000" and "42000" both submit 42000; "80001", "-1", "4.5" and "" are rejected with a
+field-level message announced to screen readers.
+
+#### FR-04 Checkpoint interval — Must
+
+- Segmented control: 10 / 25 / 50 mi. **Default 25 mi.**
+- Decision: the interval is **user-selectable**. The brief lists all three values; a selector
+  lets graders and users see each, while 25 mi is the default because at highway speed it
+  gives a checkpoint roughly every 25–30 min of driving (finer than the hourly forecast step)
+  without the request volume of 10 mi on long trips.
+- Available before and after a search. Changing it after results re-samples and re-scores
+  the **same** routes; it does not call the routing API again.
+- The interval in use is shown in the results summary and the recommendation text.
+
+**AC:** switching 25 → 10 on a result increases the checkpoint count about 2.5×, keeps the
+three route geometries identical, and the network log shows no routing call.
+
+#### FR-05 Search submission and stale results — Must
+
+- "Find routes" submits. Enter in any field submits when the form is valid.
+- A new search cancels any in-flight search; only the latest result is shown.
+- After results exist, editing origin, destination or departure marks results as **stale**
+  (dimmed, "Inputs changed — Update routes"). Changing load weight or interval re-scores
+  automatically (no new routing), per FR-04/FR-12.
+
+**AC:** submitting twice quickly shows only the second result; editing the destination after
+results shows the stale banner and leaves the old routes visible until re-run.
+
+### Routes, sampling, weather and risk
+
+#### FR-06 Three route options — Must
+
+- The app shows **exactly 3 distinct routes** whenever 3 reasonable routes exist.
+- Distinct: no two shown routes share more than 90% of their length. Reasonable: travel time
+  ≤ 1.5× the fastest route.
+- If the provider returns fewer than 3 distinct alternatives, the backend requests extra
+  candidates by forcing a via-point offset to each side of the origin–destination line near
+  the midpoint, then de-duplicates and filters by the rules above (max 5 routing calls per
+  search).
+- If still fewer than 3, show the 1 or 2 found and a notice: "Only 2 distinct routes exist
+  between these places." Never show a duplicate to fill the count.
+- Routes are labelled **A, B, C** in ascending travel time; labels are stable when interval or
+  weight change. Each route also shows its main road names when the provider supplies them
+  ("via I-40 W").
+- No drivable route (e.g., destination on an island) → error state "No drivable route between
+  these places" (FR-23).
+
+**AC:** for the five reference trips in the QA plan (e.g., Dallas → Denver, Chicago → Atlanta,
+Los Angeles → Phoenix), 3 routes show, pairwise overlap < 90%; a mocked provider returning 1
+route yields 3 via the via-point strategy or the "only N" notice.
+
+#### FR-07 ETA along a route — Must
+
+- ETA at any point on a route = departure + cumulative provider travel time to that point,
+  using per-segment durations from the provider (not distance ÷ an assumed speed) when
+  available.
+- Arrival = departure + total route duration.
+- ETAs assume continuous driving: no HOS breaks, fuel stops or live traffic (A-09, A-10). The
+  results panel states this once in small text.
+
+**AC:** checkpoint ETAs are non-decreasing along a route; the last checkpoint's ETA equals
+arrival within 1 minute.
+
+#### FR-08 Checkpoint sampling — Must
+
+- Checkpoints are placed along the route geometry (road distance, not straight line) at mile 0
+  (origin), every N miles (N from FR-04, one constant per rule.md §7), and at the destination
+  even if the final gap is shorter than N.
+- Each checkpoint has: route label, index, mile marker, coordinates, ETA, attributed miles.
+- **Mile attribution (A-14):** each checkpoint represents the stretch of road nearest to it,
+  i.e., half the gap to the previous checkpoint plus half the gap to the next. Attributed
+  miles of a route sum to its length. Defined once in the domain package (rule.md §7).
+
+**AC:** a 612 mi route at 25 mi yields 26 checkpoints (0, 25 … 600, 612); computed length
+matches the provider's distance within 0.5%; attributed miles sum to the route length within
+0.1 mi.
+
+#### FR-09 Forecast at the truck's ETA — Must
+
+- For each checkpoint, the app uses the hourly forecast at the checkpoint's location for the
+  hour that **contains the ETA** (exact alignment with the provider's hourly semantics is an
+  architecture detail and is documented in the README).
+- Variables used: sustained wind speed (mph), wind gust (mph, display only, A-01), liquid
+  precipitation rate (rain, in/hr, A-02), snowfall rate (in/hr).
+- The checkpoint records which forecast hour was used; the UI shows it in the checkpoint
+  detail.
+- Forecast horizon for checkpoints: whatever the provider's hourly forecast covers, at least
+  7 days (A-07). With departure ≤ 48 h and trip length limits, this covers every normal ETA;
+  an ETA beyond it → UNKNOWN (FR-11).
+
+**AC:** with a fixed forecast fixture, a checkpoint with ETA 14:20 uses the 14:00–15:00 hour;
+changing departure by +3 h changes which forecast hour each checkpoint uses.
+
+#### FR-10 Checkpoint risk classification — Must
+
+- Risk levels, thresholds, load rules, boundary convention and "max of wind (after load
+  rules), rain and snow" are exactly **rule.md §7**.
+- Each checkpoint also records its **driver**: which condition(s) set the level and whether a
+  load rule escalated it (e.g., "Wind 47 mph with 42,000 lb load → No Travel (load rule)").
+- The frontend never re-classifies; it renders levels from the API (rule.md §7).
+
+**AC:** every boundary case listed in rule.md §7 passes as a parametrized test; in the UI, a
+checkpoint whose level came from a load rule says so in its detail.
+
+#### FR-11 UNKNOWN checkpoints — Must
+
+- A checkpoint is **UNKNOWN** when its forecast is unavailable (provider error, timeout,
+  missing data) or its ETA is beyond the forecast horizon. The reason is recorded and shown
+  ("Forecast unavailable" / "Beyond forecast range").
+- If only some variables are missing: if the known variables already give NO_TRAVEL, the level
+  is NO_TRAVEL; otherwise UNKNOWN (a missing value could be worse).
+- UNKNOWN is never drawn or counted as Low.
+
+**AC:** with the weather client mocked to fail for 3 of 26 points, the search succeeds, those 3
+show as UNKNOWN with reason, and the partial-data banner (UX S6) appears.
+
+#### FR-12 Route risk summary — Must
+
+Per route, the API returns and the UI shows:
+
+- Miles per level: No Travel, Severe, High, Moderate, Low, UNKNOWN (sum = route length).
+- Average risk: mile-weighted mean over **known** miles on the numeric scale defined next to
+  the enum (A-15: LOW 0, MODERATE 1, HIGH 2, SEVERE 3, NO_TRAVEL 4).
+- Worst level, with the first place (mile) and time it occurs.
+- Weather coverage: % of miles that are not UNKNOWN.
+- Distance, duration, departure, arrival.
+
+Changing load weight re-scores using already-fetched weather (no new routing or weather
+calls).
+
+**AC:** fixture route with 50 mi Severe, 100 mi High, 450 mi Low shows exactly those numbers and
+average risk 0.58 (= (50·3 + 100·2) / 600, rounded to 2 places).
+
+#### FR-13 Recommendation — Must
+
+- Routes are ranked by the lexicographic key in **rule.md §7** (No Travel miles, Severe miles,
+  High miles, average risk, travel time). Miles compare after rounding to 0.1 mi and average
+  risk after rounding to 0.01, so floating-point noise cannot decide a ranking; full ties keep
+  A/B/C order.
+- UNKNOWN miles are excluded from all keys (A-16). The recommendation is marked **low
+  confidence** when any shown route has > 10% UNKNOWN miles, and **withheld** ("Weather
+  unavailable — routes shown by travel time only") when every checkpoint is UNKNOWN.
+- The recommended route is selected by default after each search.
+
+**AC:** one fixture per sort key in which all earlier keys tie and that key decides (rule.md §7
+test list); the low-confidence and withheld states each have a fixture.
+
+#### FR-14 "Why this route" explanation — Must
+
+- A headline plus up to 3 short reasons, generated **deterministically** from the deciding key
+  between the winner and each other route (templates, no LLM).
+- It names the deciding factor, the numbers, where and when the danger is on the losing route,
+  and the time trade-off. Example: "Route B avoids 38 mi of Severe wind on Route A near mile
+  210 (Tue 3:10 PM). It is 22 min longer."
+- It states the interval and load used ("Based on 25-mi checkpoints and a 42,000 lb load").
+- When the winner is decided only by travel time: "All routes have the same weather risk;
+  Route A is fastest."
+
+**AC:** for each deciding key, a fixture produces a sentence naming that key; every number in
+the text equals the number shown in the route cards (snapshot test).
+
+#### FR-15 No Travel warning — Must
+
+- Any route with No Travel miles gets a "No Travel" badge and a list of its No Travel stretches
+  (mile range, ETA window, cause).
+- If **every** route has No Travel miles, a top-level warning replaces the normal verdict:
+  "No route is safe to drive at this departure time." The best-ranked route is labelled
+  **"Least risk"**, not "Recommended", and the slider is suggested as a way to see when
+  conditions change.
+
+**AC:** with a fixture where all 3 routes cross ≥ 55 mph wind, the warning shows, no route is
+called "Recommended", and the warning is announced via `aria-live`.
+
+### Map and heatmap
+
+#### FR-16 Routes on the map — Must
+
+- All routes are drawn. The **selected** route is on top and coloured by risk per checkpoint
+  stretch (FR-08 attribution). Unselected routes are neutral, thinner and lower contrast, but
+  stay clickable.
+- Routes are told apart by letter labels on the line, not by hue.
+- Selecting a route (click line, click card, or keyboard on card) updates panel and map within
+  one frame; hovering a card highlights its line and vice versa.
+- Origin and destination markers. On new results the map fits all routes (animated, instant
+  under reduced motion).
+
+**AC:** clicking route C's line selects card C and re-colours C by risk; no map layer is
+removed or re-added (rule.md §10, verified in code review).
+
+#### FR-17 Checkpoints on the map — Must
+
+- Every checkpoint of every route is shown; the selected route's are full size, others small
+  and muted.
+- Marker encodes level by colour **and** shape/glyph; UNKNOWN is a hollow/hatched "?" marker.
+- Hover, focus or click opens a detail card: mile, ETA (trip timezone + "+5h 40m"), level,
+  driver (FR-10), wind/gust/rain/snow values with units, forecast hour used, UNKNOWN reason.
+- The checkpoint table (FR-22) and the map are linked: focusing a row highlights the marker
+  and pans to it if off-screen.
+
+**AC:** at 10-mi interval on a ~1,500 mi trip (~450 markers) panning stays within the rule.md
+§10 budget; each marker's level matches the API.
+
+#### FR-18 Route summaries — Must
+
+- **Panel:** one card per route: letter + road names, duration, distance, arrival time, stacked
+  bar of miles per level with numbers, average risk, coverage, badges (Recommended / Least risk
+  / No Travel / Low confidence).
+- **Map:** each route has a compact label (letter, duration, worst level) placed where routes
+  do not overlap.
+
+**AC:** card figures equal API values; labels do not overlap each other at the fit-to-routes
+zoom for the reference trips.
+
+#### FR-19 Corridor weather heatmap — Must
+
+- **Area:** the corridor = everything within 30 mi of any shown route (A-11). Nothing is drawn
+  outside it.
+- **What it shows:** forecast **risk level** at the slider hour, classified by the backend with
+  the same classifier and the user's load (so colours mean exactly what checkpoint colours
+  mean). A variable selector switches between **Overall** (default, max of the three),
+  **Wind**, **Rain** and **Snow**, each shown as the risk level that variable alone produces.
+  One legend and one colour scale for all.
+- Hover (desktop) or tap shows the raw value and level at that point.
+- Rendering: smooth, translucent field below routes and markers, above the basemap; on/off
+  toggle. Areas without data show a subtle "no data" pattern, not a Low colour.
+- Data for all 49 hours is fetched once per search (rule.md §10).
+
+**AC:** at a grid point whose fixture wind is 47 mph, a 42,000 lb load colours it No Travel
+and a 20,000 lb load colours it Severe; toggling the variable or the layer causes no network
+request.
+
+#### FR-20 0–48 h forecast slider — Must
+
+- **Meaning:** the slider is forecast time, **0 = the current hour, 48 = 48 h later**, in 1 h
+  steps (49 positions). It is not relative to departure, because the forecast window is fixed
+  in real time (A-06).
+- **Relation to the trip:** the track shows ticks for departure and for the selected route's
+  arrival (or an "Arrival +61 h →" marker past the end). The default position is the
+  departure hour. A truck marker sits on the selected route at its position for the slider
+  time; before departure it sits at the origin labelled "Not departed", after arrival at the
+  destination labelled "Arrived".
+- Label shows absolute time in the trip timezone and the offset ("Tue 3 PM · +14 h").
+- Keyboard: ←/→ 1 h, PgUp/PgDn 6 h, Home/End (rule.md §11).
+- **Play/pause** steps 1 h every 0.5 s and stops at 48 h (Should).
+- Moving it makes no network request and updates within one frame.
+- Beyond the window: checkpoints with ETA > 48 h keep their risk (FR-09) but cannot be shown in
+  the heatmap; the slider end marker states this.
+
+**AC:** dragging end to end produces no network request and no long task > 50 ms; the truck
+marker at the arrival tick is at the destination.
+
+#### FR-21 Legend — Must
+
+- Shows each level with colour, shape and name, plus UNKNOWN and "no data"; shows the current
+  heatmap variable. Collapsible; collapsed state remembered for the session.
+
+**AC:** every colour on the map maps to a legend entry with a text name.
+
+#### FR-22 Checkpoint table (text alternative) — Must
+
+- For the selected route, a table in the panel: mile, ETA, level (text + icon), driver,
+  wind/gust, rain, snow. Keyboard navigable; linked to the map (FR-17).
+- A risk strip above it shows level along distance for the selected route; hovering it
+  highlights the matching checkpoint on the map (Should).
+
+**AC:** with the map hidden from assistive tech, a screen-reader user can obtain every route's
+summary, recommendation and every checkpoint's level and ETA.
+
+### States and errors
+
+#### FR-23 Progressive loading — Must
+
+- Stage-labelled progress: "Finding routes" → "Checking weather at N checkpoints" → "Scoring
+  routes". Skeleton route cards while loading.
+- Route lines appear on the map as soon as routing completes, before weather finishes (Should;
+  architecture decides how).
+- A loading state longer than 10 s shows "Still working — weather services are slow".
+
+**AC:** with weather mocked to take 3 s, route lines are visible ≥ 2 s before the cards fill in.
+
+#### FR-24 Errors — Must
+
+Each error has a specific message, keeps the user's inputs, and offers retry where retry can
+help. API error shape per rule.md §6.
+
+| Case | User sees |
+|---|---|
+| Invalid input | Inline field errors (FR-01–FR-03) |
+| Geocoder down | Inline under the field, retry |
+| No drivable route | "No drivable route between these places." |
+| Routing provider failure / timeout | "Route service is unavailable. Try again." + retry |
+| Weather fully unavailable | Routes shown, all checkpoints UNKNOWN, recommendation withheld (FR-13) |
+| Weather partly unavailable | Partial-data banner, UNKNOWN checkpoints (FR-11) |
+| Rate limited (ours or upstream) | "Too many searches. Try again in N s." |
+| Browser offline | "You're offline." Search disabled until online |
+| WebGL unavailable | Panel results work; map area explains the map needs WebGL |
+
+**AC:** each row is reproducible with a mocked client and shows its message; none produces an
+unhandled 500 or a blank screen.
+
+#### FR-25 Recorded scenario — Should
+
+- Live weather may be calm on review day, hiding the risk logic. A "Try a recorded storm"
+  option replays a committed weather fixture (e.g., a winter storm on a fixed trip) through the
+  same classifier and recommender.
+- Clearly labelled everywhere it is used: "Recorded weather — not live".
+
+**AC:** the scenario shows at least one Severe and one No Travel stretch and a recommendation
+decided by Severe miles; the label is visible in the panel and on the map.
+
+---
+
+## 3. Non-functional requirements
+
+Reference hardware: 2020-or-newer laptop, 4 cores, integrated GPU, latest Chrome, 1440×900.
+Mobile checks: Chrome DevTools 4× CPU throttle and a mid-range phone.
+
+### 3.1 Performance
+
+| ID | Requirement |
+|---|---|
+| NFR-P1 | Slider drag, play, map pan/zoom: 60 fps target; no long task > 50 ms in a Chrome Performance trace (rule.md §10). |
+| NFR-P2 | Slider change and route selection visible within 1 frame (≤ 16.7 ms); zero network requests. |
+| NFR-P3 | Time to route lines visible (submit → lines drawn), ~1,000 mi trip, 25 mi interval, cold cache: p50 ≤ 3 s, p95 ≤ 6 s. |
+| NFR-P4 | Time to full result (risk, recommendation, heatmap ready), same trip, cold cache: p50 ≤ 6 s, p95 ≤ 12 s. Warm cache: p95 ≤ 1.5 s. |
+| NFR-P5 | Load-weight change re-score: p95 ≤ 1 s. Interval change: p95 ≤ 3 s cold. |
+| NFR-P6 | Server hard deadline per search 25 s → `504`, never a hung request. |
+| NFR-P7 | Initial JS ≤ 250 KB gzip excluding the lazily loaded map chunk; Lighthouse desktop Performance ≥ 90 (rule.md §10). |
+| NFR-P8 | Heatmap payload for a 1,000 mi trip ≤ 500 KB gzip; heatmap computation off the render path (rule.md §10). |
+| NFR-P9 | Autocomplete suggestions ≤ 500 ms p50 after the debounce. |
+
+### 3.2 Reliability
+
+| ID | Requirement |
+|---|---|
+| NFR-R1 | Timeouts, single retry and typed errors exactly per rule.md §8. |
+| NFR-R2 | Cache (normalized keys, rule.md §8). TTLs: weather 30 min, routing 6 h, geocoding 24 h (or shorter if a provider's terms require). Duplicate points fetched once. |
+| NFR-R3 | Partial weather failure degrades to UNKNOWN, never a failed search (FR-11). |
+| NFR-R4 | Per-IP limit on our API (e.g., 30 searches / 10 min) → `429` with retry-after, to protect free-tier quotas. Upstream quota exhaustion → `503` with a stable code. |
+| NFR-R5 | Free-tier budget per search: ≤ 5 routing calls, weather fetched in batched/concurrent requests; one search must fit comfortably in every chosen provider's free daily quota (target ≥ 200 cold searches/day). |
+| NFR-R6 | Hosted app answers the first request after idle within 10 s (no long free-tier cold start during review). |
+| NFR-R7 | Health endpoint reports backend up and which upstreams are configured. |
+
+### 3.3 Accessibility
+
+- WCAG 2.1 AA (rule.md §11); Lighthouse Accessibility ≥ 95.
+- All map information is also available as text (FR-22); route selection, checkpoints and
+  slider work by keyboard with visible focus.
+- Results, warnings and errors announced via `aria-live` ("3 routes found. Route B
+  recommended.").
+- Risk never by colour alone; palette colourblind-safe (§4.4).
+- `prefers-reduced-motion` honoured; 200% zoom loses no content; touch targets ≥ 44 px.
+
+### 3.4 Responsiveness
+
+- **≥ 1280 px (primary):** side panel + full-height map + slider bar under the map.
+- **768–1279 px:** collapsible panel overlaying the map.
+- **360–767 px:** map on top, results in a draggable bottom sheet (peek shows the verdict);
+  slider pinned above the sheet. Every Must FR is usable at 360 px.
+
+### 3.5 Browser support
+
+Latest two versions of Chrome, Edge, Firefox and Safari (macOS and iOS). WebGL required for
+the map; without it, FR-24 fallback applies. No console errors or warnings in normal use
+(rule.md §9).
+
+### 3.6 Security and privacy
+
+Secret keys only on the backend (rule.md §5); public map-tile tokens must be domain-restricted.
+CORS limited to the frontend origin. No user data stored beyond caches; no PII in logs.
+
+---
+
+## 4. UX
+
+### 4.1 Main flow
+
+1. User lands on a map of the US with the trip form in the side panel and an example trip
+   chip ("Try: Dallas, TX → Denver, CO").
+2. Enters origin and destination via autocomplete (FR-01).
+3. Departure defaults to the next 15 minutes in the origin's timezone; user adjusts (FR-02).
+4. Enters load weight (FR-03); interval stays at 25 mi unless changed (FR-04).
+5. Clicks "Find routes". Progress stages show; route lines appear first (FR-23).
+6. Results: verdict at the top of the panel, recommended route selected and risk-coloured on
+   the map, heatmap at the departure hour, map fit to all routes.
+7. User compares cards, clicks another route to inspect it, opens checkpoints of interest.
+8. User scrubs or plays the slider to watch weather move across the corridor and where the
+   truck will be.
+9. User changes weight or interval to see the effect; or edits the trip and re-runs.
+
+### 4.2 Screen and state inventory
+
+| ID | State | Content |
+|---|---|---|
+| S1 | Empty | Form, example trip chip, US map, one-line value statement. No heatmap, slider disabled with hint. |
+| S2 | Form invalid | Inline field errors, submit disabled with reason. |
+| S3 | Loading | Stage label + progress, skeleton cards, route lines as soon as available, cancel by new search. |
+| S4 | Results | Verdict, 3 route cards, selected route detail + checkpoint table, map with routes/checkpoints/heatmap, slider, legend. |
+| S5 | No Travel | S4 plus No Travel badges; if all routes: top warning and "Least risk" label (FR-15). |
+| S6 | Partial data | S4 plus banner "Weather missing for N checkpoints (X mi). Shown as UNKNOWN."; low-confidence badge if > 10%. |
+| S7 | Fewer than 3 routes | S4 with "Only N distinct routes exist" notice. |
+| S8 | Error | Specific message + retry per FR-24; inputs kept; previous results kept if any. |
+| S9 | Stale | Previous results dimmed, "Inputs changed — Update routes". |
+| S10 | Recorded scenario | S4 with persistent "Recorded weather — not live" label (FR-25). |
+| S11 | No WebGL | Panel works; map area shows explanation. |
+
+### 4.3 Information hierarchy
+
+**Results panel, top to bottom:**
+1. Verdict: recommended (or least-risk) route, headline reason, any No Travel / low-confidence
+   warning.
+2. Route comparison: three cards, same layout, ranked order, recommended first.
+3. Selected route detail: risk strip, then checkpoint table.
+4. Footnotes: interval, load, "ETAs assume continuous driving", data sources.
+
+**Map, front to back:** selected route (risk-coloured) and its checkpoints → truck marker →
+other routes and their muted checkpoints → route labels → heatmap → muted basemap.
+**Bottom bar:** slider with departure/arrival ticks, time label, play, heatmap variable and
+toggle.
+
+### 4.4 Design direction
+
+- **Tone:** calm, operational, trustworthy. A tool used for hours by professionals, not a
+  marketing page. No decorative illustration, no gradients for their own sake.
+- **Density:** information-dense like a dispatch console: compact cards, tabular numerals,
+  aligned columns, units always shown. Whitespace for grouping, not padding.
+- **Colour:** the basemap and chrome are low-saturation neutrals, so **risk is the only
+  saturated colour on screen** and draws the eye to danger. One ordered risk scale shared by
+  route lines, markers, heatmap, legend, bars and badges (rule.md §9). It increases in both
+  hue and lightness contrast from Low to No Travel so the order survives greyscale; it avoids
+  a red/green pair, and is checked for protanopia, deuteranopia and tritanopia. No Travel is
+  the most extreme step and also carries a pattern/icon; UNKNOWN is neutral with a hatch and
+  "?" so it can never be mistaken for Low.
+- **Redundant encoding:** every risk display has colour + text or shape (rule.md §11).
+- **Motion:** short and purposeful (selection highlight, camera fit, heatmap hour
+  cross-fade ≤ 150 ms); none that delays information; all removed under reduced motion.
+- **Typography:** one clean sans family with tabular figures; clear hierarchy of at most 4
+  sizes in the panel.
+
+---
+
+## 5. Data and external APIs
+
+Final provider choice belongs to the architecture document. Requirements:
+
+| Need | Requirement | Candidates (to evaluate) |
+|---|---|---|
+| Routing | ≥ 3 alternatives or via-point support; geometry; per-segment durations; road names; truck profile with weight if available; US coverage | HERE Routing v8 (truck mode, alternatives), TomTom Routing (truck params, `maxAlternatives`), Mapbox Directions (alternatives, no truck profile), OpenRouteService (HGV profile; check alternative-route distance limits), OSRM public demo (no SLA, dev only) |
+| Geocoding / autocomplete | Type-ahead US places with coordinates; terms permit autocomplete | Mapbox, HERE Autosuggest, Geoapify, Photon. Nominatim's usage policy forbids autocomplete. |
+| Hourly forecast | ≥ 48 h hourly (ideally ≥ 7 days) per point: sustained wind, gusts, liquid precipitation rate, snowfall rate; multi-point batching | Open-Meteo (no key, multi-location, non-commercial free tier), Tomorrow.io (small free quota), NWS api.weather.gov (US only; precipitation not hourly rate) |
+| Timezone from coordinates | IANA zone for origin/destination | Offline lookup library on backend; no API needed |
+| Basemap tiles | Muted vector style, free tier, domain-restricted public token | MapTiler, Stadia, Mapbox, Protomaps |
+
+Constraints: free tiers only; all secret keys on the backend; each provider's quota, terms
+(caching, attribution, commercial use) and attribution text recorded in the README (rule.md
+§14); units converted in the client layer (rule.md §6).
+
+---
+
+## 6. Deliverables
+
+1. **Public GitHub repository** following rule.md (layout §4, commits §1–3, tests §12).
+2. **Hosted application:** public URL for the frontend and backend, keys configured, warm
+   enough to meet NFR-R6, linked from the README.
+3. **5–10 min walkthrough video** (Loom): problem and user (0:30), live demo of the main flow
+   incl. slider and route comparison (3:00), risk and recommendation logic with the recorded
+   scenario and boundary decisions (2:00), performance demo (trace or fps overlay, 1:00), code
+   structure and tests (1:30), trade-offs and what's next (1:00).
+4. **README.md** with the contents required by rule.md §14, including the boundary and
+   UNKNOWN decisions, mile attribution, provider limits and the assumptions in §7 below.
+
+---
+
+## 7. Open questions and working assumptions
+
+Each assumption is what we build unless the question is answered otherwise.
+
+| ID | Question | Working assumption |
+|---|---|---|
+| A-01 | Is the brief's wind threshold sustained wind or gusts? | **Sustained 10 m wind.** Gusts are shown in checkpoint details and the README notes the choice. Using gusts would flag most windy days as Severe. |
+| A-02 | Does "rain" include snow water equivalent? | **Liquid only** (rain + showers). Snow is judged by snowfall rate. Counting both would double-count snow. |
+| A-03 | Is the 10/25/50 mi interval fixed or chosen? | **User-selectable, default 25** (FR-04). |
+| A-04 | Is "load weight" cargo or gross vehicle weight? | **Load as entered** (cargo), bounds 0–80,000 lb. The load rules are applied to the entered value. |
+| A-05 | How far ahead may departure be? | **Now − 15 min to now + 48 h**, matching the forecast window the slider shows. |
+| A-06 | Is the slider relative to now or to departure? | **Now** (forecast lead time), with departure/arrival ticks and a truck marker (FR-20). |
+| A-07 | Forecast horizon for checkpoint risk beyond 48 h? | Provider's hourly horizon, **≥ 7 days**; beyond it → UNKNOWN. |
+| A-08 | Geographic scope? | **Contiguous US.** Autocomplete restricted to it; Canada/Mexico out of scope. |
+| A-09 | Should ETAs include HOS breaks? | **No.** Continuous driving; stated in the UI and README. |
+| A-10 | Should ETAs include live traffic? | **No.** Provider's typical durations. |
+| A-11 | Corridor width for the heatmap? | **30 mi each side** of any route; tunable constant. |
+| A-12 | Which timezone for displayed times? | **Origin's timezone** everywhere, labelled; destination arrival also shown in destination local time when different. |
+| A-13 | Is a recorded-weather scenario acceptable? | **Yes, Should priority** (FR-25), always labelled as not live. |
+| A-14 | How are miles attributed to checkpoints? | **Nearest checkpoint** (half-gap each side); documented in README. |
+| A-15 | Numeric scale for "average risk"? | **LOW 0 … NO_TRAVEL 4**, mile-weighted over known miles. |
+| A-16 | How does UNKNOWN affect ranking? | **Excluded from all keys**; low-confidence flag at > 10% UNKNOWN on any route; recommendation withheld if all UNKNOWN. |
+| A-17 | What if the provider gives < 3 routes? | **Via-point candidates, then honest "only N"** (FR-06); never duplicates. |
+| A-18 | Truck vs car routing profile? | **Truck profile with the load weight if the chosen provider supports it**, otherwise car profile, stated in the README. |
+| A-19 | Is No Travel ranked before Severe? | Settled in rule.md §7 (yes). |
