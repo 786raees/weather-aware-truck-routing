@@ -31,7 +31,12 @@ uv run --env-file .env python manage.py runserver
 
 `GET http://localhost:8000/api/v1/health` reports the service status and which upstream keys
 are configured. With `DJANGO_DEBUG=false` the app refuses to start unless
-`DJANGO_SECRET_KEY` is set; `uv run python manage.py check --deploy` shows the error.
+`DJANGO_SECRET_KEY` is set to a real value (the `change-me` placeholder is rejected);
+`uv run python manage.py check --deploy` shows the error.
+
+To have Django serve the built SPA (as in production), run `npm run build` in `frontend/`
+**before** starting `runserver`: the `frontend/dist` folder is picked up at startup, so
+restart Django after the first build. For day-to-day UI work use `npm run dev` instead.
 
 ### Frontend
 
@@ -58,7 +63,7 @@ project. `VITE_*` values are compiled into the public bundle, so they never hold
 
 | Name | Project | Required | Example | Purpose |
 |---|---|---|---|---|
-| `DJANGO_SECRET_KEY` | backend | Yes, unless `DJANGO_DEBUG=true` | `change-me` | Django signing key; startup fails without it in production |
+| `DJANGO_SECRET_KEY` | backend | Yes, unless `DJANGO_DEBUG=true` | `change-me` | Django signing key; startup fails in production if it is unset or still `change-me` |
 | `DJANGO_DEBUG` | backend | No (default `false`) | `false` | Debug mode; never `true` in production |
 | `DJANGO_ALLOWED_HOSTS` | backend | No (default `localhost,127.0.0.1`) | `<app>.up.railway.app` | Comma-separated host names Django answers |
 | `CSRF_TRUSTED_ORIGINS` | backend | No | `https://<app>.up.railway.app` | Comma-separated trusted origins for unsafe methods |
@@ -70,10 +75,12 @@ project. `VITE_*` values are compiled into the public bundle, so they never hold
 | `GEOAPIFY_BASE_URL` | backend | No | `https://api.geoapify.com` | Geoapify API base URL |
 | `OPEN_METEO_BASE_URL` | backend | No | `https://api.open-meteo.com` | Open-Meteo API base URL |
 | `LOG_LEVEL` | backend | No (default `INFO`) | `INFO` | Root log level |
+| `PORT` | container | No (default `8000`; Railway sets it) | `8000` | Port gunicorn binds to in the Docker image; `runserver` ignores it |
 | `VITE_API_BASE_URL` | frontend | No | `/api/v1` | API base URL; same-origin by default |
 | `VITE_MAP_STYLE_URL` | frontend | No | `https://tiles.openfreemap.org/styles/positron` | Basemap style URL (public, no key) |
 
-The container also reads `PORT` (set by the host; default 8000) for gunicorn's bind address.
+`PORT` is not in `backend/.env.example`: only the Dockerfile's gunicorn command reads it, and
+the hosting platform sets it.
 
 ## Running the checks
 
