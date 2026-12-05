@@ -10,10 +10,11 @@ from truckwx.domain.explain import MAX_REASONS, Explanation, explain
 from truckwx.domain.recommend import Recommendation, State, recommend
 from truckwx.domain.risk import RiskLevel
 from truckwx.domain.summary import RouteSummary
+from truckwx.domain.thresholds import DEFAULT_INTERVAL_MI
 
 SNAPSHOTS = Path(__file__).parent / "snapshots"
 TZ = ZoneInfo("America/Chicago")
-INTERVAL_MI = 25
+INTERVAL_MI = DEFAULT_INTERVAL_MI
 LOAD_LB = 42_000
 
 # Each value is a list of routes A, B, C, ...: (checkpoint level runs, extra minutes).

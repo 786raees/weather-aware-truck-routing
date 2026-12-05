@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from truckwx.domain.risk import Classification, Driver, RiskLevel, UnknownReason
 from truckwx.domain.sampling import Checkpoint, attributed_miles, stretch_bounds
 from truckwx.domain.summary import Place, RouteSummary, summarize
+from truckwx.domain.thresholds import DEFAULT_INTERVAL_MI
 from truckwx.domain.units import SECONDS_PER_HOUR
 
 DEPARTURE = datetime(2026, 12, 8, 14, 0, tzinfo=UTC)  # a Tuesday
@@ -56,7 +57,7 @@ def levels(*runs: tuple[RiskLevel | None, int]) -> list[RiskLevel | None]:
 
 def route(
     per_checkpoint: Sequence[RiskLevel | None],
-    interval_mi: float = 25,
+    interval_mi: float = DEFAULT_INTERVAL_MI,
     extra_minutes: float = 0,
     departure: datetime = DEPARTURE,
 ) -> RouteSummary:
