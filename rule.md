@@ -75,11 +75,17 @@ returns nothing, and every author/committer line is `786raees`.
 ## 4. Repository layout
 
 ```
-backend/     Django + Django REST Framework API (Python 3.12+)
-frontend/    React + TypeScript + Vite single-page app
-.githooks/   tracked git hooks (commit-msg)
-rule.md      this file
-README.md    setup, env vars, architecture summary, decisions
+backend/          Django + Django REST Framework API (Python 3.12+)
+frontend/         React + TypeScript + Vite single-page app (build/check scripts in
+                  frontend/scripts/)
+.githooks/        tracked git hooks (commit-msg)
+.github/          CI workflows
+Dockerfile        multi-stage image for the single deployed service
+rule.md           this file
+PRD.md            product requirements
+ARCHITECTURE.md   architecture and decisions
+stories/          implementation stories
+README.md         setup, env vars, architecture summary, decisions
 ```
 
 - Backend and frontend are independent projects, each with its own dependency manifest,
@@ -170,6 +176,8 @@ README.md    setup, env vars, architecture summary, decisions
 - At most one retry, only for timeouts/5xx/429, with backoff.
 - Responses are cached (Django cache) with a key built from the normalized request
   (e.g. coordinates rounded to a fixed precision + forecast hour) and a documented TTL.
+  Exception: **routing results are not cached server-side** (provider terms forbid shared
+  caching); the browser holds the route set and sends it back for re-scoring.
   Duplicate checkpoints in one request are fetched once; weather calls for a route are
   batched or run concurrently.
 - Upstream errors raise typed client exceptions that the API maps to the error shape in
