@@ -1,4 +1,5 @@
 import re
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -385,3 +386,12 @@ def test_coverage_is_compared_at_a_tenth_of_a_percent(
     result = explain([a, b], recommend([a, b]), INTERVAL_MI, LOAD_LB, TZ)
     coverage = [r for r in result.reasons if "without forecast" in r]
     assert coverage == ([sentence] if sentence else [])
+
+
+def test_a_naive_eta_is_rejected() -> None:
+    a = route(levels((L, 3), (S, 1), (L, 17)))
+    naive = Place(75.0, datetime(2026, 12, 8, 15, 15), (Driver.WIND,), False)
+    a = replace(a, first_at={**a.first_at, S: naive})
+    summaries = [a, route(levels((L, 21)))]
+    with pytest.raises(ValueError, match="naive datetime"):
+        explain(summaries, recommend(summaries), INTERVAL_MI, LOAD_LB, TZ)

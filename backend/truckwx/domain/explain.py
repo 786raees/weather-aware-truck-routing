@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime, tzinfo
 from typing import Final
 
+from truckwx.domain.eta import require_aware
 from truckwx.domain.recommend import DecidingKey, Recommendation, State
 from truckwx.domain.risk import RiskLevel
 from truckwx.domain.summary import Place, RouteSummary, round_mi
@@ -84,6 +85,8 @@ def _duration(minutes: int) -> str:
 
 
 def _time(eta: datetime, tz: tzinfo) -> str:
+    # astimezone() would read a naive ETA as the server's local time.
+    require_aware(eta)
     # Built by hand so the text does not depend on the process locale.
     t = eta.astimezone(tz)
     meridiem = "AM" if t.hour < 12 else "PM"
