@@ -48,3 +48,7 @@ LOW_CONFIDENCE_UNKNOWN_SHARE: Final = 0.10
 # The provider's route length and the polyline's own length may differ by this share before
 # the route is flagged (FR-08); a route outside it is still served.
 LENGTH_SCALE_TOLERANCE: Final = 0.005
+
+# The destination gets its own checkpoint when it is more than this past the last N-mile
+# mark; a closer destination replaces that mark instead of duplicating it (FR-08).
+DESTINATION_MIN_GAP_MI: Final = 0.01
