@@ -122,11 +122,29 @@ def test_load_escalation_counts_only_when_wind_drives_the_level() -> None:
     assert result.load_escalated is False
 
 
-def test_escalated_wind_tied_with_rain_is_reported_as_load_escalated() -> None:
-    result = classify(WeatherSample(wind_mph=47, rain_in_hr=1.5, snow_in_hr=0), 42_000)
+@pytest.mark.parametrize(
+    ("sample", "expected"),
+    [
+        (WeatherSample(wind_mph=47, rain_in_hr=1.5, snow_in_hr=0), NO_TRAVEL),
+        (WeatherSample(wind_mph=40, rain_in_hr=0.6, snow_in_hr=0), SEVERE),
+    ],
+)
+def test_escalated_wind_tied_with_rain_is_not_load_escalated(
+    sample: WeatherSample, expected: RiskLevel
+) -> None:
+    # Rain alone already sets the level, so the load rule did not raise it.
+    result = classify(sample, 42_000)
 
-    assert result.level is NO_TRAVEL
+    assert result.level is expected
     assert result.drivers == (Driver.WIND, Driver.RAIN)
+    assert result.load_escalated is False
+
+
+def test_escalated_wind_alone_is_load_escalated() -> None:
+    result = classify(WeatherSample(wind_mph=40, rain_in_hr=0.30, snow_in_hr=0), 42_000)
+
+    assert result.level is SEVERE
+    assert result.drivers == (Driver.WIND,)
     assert result.load_escalated is True
 
 

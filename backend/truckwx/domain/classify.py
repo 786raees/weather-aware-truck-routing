@@ -109,6 +109,8 @@ def classify(sample: WeatherSample, load_lb: int) -> Classification:
         rain_level=rain,
         snow_level=snow,
         drivers=drivers,
-        load_escalated=wind_escalated and Driver.WIND in drivers,
+        # A load rule raises wind by exactly one level, so it raised the checkpoint's level
+        # only when the escalated wind alone sets it; a tie means the level was already there.
+        load_escalated=wind_escalated and drivers == (Driver.WIND,),
         unknown_reason=None,
     )

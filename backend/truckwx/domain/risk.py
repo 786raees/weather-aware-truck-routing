@@ -39,6 +39,6 @@ class Classification:
     snow_level: RiskLevel | None
     # Variables whose level equals `level`; empty when UNKNOWN.
     drivers: tuple[Driver, ...]
-    # True when a load rule raised the wind level and wind is one of the drivers.
+    # True only when a load rule raised the checkpoint's overall level (FR-10).
     load_escalated: bool
     unknown_reason: UnknownReason | None

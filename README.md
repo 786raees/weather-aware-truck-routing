@@ -114,8 +114,10 @@ The exact bands and boundary convention are in [rule.md §7](rule.md#7-domain-ru
   does not escalate. A load rule only escalates wind; wind already at No Travel is never
   marked as load-escalated.
 - A checkpoint's level is the maximum of its wind (after load rules), rain and snow levels.
-  Every variable at that maximum is recorded as a driver, and the checkpoint notes when a
-  load rule set the level.
+  Every variable at that maximum is recorded as a driver. The checkpoint is marked
+  load-escalated only when the load rule raised its overall level: wind at 40 mph with a
+  42,000 lb load is Severe, but if rain is also Severe the checkpoint would be Severe without
+  the load rule, so it is not marked.
 - Wind is sustained 10 m wind; gusts are shown but not classified (A-01). Rain is liquid
   only; snow is judged by snowfall rate (A-02).
 
