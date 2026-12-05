@@ -21,10 +21,11 @@ deterministic "why this route" text. Pure functions; no UI.
   miles (`None` when none known), worst level with first mile and ETA, `coverage`,
   `no_travel_stretches` (runs of adjacent NO_TRAVEL checkpoints: mile range, ETA window,
   causes).
-- `recommend.py`: sort key `(avg is None, round(nt,1), round(severe,1), round(high,1), avg_key,
-  duration_s, label_index)` with `avg_key = round(avg,2)` or `+inf` when `None` (the leading
-  field is PRD A-16, ruled in review round 1); states `RECOMMENDED`, `LEAST_RISK` (the
-  best-ranked route has `round(nt,1) > 0`, so a route with No Travel miles is never
+- `recommend.py`: sort key `(avg is None, shown_mi(nt), shown_mi(severe), shown_mi(high),
+  avg_key, duration_s, label_index)` with `avg_key = round(avg,2)` or `+inf` when `None` (the
+  leading field is PRD A-16, ruled in review round 1; `shown_mi` rounds to 0.1 mi but keeps a
+  nonzero amount at least 0.1 mi, review round 3); states `RECOMMENDED`, `LEAST_RISK` (the
+  best-ranked route has `shown_mi(nt) > 0`, so a route with No Travel miles is never
   recommended; review round 2), `WITHHELD` (every checkpoint of every route UNKNOWN); every
   ranked or shown value is rounded half up by one helper (review round 2);
   `low_confidence` when any route has UNKNOWN share > `LOW_CONFIDENCE_UNKNOWN_SHARE`; deciding
@@ -56,7 +57,9 @@ All via `cd backend && uv run pytest tests/domain -q`.
    UNKNOWN, B 50 mi Severe, C 50 mi High → order C, B, A, and the headline makes no weather
    claim about A.
 7. States: all three routes have NT miles → `LEAST_RISK`; A all UNKNOWN and B 100% NT →
-   `LEAST_RISK` with a headline that makes no claim about A; every checkpoint UNKNOWN →
+   `LEAST_RISK` with a headline that makes no claim about A; a 600.08 mi route whose only No
+   Travel checkpoint is the destination (0.04 mi) shows 0.1 mi, loses to a clean slower route
+   and is `LEAST_RISK` beside a no-forecast route; every checkpoint UNKNOWN →
    `WITHHELD`; UNKNOWN share exactly 10% → not low confidence; 10.1% → `low_confidence`.
 8. No Travel stretches: checkpoints NT at indices 3, 4 and 7 → two stretches with correct mile
    ranges (using attribution boundaries) and ETA windows.
