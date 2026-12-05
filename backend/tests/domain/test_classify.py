@@ -308,3 +308,28 @@ def test_classification_rejects_level_and_reason_mismatch(
             wind_load_escalated=False,
             unknown_reason=reason,
         )
+
+
+@pytest.mark.parametrize(
+    ("sample", "load_lb", "level", "load_escalated"),
+    [
+        # Wind 60 from one slot end, the other end missing: already No Travel.
+        (WeatherSample(60, 0, 0, wind_is_lower_bound=True), 0, NO_TRAVEL, False),
+        # Rain 1.5 with showers missing: already No Travel.
+        (WeatherSample(10, 1.5, 0, rain_is_lower_bound=True), 0, NO_TRAVEL, False),
+        # 47 mph at 42,000 lb reaches No Travel through the load rule.
+        (WeatherSample(47, 0, 0, wind_is_lower_bound=True), 42_000, NO_TRAVEL, True),
+        # 40 mph at 42,000 lb is only Severe: the missing part could be worse.
+        (WeatherSample(40, 0, 0, wind_is_lower_bound=True), 42_000, None, False),
+        (WeatherSample(10, 0.6, 0, rain_is_lower_bound=True), 0, None, False),
+    ],
+)
+def test_a_lower_bound_counts_only_when_it_reaches_no_travel(
+    sample: WeatherSample, load_lb: int, level: RiskLevel | None, load_escalated: bool
+) -> None:
+    result = classify(sample, load_lb)
+    assert result.level is level
+    assert result.load_escalated is load_escalated
+    if level is None:
+        assert result.unknown_reason is UnknownReason.FORECAST_UNAVAILABLE
+        assert result.wind_load_escalated is False

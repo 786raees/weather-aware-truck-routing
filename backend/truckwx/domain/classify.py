@@ -30,11 +30,17 @@ _SNOW_FLOORS = (SNOW_MODERATE_IN_HR, SNOW_HIGH_IN_HR, SNOW_SEVERE_IN_HR)
 
 @dataclass(frozen=True, slots=True)
 class WeatherSample:
-    """Forecast values at a checkpoint's ETA; `None` means the value is missing."""
+    """Forecast values at a checkpoint's ETA; `None` means the value is missing.
+
+    A lower-bound value was combined from only the valid parts of a forecast slot: the true
+    value is at least this high, so it counts as known only when it alone gives No Travel.
+    """
 
     wind_mph: float | None
     rain_in_hr: float | None
     snow_in_hr: float | None
+    wind_is_lower_bound: bool = False
+    rain_is_lower_bound: bool = False
 
 
 def _usable(value: float | None) -> float | None:
@@ -89,7 +95,12 @@ def classify(sample: WeatherSample, load_lb: int) -> Classification:
     A missing, non-finite or negative value counts as missing.
     """
     wind, wind_escalated = classify_wind(sample.wind_mph, load_lb)
+    # Below No Travel a lower bound proves nothing (the missing part could be worse).
+    if sample.wind_is_lower_bound and wind is not RiskLevel.NO_TRAVEL:
+        wind, wind_escalated = None, False
     rain = classify_rain(sample.rain_in_hr)
+    if sample.rain_is_lower_bound and rain is not RiskLevel.NO_TRAVEL:
+        rain = None
     snow = classify_snow(sample.snow_in_hr)
 
     known = {
