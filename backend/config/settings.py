@@ -83,7 +83,7 @@ USE_TZ = True
 # The built SPA is served from the site root; Vite's hashed assets never change.
 STATIC_URL = "static/"
 WHITENOISE_ROOT = FRONTEND_DIST if FRONTEND_DIST.is_dir() else None  # absent before a build
-WHITENOISE_IMMUTABLE_FILE_TEST = r"^assets/.+-[A-Za-z0-9_-]{8}\.\w+$"
+WHITENOISE_IMMUTABLE_FILE_TEST = r"^/assets/.+-[A-Za-z0-9_-]{8}\.\w+$"
 
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SESSION_COOKIE_SECURE = not DEBUG
