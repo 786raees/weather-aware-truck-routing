@@ -150,7 +150,9 @@ README.md         setup, env vars, architecture summary, decisions
     Exactly 30,000 / 40,000 lb does **not** escalate.
   - A checkpoint's risk is the **maximum** of its wind (after load rules), rain and snow levels.
 - Missing data is never silently Low: a checkpoint without a forecast (API error or ETA beyond
-  the forecast horizon) is marked `UNKNOWN` and shown as such in the UI.
+  the forecast horizon) is marked `UNKNOWN` and shown as such in the UI. If the known
+  variables already give No Travel the checkpoint is No Travel; otherwise any missing
+  variable makes it `UNKNOWN`. Non-finite or negative values count as missing.
 - Recommendation order is applied as a lexicographic sort key, in this order:
   1. fewest No Travel miles (decision: No Travel is worse than Severe, so it is compared first),
   2. fewest Severe miles,
