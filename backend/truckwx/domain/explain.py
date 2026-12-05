@@ -14,6 +14,7 @@ from typing import Final
 from truckwx.domain.recommend import DecidingKey, Recommendation, State
 from truckwx.domain.risk import RiskLevel
 from truckwx.domain.summary import Place, RouteSummary, round_mi, round_minutes
+from truckwx.domain.thresholds import PERCENT_DECIMALS
 
 # Routes are labelled A, B, C, ... in the order they are given.
 LABELS: Final = string.ascii_uppercase
@@ -175,8 +176,8 @@ class _Text:
     def coverage(self, others: Sequence[int]) -> list[str]:
         """The coverage disclosure, when the winner has more UNKNOWN miles than another route.
 
-        Compared at the whole percent shown, against the best-covered route (the higher
-        ranked one on a tie).
+        Compared at 0.1%, against the best-covered route (the higher ranked one on a tie).
+        Shown as whole percentages unless those would read the same (10.4% vs 9.6%).
         """
         if not others:
             return []
@@ -185,7 +186,13 @@ class _Text:
         best_pct = self.summaries[best].unknown_pct
         if won_pct <= best_pct:
             return []
+        won_text, best_text = f"{won_pct:.0f}", f"{best_pct:.0f}"
+        if won_text == best_text:
+            won_text, best_text = (
+                f"{won_pct:.{PERCENT_DECIMALS}f}",
+                f"{best_pct:.{PERCENT_DECIMALS}f}",
+            )
         return [
-            f"{self._route(self.winner)} has {won_pct}% of miles without forecast "
-            f"({self._route(best)}: {best_pct}%)."
+            f"{self._route(self.winner)} has {won_text}% of miles without forecast "
+            f"({self._route(best)}: {best_text}%)."
         ]

@@ -52,6 +52,8 @@ AVG_RISK_DECIMALS: Final = 2
 # Shares of a route's miles are compared at this many decimals: far finer than any shown
 # value, coarse enough that float error (10.07 / 100.7 mi) cannot cross the 10% bound.
 SHARE_DECIMALS: Final = 6
+# UNKNOWN miles are compared and shown as a percentage at this many decimals (FR-14).
+PERCENT_DECIMALS: Final = 1
 
 # The provider's route length and the polyline's own length may differ by this share before
 # the route is flagged (FR-08); a route outside it is still served.

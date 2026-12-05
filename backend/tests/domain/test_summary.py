@@ -93,7 +93,7 @@ def test_unknown_miles_stay_out_of_the_average() -> None:
     assert s.unknown_mi == 62.5
     assert s.avg_risk == 3.0
     assert s.coverage == 0.375
-    assert s.unknown_pct == 62
+    assert s.unknown_pct == 62.5
 
 
 def test_avg_risk_weights_by_attributed_miles() -> None:

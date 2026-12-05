@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from tests.domain.decision import NT, H, L, M, S, U, levels, risk, route
+from tests.domain.decision import NT, H, L, M, S, U, levels, risk, route, summary
 from truckwx.domain.explain import MAX_REASONS, WITHHELD_HEADLINE, Explanation, explain
 from truckwx.domain.recommend import Recommendation, State, recommend
 from truckwx.domain.risk import Classification, Driver, RiskLevel
@@ -244,8 +244,8 @@ NUMBERLESS_REASON = re.compile(
     r"as Route [A-Z], which is listed first)\."
 )
 COVERAGE_REASON = re.compile(
-    r"Route (?P<w>[A-Z]) has (?P<wp>\d+)% of miles without forecast "
-    r"\(Route (?P<o>[A-Z]): (?P<op>\d+)%\)\."
+    r"Route (?P<w>[A-Z]) has (?P<wp>\d+(?:\.\d)?)% of miles without forecast "
+    r"\(Route (?P<o>[A-Z]): (?P<op>\d+(?:\.\d)?)%\)\."
 )
 LEVELS = {"No Travel": NT, "Severe": S, "High": H, "Moderate": M}
 
@@ -324,9 +324,13 @@ def test_every_number_in_the_text_is_a_shown_summary_value(name: str) -> None:
             lost = by_label[m["lo"]]
             assert _minutes(m, "dr") == _shown_minutes(lost) - _shown_minutes(winner)
         elif m := COVERAGE_REASON.fullmatch(reason):
+            # Whole percentages, or one decimal on both when whole ones would read the same.
+            decimals = 1 if "." in m["wp"] else 0
+            assert ("." in m["op"]) == bool(decimals)
             for label, pct in ((m["w"], m["wp"]), (m["o"], m["op"])):
                 shown = by_label[label]
-                assert int(pct) == round(100 * shown.unknown_mi / shown.length_mi)
+                exact = round(100 * shown.unknown_mi / shown.length_mi, 1)
+                assert float(pct) == round(exact, decimals)
         else:
             assert NUMBERLESS_REASON.fullmatch(reason), reason
     interval = INTERVALS.get(name, INTERVAL_MI)
@@ -341,3 +345,25 @@ def test_times_name_the_zone_in_daylight_time() -> None:
     ]
     result = explain(summaries, recommend(summaries), INTERVAL_MI, LOAD_LB, TZ)
     assert "first at mile 75 (Tue 10:15 AM CDT, wind)" in result.reasons[0]
+
+
+@pytest.mark.parametrize(
+    ("winner_unknown", "other_unknown", "sentence"),
+    [
+        (18, 2, "Route B has 18% of miles without forecast (Route A: 2%)."),
+        (10.4, 9.6, "Route B has 10.4% of miles without forecast (Route A: 9.6%)."),
+        (0.4, 0, "Route B has 0.4% of miles without forecast (Route A: 0.0%)."),
+        (10.6, 9.6, "Route B has 11% of miles without forecast (Route A: 10%)."),
+        (0.04, 0, None),
+        (9.6, 9.6, None),
+    ],
+)
+def test_coverage_is_compared_at_a_tenth_of_a_percent(
+    winner_unknown: float, other_unknown: float, sentence: str | None
+) -> None:
+    # 100 mi routes: A loses on its 1 High mile, B wins with more miles without forecast.
+    a = summary(high=1, low=99 - other_unknown, unknown=other_unknown)
+    b = summary(low=100 - winner_unknown, unknown=winner_unknown)
+    result = explain([a, b], recommend([a, b]), INTERVAL_MI, LOAD_LB, TZ)
+    coverage = [r for r in result.reasons if "without forecast" in r]
+    assert coverage == ([sentence] if sentence else [])

@@ -12,7 +12,12 @@ from itertools import groupby
 
 from truckwx.domain.risk import Classification, Driver, RiskLevel
 from truckwx.domain.sampling import Checkpoint
-from truckwx.domain.thresholds import AVG_RISK_DECIMALS, MILES_DECIMALS, SHARE_DECIMALS
+from truckwx.domain.thresholds import (
+    AVG_RISK_DECIMALS,
+    MILES_DECIMALS,
+    PERCENT_DECIMALS,
+    SHARE_DECIMALS,
+)
 from truckwx.domain.units import SECONDS_PER_MINUTE
 
 
@@ -82,9 +87,9 @@ class RouteSummary:
         return round(self.unknown_mi / self.length_mi, SHARE_DECIMALS)
 
     @property
-    def unknown_pct(self) -> int:
-        """UNKNOWN miles as the whole percentage that is shown."""
-        return round(100 * self.unknown_share)
+    def unknown_pct(self) -> float:
+        """UNKNOWN miles as a percentage, at the precision it is compared at."""
+        return round(100 * self.unknown_share, PERCENT_DECIMALS)
 
     @property
     def worst(self) -> tuple[RiskLevel, Place] | None:
