@@ -12,7 +12,7 @@ from truckwx.domain.classify import (
     classify_snow,
     classify_wind,
 )
-from truckwx.domain.risk import Driver, RiskLevel, UnknownReason
+from truckwx.domain.risk import Classification, Driver, RiskLevel, UnknownReason
 from truckwx.domain.thresholds import CHECKPOINT_INTERVALS_MI, DEFAULT_INTERVAL_MI
 
 LOW = RiskLevel.LOW
@@ -214,3 +214,18 @@ def test_invalid_value_does_not_hide_known_no_travel(bad: float) -> None:
 
     assert result.level is NO_TRAVEL
     assert result.drivers == (Driver.SNOW,)
+
+
+def test_unknown_factory_beyond_forecast_range() -> None:
+    result = Classification.unknown(UnknownReason.BEYOND_FORECAST_RANGE)
+
+    assert result == Classification(
+        level=None,
+        wind_level=None,
+        rain_level=None,
+        snow_level=None,
+        drivers=(),
+        load_escalated=False,
+        unknown_reason=UnknownReason.BEYOND_FORECAST_RANGE,
+    )
+    assert result.unknown_reason == "beyond_forecast_range"

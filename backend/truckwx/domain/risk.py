@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from enum import IntEnum, StrEnum
+from typing import Self
 
 
 class RiskLevel(IntEnum):
@@ -42,3 +43,22 @@ class Classification:
     # True only when a load rule raised the checkpoint's overall level (FR-10).
     load_escalated: bool
     unknown_reason: UnknownReason | None
+
+    @classmethod
+    def unknown(
+        cls,
+        reason: UnknownReason,
+        wind_level: RiskLevel | None = None,
+        rain_level: RiskLevel | None = None,
+        snow_level: RiskLevel | None = None,
+    ) -> Self:
+        """An UNKNOWN checkpoint, keeping any per-variable levels that are known."""
+        return cls(
+            level=None,
+            wind_level=wind_level,
+            rain_level=rain_level,
+            snow_level=snow_level,
+            drivers=(),
+            load_escalated=False,
+            unknown_reason=reason,
+        )

@@ -91,15 +91,7 @@ def classify(sample: WeatherSample, load_lb: int) -> Classification:
     }
     # A missing value could be worse than anything known, unless the known ones are No Travel.
     if len(known) < len(Driver) and RiskLevel.NO_TRAVEL not in known.values():
-        return Classification(
-            level=None,
-            wind_level=wind,
-            rain_level=rain,
-            snow_level=snow,
-            drivers=(),
-            load_escalated=False,
-            unknown_reason=UnknownReason.FORECAST_UNAVAILABLE,
-        )
+        return Classification.unknown(UnknownReason.FORECAST_UNAVAILABLE, wind, rain, snow)
 
     level = max(known.values())
     drivers = tuple(driver for driver, value in known.items() if value is level)
