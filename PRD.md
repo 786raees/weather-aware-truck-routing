@@ -116,10 +116,12 @@ switching origin to Chicago keeps 08:00 and changes the label to CT; 49 h ahead 
 
 #### FR-03 Load weight — Must
 
-- Numeric field in pounds, suffix "lb", required, no default (placeholder "e.g. 42,000").
+- Label "Load weight (cargo)", suffix "lb", required, no default (placeholder "e.g. 42,000").
+- Helper text under the field: "Cargo only, not gross vehicle weight." The brief's
+  30,000 / 40,000 lb load rules only make sense for cargo (A-04).
 - Accepts digits with or without thousands separators. Whole pounds only.
-- Bounds: 0 to 80,000 lb inclusive (0 = empty trailer; 80,000 = US federal gross limit, A-04).
-  Out of range or non-integer → inline error naming the bounds.
+- Bounds: 0 to 80,000 lb inclusive (0 = empty trailer). 80,000 is a **sanity cap** to catch
+  typos, not a legal cargo limit. Out of range or non-integer → inline error naming the bounds.
 - Validated again server-side; invalid → `400` with field errors (rule.md §6).
 
 **AC:** "42,000" and "42000" both submit 42000; "80001", "-1", "4.5" and "" are rejected with a
@@ -279,9 +281,15 @@ test list); the low-confidence and withheld states each have a fixture.
 - It states the interval and load used ("Based on 25-mi checkpoints and a 42,000 lb load").
 - When the winner is decided only by travel time: "All routes have the same weather risk;
   Route A is fastest."
+- **Coverage disclosure:** because UNKNOWN miles are excluded from ranking (FR-13), whenever
+  the recommended route has more UNKNOWN miles (as % of its length) than any alternative,
+  the explanation always includes a reason saying so plainly, e.g. "Route B has 18% of miles
+  without forecast (Route A: 2%)." This reason is never dropped by the 3-reason limit.
 
 **AC:** for each deciding key, a fixture produces a sentence naming that key; every number in
-the text equals the number shown in the route cards (snapshot test).
+the text equals the number shown in the route cards (snapshot test); a fixture where the
+winner has 18% UNKNOWN miles and the runner-up 2% produces the coverage sentence with both
+figures, and a fixture where the winner has the best coverage produces none.
 
 #### FR-15 No Travel warning — Must
 
@@ -339,7 +347,8 @@ zoom for the reference trips.
 
 - **Area:** the corridor = everything within 30 mi of any shown route (A-11). Nothing is drawn
   outside it.
-- **What it shows:** forecast **risk level** at the slider hour, classified by the backend with
+- **What it shows:** forecast **risk level** at the slider time (FR-20: departure + offset,
+  using the forecast hour that contains that instant, as in FR-09), classified by the backend with
   the same classifier and the user's load (so colours mean exactly what checkpoint colours
   mean). A variable selector switches between **Overall** (default, max of the three),
   **Wind**, **Rain** and **Snow**, each shown as the risk level that variable alone produces.
@@ -347,31 +356,40 @@ zoom for the reference trips.
 - Hover (desktop) or tap shows the raw value and level at that point.
 - Rendering: smooth, translucent field below routes and markers, above the basemap; on/off
   toggle. Areas without data show a subtle "no data" pattern, not a Low colour.
-- Data for all 49 hours is fetched once per search (rule.md §10).
+- Data for all 49 slider positions (departure to departure + 48 h) is fetched once per search
+  (rule.md §10).
 
 **AC:** at a grid point whose fixture wind is 47 mph, a 42,000 lb load colours it No Travel
 and a 20,000 lb load colours it Severe; toggling the variable or the layer causes no network
-request.
+request; with departure 08:15, slider +6 h shows the 14:00–15:00 forecast hour, and moving
+departure 3 h later shifts every slider position's forecast hour by 3 h.
 
 #### FR-20 0–48 h forecast slider — Must
 
-- **Meaning:** the slider is forecast time, **0 = the current hour, 48 = 48 h later**, in 1 h
-  steps (49 positions). It is not relative to departure, because the forecast window is fixed
-  in real time (A-06).
-- **Relation to the trip:** the track shows ticks for departure and for the selected route's
-  arrival (or an "Arrival +61 h →" marker past the end). The default position is the
-  departure hour. A truck marker sits on the selected route at its position for the slider
-  time; before departure it sits at the origin labelled "Not departed", after arrival at the
-  destination labelled "Arrived".
-- Label shows absolute time in the trip timezone and the offset ("Tue 3 PM · +14 h").
+- **Meaning:** the slider is time along the trip, **0 = departure, 48 = departure + 48 h**, in
+  1 h steps (49 positions). The heatmap at each position uses the forecast hour that contains
+  that instant (A-06). Departure ≤ now + 48 h (A-05), so departure + 48 h is always inside the
+  provider's ≥ 7-day forecast (A-07).
+- **Default position:** 0 (departure).
+- **Relation to the trip:** the track shows a tick for the selected route's arrival. A truck
+  marker sits on the selected route at its position for the slider time: at 0 it is at the
+  origin labelled "Departing"; between departure and arrival it moves along the route; after
+  arrival it stays at the destination labelled "Arrived".
+- Label shows absolute time in the trip timezone and the offset, e.g.
+  "Tue 3 PM CT · +14 h after departure".
 - Keyboard: ←/→ 1 h, PgUp/PgDn 6 h, Home/End (rule.md §11).
-- **Play/pause** steps 1 h every 0.5 s and stops at 48 h (Should).
+- **Play/pause** steps 1 h every 0.5 s and stops at +48 h (Should).
 - Moving it makes no network request and updates within one frame.
-- Beyond the window: checkpoints with ETA > 48 h keep their risk (FR-09) but cannot be shown in
-  the heatmap; the slider end marker states this.
+- **Trips longer than 48 h of driving:** the track ends with an "Arrival +61 h →" marker; at
+  +48 h the truck marker is mid-route. Checkpoints with ETA beyond departure + 48 h keep their
+  risk (FR-09) and appear in the table and on the map, but the heatmap does not cover them;
+  the end marker says so.
 
-**AC:** dragging end to end produces no network request and no long task > 50 ms; the truck
-marker at the arrival tick is at the destination.
+**AC:** dragging end to end produces no network request and no long task > 50 ms; at 0 the
+truck marker is at the origin and the label reads "+0 h after departure"; for a 9 h trip the
+truck marker at the arrival tick and every later position is at the destination; for a trip
+of more than 48 h driving the "Arrival →" end marker shows and the truck at +48 h is on the
+route, not at the destination.
 
 #### FR-21 Legend — Must
 
@@ -427,6 +445,11 @@ unhandled 500 or a blank screen.
 - Live weather may be calm on review day, hiding the risk logic. A "Try a recorded storm"
   option replays a committed weather fixture (e.g., a winter storm on a fixed trip) through the
   same classifier and recommender.
+- **Sequencing:** built only after every Must FR is done.
+- **Data:** real recorded provider responses, or realistic fixture data in the provider's
+  response format, fed in at the weather-client boundary. Everything downstream (sampling,
+  classifier, recommender, explanation, heatmap) runs the exact same code as live searches;
+  no scenario-specific branches in the classifier or recommender.
 - Clearly labelled everywhere it is used: "Recorded weather — not live".
 
 **AC:** the scenario shows at least one Severe and one No Travel stretch and a recommendation
@@ -539,7 +562,7 @@ CORS limited to the frontend origin. No user data stored beyond caches; no PII i
 
 **Map, front to back:** selected route (risk-coloured) and its checkpoints → truck marker →
 other routes and their muted checkpoints → route labels → heatmap → muted basemap.
-**Bottom bar:** slider with departure/arrival ticks, time label, play, heatmap variable and
+**Bottom bar:** slider (0 = departure) with arrival tick, time label, play, heatmap variable and
 toggle.
 
 ### 4.4 Design direction
@@ -595,28 +618,30 @@ Constraints: free tiers only; all secret keys on the backend; each provider's qu
 
 ---
 
-## 7. Open questions and working assumptions
+## 7. Decisions, open questions and working assumptions
 
-Each assumption is what we build unless the question is answered otherwise.
+**Decided** rows were answered in the orchestrator review of 2026-12-05 (or are settled in
+rule.md) and are no longer open. **Assumption** rows are what we build unless the question is
+answered otherwise.
 
-| ID | Question | Working assumption |
-|---|---|---|
-| A-01 | Is the brief's wind threshold sustained wind or gusts? | **Sustained 10 m wind.** Gusts are shown in checkpoint details and the README notes the choice. Using gusts would flag most windy days as Severe. |
-| A-02 | Does "rain" include snow water equivalent? | **Liquid only** (rain + showers). Snow is judged by snowfall rate. Counting both would double-count snow. |
-| A-03 | Is the 10/25/50 mi interval fixed or chosen? | **User-selectable, default 25** (FR-04). |
-| A-04 | Is "load weight" cargo or gross vehicle weight? | **Load as entered** (cargo), bounds 0–80,000 lb. The load rules are applied to the entered value. |
-| A-05 | How far ahead may departure be? | **Now − 15 min to now + 48 h**, matching the forecast window the slider shows. |
-| A-06 | Is the slider relative to now or to departure? | **Now** (forecast lead time), with departure/arrival ticks and a truck marker (FR-20). |
-| A-07 | Forecast horizon for checkpoint risk beyond 48 h? | Provider's hourly horizon, **≥ 7 days**; beyond it → UNKNOWN. |
-| A-08 | Geographic scope? | **Contiguous US.** Autocomplete restricted to it; Canada/Mexico out of scope. |
-| A-09 | Should ETAs include HOS breaks? | **No.** Continuous driving; stated in the UI and README. |
-| A-10 | Should ETAs include live traffic? | **No.** Provider's typical durations. |
-| A-11 | Corridor width for the heatmap? | **30 mi each side** of any route; tunable constant. |
-| A-12 | Which timezone for displayed times? | **Origin's timezone** everywhere, labelled; destination arrival also shown in destination local time when different. |
-| A-13 | Is a recorded-weather scenario acceptable? | **Yes, Should priority** (FR-25), always labelled as not live. |
-| A-14 | How are miles attributed to checkpoints? | **Nearest checkpoint** (half-gap each side); documented in README. |
-| A-15 | Numeric scale for "average risk"? | **LOW 0 … NO_TRAVEL 4**, mile-weighted over known miles. |
-| A-16 | How does UNKNOWN affect ranking? | **Excluded from all keys**; low-confidence flag at > 10% UNKNOWN on any route; recommendation withheld if all UNKNOWN. |
-| A-17 | What if the provider gives < 3 routes? | **Via-point candidates, then honest "only N"** (FR-06); never duplicates. |
-| A-18 | Truck vs car routing profile? | **Truck profile with the load weight if the chosen provider supports it**, otherwise car profile, stated in the README. |
-| A-19 | Is No Travel ranked before Severe? | Settled in rule.md §7 (yes). |
+| ID | Question | Status | Answer / working assumption |
+|---|---|---|---|
+| A-01 | Is the brief's wind threshold sustained wind or gusts? | Decided | **Sustained 10 m wind.** Gusts are display-only in checkpoint details; the README notes the choice. |
+| A-02 | Does "rain" include snow water equivalent? | Assumption | **Liquid only** (rain + showers). Snow is judged by snowfall rate. Counting both would double-count snow. |
+| A-03 | Is the 10/25/50 mi interval fixed or chosen? | Assumption | **User-selectable, default 25** (FR-04). |
+| A-04 | Is "load weight" cargo or gross vehicle weight? | Decided | **Cargo**, 0–80,000 lb. 80,000 is a sanity cap, not a legal cargo limit. The field says "cargo, not gross vehicle weight" because the brief's 30,000 / 40,000 lb load rules only make sense for cargo (FR-03). |
+| A-05 | How far ahead may departure be? | Decided | **Now − 15 min to now + 48 h.** |
+| A-06 | Is the slider relative to now or to departure? | Decided | **Departure:** 0 = departure, 48 = departure + 48 h (FR-20). The heatmap exists to show weather along the trip; anchoring to "now" would push most of a later trip off the slider. When departure is "now" this is identical to the brief's literal "0–48 h from now". The README records this reasoning. |
+| A-07 | Forecast horizon for checkpoint risk beyond 48 h? | Assumption | Provider's hourly horizon, **≥ 7 days**; beyond it → UNKNOWN. This also guarantees departure + 48 h is always in range (A-05, A-06). |
+| A-08 | Geographic scope? | Decided | **Contiguous US (lower 48).** Autocomplete restricted to it; Alaska, Hawaii, Canada and Mexico out of scope. |
+| A-09 | Should ETAs include HOS breaks? | Decided | **No.** Continuous driving; stated in the UI and README. |
+| A-10 | Should ETAs include live traffic? | Assumption | **No.** Provider's typical durations. |
+| A-11 | Corridor width for the heatmap? | Assumption | **30 mi each side** of any route; tunable constant. |
+| A-12 | Which timezone for displayed times? | Assumption | **Origin's timezone** everywhere, labelled; destination arrival also shown in destination local time when different. |
+| A-13 | Is a recorded-weather scenario acceptable? | Decided | **Yes, Should priority, built after all Musts** (FR-25); same pipeline as live data; always labelled as not live. |
+| A-14 | How are miles attributed to checkpoints? | Assumption | **Nearest checkpoint** (half-gap each side); documented in README. |
+| A-15 | Numeric scale for "average risk"? | Assumption | **LOW 0 … NO_TRAVEL 4**, mile-weighted over known miles. |
+| A-16 | How does UNKNOWN affect ranking? | Decided | **Excluded from all keys**; low-confidence flag at > 10% UNKNOWN on any route; recommendation withheld if all UNKNOWN; worse coverage on the winner is always stated in the explanation (FR-14). |
+| A-17 | What if the provider gives < 3 routes? | Assumption | **Via-point candidates, then honest "only N"** (FR-06); never duplicates. |
+| A-18 | Truck vs car routing profile? | Decided | **Truck profile with the load weight if the chosen provider has one**, otherwise car profile, documented in the README. |
+| A-19 | Is No Travel ranked before Severe? | Decided | Settled in rule.md §7 (yes). |
