@@ -157,6 +157,19 @@ def test_no_forecast_ranks_after_no_travel_miles() -> None:
     result = recommend([summary(unknown=600), summary(nt=600)])
     assert result.order == (1, 0)
     assert result.deciding == (DecidingKey.NO_FORECAST,)
+    # A route with No Travel miles is never "Recommended" (FR-15).
+    assert result.state is State.LEAST_RISK
+
+
+def test_no_travel_winner_is_least_risk_beside_a_no_forecast_route() -> None:
+    result = recommend([summary(unknown=500), summary(nt=75, low=425), summary(nt=125, low=375)])
+    assert result.order == (1, 2, 0)
+    assert result.state is State.LEAST_RISK
+
+
+def test_a_clear_route_beside_a_no_forecast_route_is_recommended() -> None:
+    result = recommend([summary(unknown=500), summary(low=500), summary(nt=125, low=375)])
+    assert result.order == (1, 2, 0)
     assert result.state is State.RECOMMENDED
 
 

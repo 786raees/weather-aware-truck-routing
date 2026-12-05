@@ -21,6 +21,10 @@ LABELS: Final = string.ascii_uppercase
 MAX_REASONS: Final = 3
 WITHHELD_HEADLINE: Final = "Weather unavailable — routes shown by travel time only."
 NO_SAFE_ROUTE: Final = "No route is safe to drive at this departure time."
+# Least risk while some route has no forecast: nothing may be claimed about that route.
+NO_SAFE_FORECAST_ROUTE: Final = (
+    "No route with a forecast is clear of No Travel conditions at this departure time."
+)
 
 LEVEL_NAMES: Final = {
     RiskLevel.LOW: "Low",
@@ -110,7 +114,9 @@ class _Text:
     def headline(self, recommendation: Recommendation) -> str:
         w = self._route(self.winner)
         least_risk = recommendation.state is State.LEAST_RISK
-        lead = f"{NO_SAFE_ROUTE} " if least_risk else ""
+        unforecast = any(s.avg_risk is None for s in self.summaries)
+        no_safe = NO_SAFE_FORECAST_ROUTE if unforecast else NO_SAFE_ROUTE
+        lead = f"{no_safe} " if least_risk else ""
         verdict = "has the least risk" if least_risk else "is recommended"
         deciding = recommendation.deciding
         if not deciding:

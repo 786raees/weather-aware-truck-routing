@@ -26,7 +26,8 @@ class DecidingKey(StrEnum):
 
 class State(StrEnum):
     RECOMMENDED = "recommended"
-    # Every route has No Travel miles: the best one is "Least risk", never "Recommended".
+    # The best route has No Travel miles, so every route with a forecast has them: it is
+    # "Least risk", never "Recommended" (FR-15), even when a no-forecast route ranks below.
     LEAST_RISK = "least_risk"
     # Every checkpoint of every route is UNKNOWN: routes are shown by travel time only.
     WITHHELD = "withheld"
@@ -93,10 +94,12 @@ def recommend(summaries: Sequence[RouteSummary]) -> Recommendation:
         raise ValueError("no routes to rank")
     keys = [sort_key(s, i) for i, s in enumerate(summaries)]
     order = tuple(sorted(range(len(keys)), key=keys.__getitem__))
-    if all(s.avg_risk is None for s in summaries):
+    winner = summaries[order[0]]
+    if winner.avg_risk is None:
+        # A no-forecast route only wins when every route has no forecast.
         state = State.WITHHELD
     # The same rounded No Travel miles that rank the routes and that the cards show.
-    elif all(round_mi(s.miles_by_level[RiskLevel.NO_TRAVEL]) > 0 for s in summaries):
+    elif round_mi(winner.miles_by_level[RiskLevel.NO_TRAVEL]) > 0:
         state = State.LEAST_RISK
     else:
         state = State.RECOMMENDED

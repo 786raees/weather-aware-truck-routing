@@ -74,6 +74,12 @@ FIXTURES: dict[str, list[tuple[list[RiskLevel | None], float]]] = {
         (levels((L, 3), (NT, 1), (L, 17)), 25),
         (levels((NT, 1), (S, 3), (L, 17)), -10),
     ],
+    # Ruling 1, round 2: the best forecast route has No Travel miles, A has no forecast.
+    "least_risk_no_forecast": [
+        (levels((U, 21)), 0),
+        (levels((L, 5), (NT, 3), (L, 13)), 0),
+        (levels((L, 5), (NT, 5), (L, 11)), 0),
+    ],
     "single": [(levels((L, 4), (H, 1), (L, 16)), 0)],
     # 10-mi checkpoints, 500 mi: 5 mi at each end, 10 mi per inner checkpoint.
     "coverage": [
@@ -172,6 +178,15 @@ def test_withheld_wording() -> None:
     assert result.headline == "Weather unavailable — routes shown by travel time only."
     assert result.reasons == ()
     assert result.basis == "Based on 25-mi checkpoints and a 42,000 lb load."
+
+
+def test_least_risk_wording_beside_a_no_forecast_route() -> None:
+    _, result, recommendation = build("least_risk_no_forecast")
+    assert recommendation.state is State.LEAST_RISK
+    assert result.headline == (
+        "No route with a forecast is clear of No Travel conditions at this departure time. "
+        "Route B has the least risk: it has fewer miles rated No Travel than Route C."
+    )
 
 
 def test_least_risk_wording() -> None:
