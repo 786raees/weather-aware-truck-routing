@@ -1,4 +1,6 @@
 from django.conf import settings
+from django.http import HttpRequest, JsonResponse
+from django.views.decorators.csrf import csrf_exempt
 from rest_framework.decorators import api_view
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -23,4 +25,13 @@ def health(request: Request) -> Response:
                 "weather": "configured_paid" if settings.OPEN_METEO_API_KEY else "configured_free",
             },
         }
+    )
+
+
+@csrf_exempt
+def not_found(request: HttpRequest) -> JsonResponse:
+    """Unknown `/api/` paths answer in the rule.md section 6 error shape, never an HTML page."""
+    return JsonResponse(
+        {"error": {"code": "not_found", "message": "No API endpoint at this path."}},
+        status=404,
     )
