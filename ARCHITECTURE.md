@@ -128,7 +128,7 @@ backend/
   truckwx/
     domain/               # PURE: no Django, no httpx, no I/O, no now(); mypy --strict
       thresholds.py       # every brief number, once (rule.md §7)
-      risk.py             # RiskLevel enum + RISK_SCORE scale (A-15) + Classification
+      risk.py             # RiskLevel enum (value = A-15 score) + Classification
       classify.py         # wind/rain/snow bands, load rules, max-of, partial-data rule
       geometry.py         # haversine, cumulative miles, point-at-mile, RDP simplify
       sampling.py         # checkpoint mile marks + mile attribution (A-14)
@@ -187,14 +187,23 @@ because they are domain constants:
 - `UNKNOWN` is a separate sentinel, `Classification.level: RiskLevel | None`, so it can
   never take part in `max()` or averages by accident.
 - `Classification` (frozen dataclass): `level`, `wind_level`, `rain_level`, `snow_level`,
-  `drivers: tuple[Driver, ...]`, `load_escalated: bool`, `unknown_reason`.
+  `drivers: tuple[Driver, ...]`, `load_escalated: bool`, `wind_load_escalated: bool`,
+  `unknown_reason`.
+  - `load_escalated`: a load rule raised the checkpoint's overall level (FR-10).
+  - `wind_load_escalated`: a load rule raised the wind level, even when wind is not the
+    driver or the result is UNKNOWN, so the detail can explain the wind level.
+  - Construction rejects a `level` / `unknown_reason` mismatch: UNKNOWN always has a
+    reason and a known level never does. `Classification.unknown(reason, ...)` is the one
+    way services build an UNKNOWN result (e.g. `beyond_forecast_range`).
 
 **`classify.py`**
-- `classify_wind(mph, load_lb) -> (RiskLevel, escalated)`,
-  `classify_rain(in_hr) -> RiskLevel`, `classify_snow(in_hr) -> RiskLevel`.
+- `classify_wind(mph, load_lb) -> (RiskLevel | None, escalated)`,
+  `classify_rain(in_hr) -> RiskLevel | None`, `classify_snow(in_hr) -> RiskLevel | None`.
+  Each returns `None` (wind: `(None, False)`) for a missing, non-finite or negative value,
+  so invalid input never becomes a level.
 - `classify(sample: WeatherSample, load_lb) -> Classification` takes the max (rule.md §7).
-- **Partial data (FR-11):** if any variable is `None`, the result is NO_TRAVEL when the
-  known variables already give NO_TRAVEL, and UNKNOWN otherwise.
+- **Partial data (FR-11):** if any variable's level is `None`, the result is NO_TRAVEL
+  when the known variables already give NO_TRAVEL, and UNKNOWN otherwise.
 - The heatmap's per-variable layers call the same three functions. Nothing re-implements a band.
 
 **`geometry.py` and `sampling.py`: checkpoint sampler (FR-08)**
