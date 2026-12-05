@@ -9,6 +9,7 @@ from tests.domain.routes import straight_route
 from truckwx.domain.eta import TimeProfile, eta_at, require_aware, seconds_at_mile
 from truckwx.domain.sampling import sample_route
 from truckwx.domain.thresholds import CHECKPOINT_INTERVALS_MI
+from truckwx.domain.units import SECONDS_PER_HOUR
 
 DEPARTURE = datetime(2026, 12, 7, 14, 0, tzinfo=UTC)
 
@@ -76,7 +77,7 @@ def test_etas_are_non_decreasing_and_end_at_arrival(speeds: list[float], interva
     coords, _ = straight_route(10.0 * len(speeds), vertices=len(speeds) + 1)
     cum_s = [0.0]
     for mph in speeds:
-        cum_s.append(cum_s[-1] + 10.0 / mph * 3600)
+        cum_s.append(cum_s[-1] + 10.0 / mph * SECONDS_PER_HOUR)
     duration_s = cum_s[-1]
     route = sample_route(coords, cum_s, 10.0 * len(speeds), interval_mi, DEPARTURE)
     etas = [c.eta for c in route.checkpoints]

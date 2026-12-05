@@ -9,3 +9,4 @@ from typing import Final
 METERS_PER_MILE: Final = 1609.344  # international mile, exact by definition
 KILOGRAMS_PER_POUND: Final = 0.45359237  # avoirdupois pound, exact by definition
 POUNDS_PER_KILOGRAM: Final = 1 / KILOGRAMS_PER_POUND
+SECONDS_PER_HOUR: Final = 3600

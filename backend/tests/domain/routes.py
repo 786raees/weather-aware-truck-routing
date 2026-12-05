@@ -3,6 +3,7 @@
 import math
 
 from truckwx.domain.geometry import EARTH_RADIUS_MI
+from truckwx.domain.units import SECONDS_PER_HOUR
 
 MILES_PER_DEGREE_LAT = EARTH_RADIUS_MI * math.pi / 180
 
@@ -17,4 +18,4 @@ def straight_route(
     step_mi = length_mi / (vertices - 1)
     miles = [i * step_mi for i in range(vertices)]
     coords = [(lon, 30.0 + m / MILES_PER_DEGREE_LAT) for m in miles]
-    return coords, [m / speed_mph * 3600 for m in miles]
+    return coords, [m / speed_mph * SECONDS_PER_HOUR for m in miles]

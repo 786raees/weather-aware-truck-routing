@@ -14,13 +14,11 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Final
 
 from truckwx.domain.classify import WeatherSample
 from truckwx.domain.eta import require_aware
 from truckwx.domain.risk import UnknownReason
-
-SECONDS_PER_HOUR: Final = 3600
+from truckwx.domain.units import SECONDS_PER_HOUR
 
 
 def floor_hour_utc(t: datetime) -> datetime:

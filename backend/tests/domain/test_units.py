@@ -1,6 +1,11 @@
 import pytest
 
-from truckwx.domain.units import KILOGRAMS_PER_POUND, METERS_PER_MILE, POUNDS_PER_KILOGRAM
+from truckwx.domain.units import (
+    KILOGRAMS_PER_POUND,
+    METERS_PER_MILE,
+    POUNDS_PER_KILOGRAM,
+    SECONDS_PER_HOUR,
+)
 
 
 def test_meters_to_miles() -> None:
@@ -16,3 +21,7 @@ def test_pounds_to_kilograms() -> None:
 def test_kilogram_pound_round_trip() -> None:
     pounds = 42_000 * KILOGRAMS_PER_POUND * POUNDS_PER_KILOGRAM
     assert pounds == pytest.approx(42_000)
+
+
+def test_seconds_per_hour() -> None:
+    assert SECONDS_PER_HOUR == 60 * 60
