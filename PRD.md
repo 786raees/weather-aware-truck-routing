@@ -267,8 +267,9 @@ average risk 0.58 (= (50·3 + 100·2) / 600, rounded to 2 places).
   confidence** when any shown route has > 10% UNKNOWN miles, and **withheld** ("Weather
   unavailable — routes shown by travel time only") when every checkpoint is UNKNOWN.
 - A route whose average risk is undefined (every checkpoint UNKNOWN, so no known miles)
-  **sorts last** on the average-risk key, so a route with no forecast can never win on it
-  (ARCHITECTURE R5).
+  **sorts last overall**: after every route with any forecast, whatever their No Travel,
+  Severe or High miles, because its zero risky miles are not evidence that it is safe
+  (A-16, ARCHITECTURE R5).
 - The recommended route is selected by default after each search.
 
 **AC:** one fixture per sort key in which all earlier keys tie and that key decides (rule.md §7
@@ -299,10 +300,12 @@ figures, and a fixture where the winner has the best coverage produces none.
 
 - Any route with No Travel miles gets a "No Travel" badge and a list of its No Travel stretches
   (mile range, ETA window, cause).
-- If **every** route has No Travel miles, a top-level warning replaces the normal verdict:
-  "No route is safe to drive at this departure time." The best-ranked route is labelled
-  **"Least risk"**, not "Recommended", and the slider is suggested as a way to see when
-  conditions change.
+- If the **best-ranked** route has No Travel miles (so every route with a forecast has them),
+  a top-level warning replaces the normal verdict: "No route is safe to drive at this
+  departure time.", or "No route with a forecast is clear of No Travel conditions at this
+  departure time." when some route has no forecast. The best-ranked route is labelled
+  **"Least risk"**, not "Recommended": a route with No Travel miles is never recommended.
+  The slider is suggested as a way to see when conditions change.
 
 **AC:** with a fixture where all 3 routes cross ≥ 55 mph wind, the warning shows, no route is
 called "Recommended", and the warning is announced via `aria-live`.
