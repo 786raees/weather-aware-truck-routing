@@ -262,7 +262,8 @@ average risk 0.58 (= (50·3 + 100·2) / 600, rounded to 2 places).
 - Routes are ranked by the lexicographic key in **rule.md §7** (No Travel miles, Severe miles,
   High miles, average risk, travel time). Miles compare after rounding to 0.1 mi and average
   risk after rounding to 0.01, so floating-point noise cannot decide a ranking; full ties keep
-  A/B/C order.
+  A/B/C order. A nonzero mile amount never shows or compares as zero: below 0.1 mi it counts
+  as 0.1 mi, so a route with any No Travel checkpoint ranks behind a clean route.
 - UNKNOWN miles are excluded from all keys (A-16). The recommendation is marked **low
   confidence** when any shown route has > 10% UNKNOWN miles, and **withheld** ("Weather
   unavailable — routes shown by travel time only") when every checkpoint is UNKNOWN.
@@ -300,7 +301,8 @@ figures, and a fixture where the winner has the best coverage produces none.
 
 - Any route with No Travel miles gets a "No Travel" badge and a list of its No Travel stretches
   (mile range, ETA window, cause).
-- If the **best-ranked** route has No Travel miles (so every route with a forecast has them),
+- If the **best-ranked** route has any No Travel miles, however few (so every route with a
+  forecast has them),
   a top-level warning replaces the normal verdict: "No route is safe to drive at this
   departure time.", or "No route with a forecast is clear of No Travel conditions at this
   departure time." when some route has no forecast. The best-ranked route is labelled
