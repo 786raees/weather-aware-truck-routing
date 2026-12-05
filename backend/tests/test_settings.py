@@ -79,3 +79,10 @@ def test_debug_mode_accepts_the_placeholder_secret() -> None:
 
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "change-me"
+
+
+def test_startup_rejects_a_whitespace_only_secret() -> None:
+    result = run_python("import django; django.setup()", DJANGO_SECRET_KEY="   ")
+
+    assert result.returncode != 0
+    assert "DJANGO_SECRET_KEY is not set" in result.stderr

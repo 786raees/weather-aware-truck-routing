@@ -20,7 +20,7 @@ def env_list(name: str, default: str = "") -> list[str]:
 
 DEBUG = env_bool("DJANGO_DEBUG")
 SECRET_KEY_PLACEHOLDER = "change-me"  # the value shipped in .env.example
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "").strip()
 if not DEBUG and SECRET_KEY in {"", SECRET_KEY_PLACEHOLDER}:
     raise ImproperlyConfigured(
         "DJANGO_SECRET_KEY is not set (or is the .env.example placeholder). "
