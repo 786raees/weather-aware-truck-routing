@@ -40,3 +40,13 @@ def test_hashed_assets_are_immutable_and_others_revalidate(
     assert "immutable" in hashed["Cache-Control"]
     assert plain.status_code == 200
     assert "immutable" not in plain["Cache-Control"]
+
+
+def test_index_html_file_is_not_cached(client: Client, settings: Settings, tmp_path: Path) -> None:
+    (tmp_path / "index.html").write_text("<!doctype html><title>shell</title>")
+    settings.WHITENOISE_ROOT = tmp_path
+
+    response = client.get("/index.html")
+
+    assert response.status_code == 200
+    assert response["Cache-Control"] == "no-cache"

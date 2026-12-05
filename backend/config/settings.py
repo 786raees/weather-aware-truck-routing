@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+from wsgiref.headers import Headers
 
 from django.core.exceptions import ImproperlyConfigured
 
@@ -85,6 +86,15 @@ USE_TZ = True
 STATIC_URL = "static/"
 WHITENOISE_ROOT = FRONTEND_DIST if FRONTEND_DIST.is_dir() else None  # absent before a build
 WHITENOISE_IMMUTABLE_FILE_TEST = r"^/assets/.+-[A-Za-z0-9_-]{8}\.\w+$"
+
+
+def _no_cache_index(headers: Headers, path: str, url: str) -> None:
+    """The SPA shell must revalidate so a deploy is picked up, matching spa_index for `/`."""
+    if url.endswith("/index.html"):
+        headers["Cache-Control"] = "no-cache"
+
+
+WHITENOISE_ADD_HEADERS_FUNCTION = _no_cache_index
 
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SESSION_COOKIE_SECURE = not DEBUG
