@@ -12,17 +12,18 @@ for one focused engineering pass:
 Every story follows rule.md §3 (branch `story/STORY-NN-slug`, `--ff-only` merge) and §13
 (QA ≥ 97, design ≥ 97 or n/a, rules check clean). Commits use `Refs: STORY-NN`.
 
-**Keys and plan.** `TOMTOM_API_KEY`, `GEOAPIFY_API_KEY` and the Railway Hobby plan are still
-pending from the user. No story is blocked on them: all work runs on recorded or hand-built
-fixtures and mocks, and each live check is a separate acceptance item marked **Live** that
-is verified once the key or plan exists.
+**Keys and hosting.** `TOMTOM_API_KEY` and `GEOAPIFY_API_KEY` are provided, and hosting is
+Vercel Hobby (free; Railway's trial expired and Hugging Face Docker Spaces need PRO). No
+story depends on live calls for its tests: all work runs on recorded or hand-built fixtures
+and mocks, and each live check is a separate acceptance item marked **Live**. Where a story
+says "Hobby", it now means the Vercel Hobby deployment.
 
 ## Index
 
 | ID | Title | Depends on | PRD covered | Live prerequisite | Status |
 |---|---|---|---|---|---|
 | [STORY-01](STORY-01-setup-scaffolding.md) | Scaffolding, tooling and CI | — | NFR-R7, §3.6, §6.1 | — | Done |
-| [STORY-02](STORY-02-deploy-skeleton.md) | Deploy skeleton on Railway | 01 | NFR-R6, NFR-R7, §3.6, §6.2 | Hobby plan (AC 6) | Not started |
+| [STORY-02](STORY-02-deploy-skeleton.md) | Deploy skeleton on Vercel | 01 | NFR-R6, NFR-R7, §3.6, §6.2 | Vercel Hobby (AC 6) | Not started |
 | [STORY-03](STORY-03-domain-risk.md) | Domain: risk classification | 01 | FR-10, FR-11, FR-04 | — | Done |
 | [STORY-04](STORY-04-domain-route-math.md) | Domain: sampling, attribution, ETA, forecast hour | 03 | FR-07, FR-08, FR-09, FR-11, FR-19/20 slot rule | — | Done |
 | [STORY-05](STORY-05-domain-decision.md) | Domain: summary, recommendation, explanation | 03, 04 | FR-12, FR-13, FR-14, FR-15 | — | Not started |
