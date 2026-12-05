@@ -67,7 +67,7 @@ DATABASES: dict[str, dict[str, str]] = {}
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
-        "OPTIONS": {"MAX_ENTRIES": 30_000},
+        "OPTIONS": {"MAX_ENTRIES": 30_000},  # cache size (entries), not a risk threshold
     }
 }
 
