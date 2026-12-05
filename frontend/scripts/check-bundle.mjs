@@ -23,12 +23,13 @@ export function initialFiles(manifest) {
   return files;
 }
 
-export function checkBundle(manifest, readFile, budget = BUDGET_BYTES) {
+/** `gzipSize(file)` returns a file's gzip size in bytes; injected so tests are exact. */
+export function checkBundle(manifest, gzipSize, budget = BUDGET_BYTES) {
   const initial = initialFiles(manifest);
   const all = new Set(Object.values(manifest).flatMap((c) => [c.file, ...(c.css ?? [])]));
   const chunks = [...all].map((file) => ({
     file,
-    gzipBytes: gzipSync(readFile(file)).length,
+    gzipBytes: gzipSize(file),
     initial: initial.has(file),
   }));
   const initialBytes = chunks.filter((c) => c.initial).reduce((sum, c) => sum + c.gzipBytes, 0);
@@ -49,9 +50,10 @@ export function formatReport({ chunks, initialBytes, budget, ok }) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const dist = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist');
+  // Optional dist path argument, used by the CLI test; defaults to frontend/dist.
+  const dist = process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), '..', 'dist');
   const manifest = JSON.parse(readFileSync(join(dist, '.vite', 'manifest.json'), 'utf8'));
-  const result = checkBundle(manifest, (file) => readFileSync(join(dist, file)));
+  const result = checkBundle(manifest, (file) => gzipSync(readFileSync(join(dist, file))).length);
   console.log(formatReport(result));
   process.exit(result.ok ? 0 : 1);
 }

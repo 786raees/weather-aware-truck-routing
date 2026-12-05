@@ -1,4 +1,10 @@
+// @vitest-environment node
+import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { checkBundle, formatReport, initialFiles } from './check-bundle.mjs';
 
@@ -14,13 +20,17 @@ const manifest = {
   'src/map.tsx': { file: 'assets/map.js', isDynamicEntry: true, imports: ['_vendor.js'] },
 };
 
-// Random bytes do not compress, so gzip size is about the raw size.
-const files = (vendorBytes) => ({
-  'assets/index.js': randomBytes(10_000),
-  'assets/index.css': randomBytes(2_000),
-  'assets/vendor.js': randomBytes(vendorBytes),
-  'assets/map.js': randomBytes(400_000),
+// Exact gzip sizes in bytes; index + css = 12,000, so vendor decides the initial total.
+const sizes = (vendorBytes) => ({
+  'assets/index.js': 10_000,
+  'assets/index.css': 2_000,
+  'assets/vendor.js': vendorBytes,
+  'assets/map.js': 400_000,
 });
+const run = (vendorBytes) => {
+  const table = sizes(vendorBytes);
+  return checkBundle(manifest, (file) => table[file]);
+};
 
 describe('check-bundle', () => {
   test('initial files follow static imports but not dynamic ones', () => {
@@ -31,24 +41,45 @@ describe('check-bundle', () => {
     ]);
   });
 
-  test('passes under budget even with a large lazy chunk', () => {
-    const bytes = files(100_000);
-    const result = checkBundle(manifest, (f) => bytes[f]);
+  test('exactly 250,000 bytes passes, even with a large lazy chunk', () => {
+    const result = run(238_000);
+    expect(result.initialBytes).toBe(250_000);
     expect(result.ok).toBe(true);
-    expect(result.initialBytes).toBeLessThan(250_000);
   });
 
-  test('fails when the initial chunks exceed 250 KB gzip', () => {
-    const bytes = files(260_000);
-    const result = checkBundle(manifest, (f) => bytes[f]);
+  test('250,001 bytes fails', () => {
+    const result = run(238_001);
+    expect(result.initialBytes).toBe(250_001);
     expect(result.ok).toBe(false);
     expect(formatReport(result)).toContain('OVER BUDGET');
   });
 
   test('reports every chunk with its gzip size', () => {
-    const bytes = files(100_000);
-    const report = formatReport(checkBundle(manifest, (f) => bytes[f]));
-    for (const file of Object.keys(bytes)) expect(report).toContain(file);
-    expect(report).toMatch(/lazy\s+\d+\.\d KB {2}assets\/map\.js/);
+    const report = formatReport(run(100_000));
+    for (const file of Object.keys(sizes(0))) expect(report).toContain(file);
+    expect(report).toMatch(/lazy\s+400\.0 KB {2}assets\/map\.js/);
+  });
+
+  test('the CLI exits 1 when a real build is over budget', () => {
+    const dist = mkdtempSync(join(tmpdir(), 'check-bundle-'));
+    try {
+      mkdirSync(join(dist, '.vite'));
+      mkdirSync(join(dist, 'assets'));
+      writeFileSync(
+        join(dist, '.vite', 'manifest.json'),
+        JSON.stringify({ 'index.html': { file: 'assets/index.js', isEntry: true } }),
+      );
+      // Random bytes do not compress, so gzip keeps them above the 250,000-byte budget.
+      writeFileSync(join(dist, 'assets', 'index.js'), randomBytes(260_000));
+      const script = fileURLToPath(new URL('./check-bundle.mjs', import.meta.url));
+
+      const cli = spawnSync(process.execPath, [script, dist], { encoding: 'utf8' });
+
+      expect(cli.status).toBe(1);
+      expect(cli.stdout).toContain('OVER BUDGET');
+      expect(cli.stdout).toContain('assets/index.js');
+    } finally {
+      rmSync(dist, { recursive: true, force: true });
+    }
   });
 });
