@@ -98,8 +98,9 @@ def point_at_mile(coords: Sequence[LonLat], miles: Sequence[float], mile: float)
 
 
 def _offset_mi(origin: LonLat, cos_lat: float, point: LonLat) -> tuple[float, float]:
-    # shortcut: equirectangular miles in a frame at `origin`, exact enough for the metre-scale
-    # tolerances that thin a route; use a projected CRS if tolerances grow to many miles.
+    # shortcut: equirectangular miles with the origin's cos(lat), so the error grows with the
+    # latitude span of a kept segment (small at the 30 m tolerance, where kept segments are
+    # short); use a projected CRS if long segments must be measured exactly.
     return (
         EARTH_RADIUS_MI * math.radians(point[0] - origin[0]) * cos_lat,
         EARTH_RADIUS_MI * math.radians(point[1] - origin[1]),

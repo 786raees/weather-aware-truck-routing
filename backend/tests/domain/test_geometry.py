@@ -67,6 +67,13 @@ def test_scale_to_length_pins_the_end_and_flags_large_k(
     assert scaled.k_out_of_range is flagged
 
 
+def test_scale_to_length_pins_the_end_when_k_is_flagged() -> None:
+    # 1.1 * (1.3 / 1.1) rounds to 1.2999999999999998 without the pin.
+    scaled = scale_to_length([0.0, 1.1], 1.3)
+    assert scaled.miles[-1] == 1.3
+    assert scaled.k_out_of_range is True
+
+
 def test_scale_to_length_keeps_a_repeated_last_vertex_at_the_end() -> None:
     scaled = scale_to_length([0.0, 0.1, 0.3, 0.3], 0.33)
     assert scaled.miles[-2:] == (0.33, 0.33)
