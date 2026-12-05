@@ -42,6 +42,9 @@ class Classification:
     drivers: tuple[Driver, ...]
     # True only when a load rule raised the checkpoint's overall level (FR-10).
     load_escalated: bool
+    # True when a load rule raised the wind level, even if wind is not the driver or the
+    # result is UNKNOWN, so a detail view can explain the wind level.
+    wind_load_escalated: bool
     unknown_reason: UnknownReason | None
 
     @classmethod
@@ -51,6 +54,7 @@ class Classification:
         wind_level: RiskLevel | None = None,
         rain_level: RiskLevel | None = None,
         snow_level: RiskLevel | None = None,
+        wind_load_escalated: bool = False,
     ) -> Self:
         """An UNKNOWN checkpoint, keeping any per-variable levels that are known."""
         return cls(
@@ -60,5 +64,6 @@ class Classification:
             snow_level=snow_level,
             drivers=(),
             load_escalated=False,
+            wind_load_escalated=wind_load_escalated,
             unknown_reason=reason,
         )

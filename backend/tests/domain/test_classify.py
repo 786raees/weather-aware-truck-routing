@@ -239,6 +239,7 @@ def test_unknown_factory_beyond_forecast_range() -> None:
         snow_level=None,
         drivers=(),
         load_escalated=False,
+        wind_load_escalated=False,
         unknown_reason=UnknownReason.BEYOND_FORECAST_RANGE,
     )
     assert result.unknown_reason == "beyond_forecast_range"
@@ -260,3 +261,26 @@ def test_partial_data_with_only_snow_at_no_travel() -> None:
     assert result.drivers == (Driver.SNOW,)
     assert result.load_escalated is False
     assert result.unknown_reason is None
+
+
+def test_wind_load_escalation_is_kept_when_rain_drives_the_level() -> None:
+    result = classify(WeatherSample(wind_mph=40, rain_in_hr=1.01, snow_in_hr=0), 42_000)
+
+    assert result.load_escalated is False
+    assert result.wind_load_escalated is True
+
+
+def test_wind_load_escalation_is_kept_when_the_result_is_unknown() -> None:
+    result = classify(WeatherSample(wind_mph=40, rain_in_hr=None, snow_in_hr=0), 42_000)
+
+    assert result.level is None
+    assert result.wind_level is SEVERE
+    assert result.load_escalated is False
+    assert result.wind_load_escalated is True
+
+
+def test_unescalated_wind_is_not_marked() -> None:
+    result = classify(WeatherSample(wind_mph=40, rain_in_hr=None, snow_in_hr=0), 40_000)
+
+    assert result.wind_level is HIGH
+    assert result.wind_load_escalated is False

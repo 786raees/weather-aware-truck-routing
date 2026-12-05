@@ -99,7 +99,9 @@ def classify(sample: WeatherSample, load_lb: int) -> Classification:
     }
     # A missing value could be worse than anything known, unless the known ones are No Travel.
     if len(known) < len(Driver) and RiskLevel.NO_TRAVEL not in known.values():
-        return Classification.unknown(UnknownReason.FORECAST_UNAVAILABLE, wind, rain, snow)
+        return Classification.unknown(
+            UnknownReason.FORECAST_UNAVAILABLE, wind, rain, snow, wind_escalated
+        )
 
     level = max(known.values())
     drivers = tuple(driver for driver, value in known.items() if value is level)
@@ -112,5 +114,6 @@ def classify(sample: WeatherSample, load_lb: int) -> Classification:
         # A load rule raises wind by exactly one level, so it raised the checkpoint's level
         # only when the escalated wind alone sets it; a tie means the level was already there.
         load_escalated=wind_escalated and drivers == (Driver.WIND,),
+        wind_load_escalated=wind_escalated,
         unknown_reason=None,
     )
