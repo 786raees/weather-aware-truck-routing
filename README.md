@@ -102,6 +102,29 @@ npm run build && npm run check:bundle   # initial JS + CSS <= 250 KB gzip
 npm run e2e                   # Playwright smoke test (run `npx playwright install chromium` once)
 ```
 
+## Risk rules
+
+The brief's wind, rain and snow thresholds and its load rules are encoded once, in
+`backend/truckwx/domain/thresholds.py`, and applied by `backend/truckwx/domain/classify.py`.
+The exact bands and boundary convention are in [rule.md §7](rule.md#7-domain-rules-risk-and-recommendation):
+
+- Each band includes its lower bound and excludes its upper bound. The brief's "No Travel >"
+  bounds for rain and snow are strict, so the top value itself is still Severe.
+- Load rules use strict ">" as the brief writes them, so a load exactly at the stated weight
+  does not escalate. A load rule only escalates wind; wind already at No Travel is never
+  marked as load-escalated.
+- A checkpoint's level is the maximum of its wind (after load rules), rain and snow levels.
+  Every variable at that maximum is recorded as a driver, and the checkpoint notes when a
+  load rule set the level.
+- Wind is sustained 10 m wind; gusts are shown but not classified (A-01). Rain is liquid
+  only; snow is judged by snowfall rate (A-02).
+
+**Missing data (FR-11).** A checkpoint is UNKNOWN, never Low, when its forecast is missing.
+If only some variables are missing, the checkpoint is No Travel when the known ones already
+reach No Travel, and UNKNOWN otherwise, because a missing value could be worse. UNKNOWN
+records its reason (`forecast_unavailable` or `beyond_forecast_range`) and is excluded from
+the average-risk score.
+
 ## Decisions
 
 - **Repository layout** (rule.md §4): `backend/` (Django + DRF API), `frontend/` (React +
