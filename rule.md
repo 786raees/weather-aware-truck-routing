@@ -127,9 +127,9 @@ README.md         setup, env vars, architecture summary, decisions
 - Error responses use one shape: `{"error": {"code": "<stable_snake_case>", "message": "..."}}`.
   Upstream failures map to `502`/`503`/`504`, never to an unhandled `500`.
 - Datetimes are timezone-aware (`USE_TZ = True`); API payloads use ISO 8601 with offset.
-  No naive datetimes anywhere. Elapsed-time arithmetic (adding a duration to an instant) is
-  done in UTC and converted back to the local zone, because adding a `timedelta` to an
-  aware datetime in an IANA zone is wall-clock arithmetic and is off by an hour across DST.
+  No naive datetimes anywhere. Domain and service datetimes are UTC; convert to the trip
+  zone only when serializing. Python adds to, compares and subtracts datetimes that share
+  an IANA tzinfo by wall clock, which is off by an hour across DST.
 - Internal units: miles, mph, inches/hour, pounds, seconds. Convert from provider units in the
   client layer only, with the conversion factor defined once as a named constant.
 
