@@ -83,11 +83,12 @@ jobs:
           fetch-depth: 0
       - name: "Commit attribution (rule.md section 2)"
         run: |
-          if git log --format='%B' | grep -inE 'claude|anthropic|generated (with|by)'; then
-            echo "::error::A commit message contains forbidden attribution (rule.md section 2)."
+          # The rule.md section 2 check command, as written.
+          if git log --format='%an %ae%n%cn %ce%n%B' | grep -iE 'claude|anthropic|generated (with|by)'; then
+            echo "::error::A commit contains forbidden attribution (rule.md section 2)."
             exit 1
           fi
-          if git log --format='%h %an <%ae> / %cn <%ce>' | grep -vE '^[0-9a-f]+ 786raees <[^>]*> / 786raees <[^>]*>$'; then
+          if git log --format='%an %ae%n%cn %ce' | grep -vxF '786raees 96701299+786raees@users.noreply.github.com'; then
             echo "::error::Every author and committer must be 786raees (rule.md section 2)."
             exit 1
           fi
