@@ -23,8 +23,10 @@ deterministic "why this route" text. Pure functions; no UI.
   causes).
 - `recommend.py`: sort key `(avg is None, round(nt,1), round(severe,1), round(high,1), avg_key,
   duration_s, label_index)` with `avg_key = round(avg,2)` or `+inf` when `None` (the leading
-  field is PRD A-16, ruled in review round 1); states `RECOMMENDED`, `LEAST_RISK` (every route
-  has `round(nt,1) > 0`), `WITHHELD` (every checkpoint of every route UNKNOWN);
+  field is PRD A-16, ruled in review round 1); states `RECOMMENDED`, `LEAST_RISK` (the
+  best-ranked route has `round(nt,1) > 0`, so a route with No Travel miles is never
+  recommended; review round 2), `WITHHELD` (every checkpoint of every route UNKNOWN); every
+  ranked or shown value is rounded half up by one helper (review round 2);
   `low_confidence` when any route has UNKNOWN share > `LOW_CONFIDENCE_UNKNOWN_SHARE`; deciding
   key per (winner, other).
 - `explain.py`: templates keyed `no_forecast | no_travel | severe | high | avg_risk | duration |
@@ -53,7 +55,8 @@ All via `cd backend && uv run pytest tests/domain -q`.
    has known miles, whatever their No Travel/Severe/High miles (A-16, risk R5): route A all
    UNKNOWN, B 50 mi Severe, C 50 mi High → order C, B, A, and the headline makes no weather
    claim about A.
-7. States: all three routes have NT miles → `LEAST_RISK`; every checkpoint UNKNOWN →
+7. States: all three routes have NT miles → `LEAST_RISK`; A all UNKNOWN and B 100% NT →
+   `LEAST_RISK` with a headline that makes no claim about A; every checkpoint UNKNOWN →
    `WITHHELD`; UNKNOWN share exactly 10% → not low confidence; 10.1% → `low_confidence`.
 8. No Travel stretches: checkpoints NT at indices 3, 4 and 7 → two stretches with correct mile
    ranges (using attribution boundaries) and ETA windows.
