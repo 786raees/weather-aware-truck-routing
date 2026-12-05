@@ -1,3 +1,4 @@
+import math
 import random
 
 import pytest
@@ -36,3 +37,11 @@ def test_random_lower_48_points_round_trip() -> None:
 @pytest.mark.parametrize(("i", "j"), [(0, 0), (1, 233), (51, 0), (51, 116)])
 def test_node_round_trips_through_its_position(i: int, j: int) -> None:
     assert nearest_node(*node_position(i, j)) == (i, j)
+
+
+@pytest.mark.parametrize(
+    ("lat", "lon"), [(math.nan, -100.0), (40.0, math.inf), (-math.inf, math.nan)]
+)
+def test_nearest_node_rejects_non_finite_coordinates(lat: float, lon: float) -> None:
+    with pytest.raises(ValueError, match="finite"):
+        nearest_node(lat, lon)
