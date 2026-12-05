@@ -1,0 +1,22 @@
+#!/bin/sh
+# Enforces rule.md sections 1 (header format) and 2 (no Claude/AI attribution).
+msg_file="$1"
+body=$(grep -v '^#' "$msg_file")   # git strips comment lines anyway
+header=$(printf '%s\n' "$body" | sed -n '/[^[:space:]]/{p;q;}')
+
+fail() {
+  echo "commit-msg hook: $1" >&2
+  echo "See rule.md sections 1-2." >&2
+  exit 1
+}
+
+printf '%s\n' "$body" | grep -qi 'claude' && fail 'message must not contain the word "Claude" (any case).'
+printf '%s\n' "$body" | grep -qi 'anthropic' && fail 'message must not mention Anthropic (incl. Co-Authored-By trailers).'
+printf '%s\n' "$body" | grep -qiE '^[[:space:]]*co-authored-by:.*(claude|anthropic|noreply@anthropic)' && fail 'no Co-Authored-By trailer naming Claude/Anthropic.'
+printf '%s\n' "$body" | grep -qiE 'generated (with|by) .*(ai|claude|anthropic|copilot|chatgpt|gpt)' && fail 'no "Generated with" AI attribution.'
+
+printf '%s\n' "$header" | grep -qE '^(fixup|squash|amend)! ' && exit 0
+printf '%s\n' "$header" | grep -qE '^(feat|fix|docs|test|refactor|chore|style|perf|build|ci|revert)(\([a-z0-9-]+\))?!?: [^ ].*[^.]$' \
+  || fail "header must be Conventional Commits 'type(scope): subject' without trailing period: '$header'"
+[ "${#header}" -le 72 ] || fail "header is ${#header} chars; max 72."
+exit 0
