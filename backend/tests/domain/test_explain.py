@@ -12,6 +12,7 @@ from truckwx.domain.recommend import Recommendation, State, recommend
 from truckwx.domain.risk import Classification, Driver, RiskLevel
 from truckwx.domain.summary import Place, RouteSummary, round_mi
 from truckwx.domain.thresholds import DEFAULT_INTERVAL_MI
+from truckwx.domain.units import MINUTES_PER_HOUR
 
 SNAPSHOTS = Path(__file__).parent / "snapshots"
 TZ = ZoneInfo("America/Chicago")
@@ -40,7 +41,7 @@ FIXTURES: dict[str, list[tuple[list[RiskLevel | None], float]]] = {
         (levels((L, 8), (M, 2), (L, 11)), 8),
         (levels((L, 2), (M, 8), (L, 11)), -12),
     ],
-    "avg_risk_no_forecast": [
+    "no_forecast": [
         (levels((U, 21)), -30),
         (levels((L, 10), (M, 1), (L, 10)), 0),
     ],
@@ -133,7 +134,7 @@ def test_explanation_matches_its_snapshot(name: str) -> None:
         ("severe", "fewer miles rated Severe than Route A"),
         ("high", "fewer miles rated High than Route A"),
         ("avg_risk", "a lower average risk than Route A"),
-        ("avg_risk_no_forecast", "it has a forecast and Route A has none"),
+        ("no_forecast", "it has a forecast and Route A has none"),
         ("no_forecast_last", "fewer miles rated Severe than Route B"),
         ("duration", "All routes have the same weather risk; Route B is fastest."),
         ("duration_then_severe", "the same weather risk as Route A and is faster"),
@@ -274,7 +275,7 @@ def _minutes(match: re.Match[str], prefix: str) -> int | None:
     if match[f"{prefix}only"] is not None:
         return int(match[f"{prefix}only"])
     if match[f"{prefix}h"] is not None:
-        return int(match[f"{prefix}h"]) * 60 + int(match[f"{prefix}m"])
+        return int(match[f"{prefix}h"]) * MINUTES_PER_HOUR + int(match[f"{prefix}m"])
     return None
 
 

@@ -16,6 +16,7 @@ from truckwx.domain.recommend import DecidingKey, Recommendation, State
 from truckwx.domain.risk import RiskLevel
 from truckwx.domain.summary import Place, RouteSummary, round_mi
 from truckwx.domain.thresholds import PERCENT_DECIMALS
+from truckwx.domain.units import MINUTES_PER_HOUR
 
 # Routes are labelled A, B, C, ... in the order they are given.
 LABELS: Final = string.ascii_uppercase
@@ -80,7 +81,7 @@ def _mi(miles: float) -> str:
 
 
 def _duration(minutes: int) -> str:
-    hours, mins = divmod(minutes, 60)
+    hours, mins = divmod(minutes, MINUTES_PER_HOUR)
     return f"{hours} h {mins:02d} min" if hours else f"{mins} min"
 
 
