@@ -12,7 +12,10 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
-    "check:bundle": "node scripts/check-bundle.mjs"
+    "check:bundle": "node scripts/check-bundle.mjs",
+    "e2e": "playwright test",
+    "perf:slider": "node -e \"console.log('perf:slider: not yet implemented (STORY-11)')\"",
+    "lhci": "node -e \"console.log('lhci: not yet implemented (STORY-12)')\""
   },
   "dependencies": {
     "react": "^19.3.1",
