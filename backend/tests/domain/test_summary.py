@@ -23,6 +23,8 @@ from truckwx.domain.sampling import mile_marks
 from truckwx.domain.summary import NoTravelStretch, Place, round_mi, round_minutes, summarize
 from truckwx.domain.thresholds import CHECKPOINT_INTERVALS_MI
 
+WIND = (Driver.WIND,)
+
 
 def test_fr12_fixture_route() -> None:
     # 600 mi at 25 mi: 12.5 mi at each end, 25 mi per inner checkpoint.
@@ -32,11 +34,11 @@ def test_fr12_fixture_route() -> None:
     assert s.length_mi == 600
     # (50 * 3 + 100 * 2) / 600 = 0.5833..., kept at two places.
     assert s.avg_risk == 0.58
-    assert s.worst == (S, Place(25.0, eta(25.0)))
+    assert s.worst == (S, Place(25.0, eta(25.0), WIND, False))
     assert s.first_at == {
-        L: Place(0.0, DEPARTURE),
-        S: Place(25.0, eta(25)),
-        H: Place(75.0, eta(75)),
+        L: Place(0.0, DEPARTURE, WIND, False),
+        S: Place(25.0, eta(25), WIND, False),
+        H: Place(75.0, eta(75), WIND, False),
     }
     assert s.coverage == 1.0
     assert s.unknown_share == 0
@@ -101,21 +103,26 @@ def test_avg_risk_weights_by_attributed_miles() -> None:
 
 def test_no_travel_stretches_use_attribution_boundaries() -> None:
     per_checkpoint = levels((L, 3), (NT, 2), (L, 2), (NT, 1), (L, 2))
-    drivers = {3: (Driver.WIND,), 4: (Driver.RAIN, Driver.SNOW), 7: (Driver.RAIN,)}
     marks = [i * 25.0 for i in range(len(per_checkpoint))]
-    risks = [risk(x, drivers.get(i, (Driver.WIND,))) for i, x in enumerate(per_checkpoint)]
+    risks = [risk(x) for x in per_checkpoint]
+    risks[3] = risk(NT, WIND, load_escalated=True)
+    risks[4] = risk(NT, (Driver.RAIN, Driver.SNOW))
+    risks[7] = risk(NT, (Driver.RAIN,))
     s = summarize(checkpoints(marks), risks, 3600)
     assert s.no_travel_stretches == (
-        NoTravelStretch(62.5, 112.5, eta(75), eta(100), (Driver.WIND, Driver.RAIN, Driver.SNOW)),
-        NoTravelStretch(162.5, 187.5, eta(175), eta(175), (Driver.RAIN,)),
+        NoTravelStretch(
+            62.5, 112.5, eta(75), eta(100), (Driver.WIND, Driver.RAIN, Driver.SNOW), True
+        ),
+        NoTravelStretch(162.5, 187.5, eta(175), eta(175), (Driver.RAIN,), False),
     )
+    assert s.first_at[NT] == Place(75.0, eta(75), WIND, True)
     assert s.miles_by_level[NT] == 75
 
 
 def test_no_travel_stretches_at_the_route_ends() -> None:
     s = route([NT, L, U, NT])
     assert [(x.start_mi, x.end_mi) for x in s.no_travel_stretches] == [(0, 12.5), (62.5, 75)]
-    assert s.worst == (NT, Place(0.0, DEPARTURE))
+    assert s.worst == (NT, Place(0.0, DEPARTURE, WIND, False))
 
 
 def test_unknown_breaks_a_no_travel_stretch() -> None:

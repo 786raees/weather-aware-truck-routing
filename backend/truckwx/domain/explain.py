@@ -13,7 +13,7 @@ from typing import Final
 
 from truckwx.domain.recommend import DecidingKey, Recommendation, State
 from truckwx.domain.risk import RiskLevel
-from truckwx.domain.summary import RouteSummary, round_mi, round_minutes
+from truckwx.domain.summary import Place, RouteSummary, round_mi, round_minutes
 
 # Routes are labelled A, B, C, ... in the order they are given.
 LABELS: Final = string.ascii_uppercase
@@ -82,7 +82,14 @@ def _time(eta: datetime, tz: tzinfo) -> str:
     # Built by hand so the text does not depend on the process locale.
     t = eta.astimezone(tz)
     meridiem = "AM" if t.hour < 12 else "PM"
-    return f"{_WEEKDAYS[t.weekday()]} {t.hour % 12 or 12}:{t.minute:02d} {meridiem}"
+    clock = f"{t.hour % 12 or 12}:{t.minute:02d} {meridiem}"
+    return f"{_WEEKDAYS[t.weekday()]} {clock} {t.tzname()}"
+
+
+def _cause(place: Place) -> str:
+    # A load rule only ever raises wind, so it is named after the drivers (FR-10).
+    rule = " with the load rule" if place.load_escalated else ""
+    return " and ".join(place.drivers) + rule
 
 
 class _Text:
@@ -96,8 +103,8 @@ class _Text:
     def _route(self, index: int) -> str:
         return f"Route {LABELS[index]}"
 
-    def _at(self, level: RiskLevel, mile: float, eta: datetime) -> str:
-        return f"{LEVEL_NAMES[level]} at mile {_mi(mile)} ({_time(eta, self.tz)})"
+    def _at(self, place: Place) -> str:
+        return f"mile {_mi(place.mile)} ({_time(place.eta, self.tz)}, {_cause(place)})"
 
     def headline(self, recommendation: Recommendation) -> str:
         w = self._route(self.winner)
@@ -135,7 +142,7 @@ class _Text:
             first = lost.first_at[level]
             return (
                 f"{lo} has {_mi(lost.miles_by_level[level])} mi rated {LEVEL_NAMES[level]}, "
-                f"first at mile {_mi(first.mile)} ({_time(first.eta, self.tz)}), against "
+                f"first at {self._at(first)}, against "
                 f"{_mi(won.miles_by_level[level])} mi on {w}. {self._trade_off(loser)}"
             )
         if key is DecidingKey.NO_FORECAST:
@@ -146,7 +153,7 @@ class _Text:
             level, place = lost.worst
             return (
                 f"{lo} has an average risk of {lost.avg_risk:.2f} against {won.avg_risk:.2f} "
-                f"on {w}, and reaches {self._at(level, place.mile, place.eta)}. "
+                f"on {w}, and reaches {LEVEL_NAMES[level]} at {self._at(place)}. "
                 f"{self._trade_off(loser)}"
             )
         if key is DecidingKey.DURATION:

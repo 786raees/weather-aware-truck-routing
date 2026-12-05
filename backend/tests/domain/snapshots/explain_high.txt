@@ -1,4 +1,4 @@
 Route B is recommended: it has fewer miles rated High than Route A.
-- Route A has 100 mi rated High, first at mile 100 (Tue 9:40 AM), against 50 mi on Route B. Route B is 1 h 35 min longer.
-- Route C has 150 mi rated High, first at mile 25 (Tue 8:25 AM), against 50 mi on Route B. Both take 9 h 55 min.
+- Route A has 100 mi rated High, first at mile 100 (Tue 9:40 AM CST, wind), against 50 mi on Route B. Route B is 1 h 35 min longer.
+- Route C has 150 mi rated High, first at mile 25 (Tue 8:25 AM CST, wind), against 50 mi on Route B. Both take 9 h 55 min.
 Based on 25-mi checkpoints and a 42,000 lb load.

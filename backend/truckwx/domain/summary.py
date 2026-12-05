@@ -28,18 +28,21 @@ def round_minutes(seconds: float) -> int:
 
 @dataclass(frozen=True, slots=True)
 class Place:
-    """A checkpoint's mile marker and its UTC ETA."""
+    """A checkpoint's mile marker, its UTC ETA and what set its level there."""
 
     mile: float
     eta: datetime
+    drivers: tuple[Driver, ...]
+    load_escalated: bool
 
 
 @dataclass(frozen=True, slots=True)
 class NoTravelStretch:
     """A run of adjacent No Travel checkpoints (FR-15).
 
-    The mile range is the road those checkpoints own (their attribution boundaries); the
-    ETA window runs from the first checkpoint's ETA to the last one's.
+    The mile range is the road those checkpoints own (their attribution boundaries). The
+    ETA window runs from the first checkpoint's ETA to the last checkpoint's ETA; it is not
+    interpolated out to the ends of the mile range.
     """
 
     start_mi: float
@@ -48,6 +51,8 @@ class NoTravelStretch:
     last_eta: datetime
     # Every variable that set No Travel somewhere in the run, in `Driver` order.
     causes: tuple[Driver, ...]
+    # A load rule raised some checkpoint of the run to No Travel (FR-10).
+    load_escalated: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,7 +119,7 @@ def summarize(
     first_at: dict[RiskLevel, Place] = {}
     for c, r in pairs:
         if r.level is not None:
-            first_at.setdefault(r.level, Place(c.mile, c.eta))
+            first_at.setdefault(r.level, Place(c.mile, c.eta, r.drivers, r.load_escalated))
     return RouteSummary(
         duration_s=duration_s,
         miles_by_level=miles,
@@ -142,6 +147,7 @@ def _no_travel_stretches(
                 first_eta=first.eta,
                 last_eta=last.eta,
                 causes=tuple(d for d in Driver if d in drivers),
+                load_escalated=any(r.load_escalated for _, r in run),
             )
         )
     return tuple(stretches)

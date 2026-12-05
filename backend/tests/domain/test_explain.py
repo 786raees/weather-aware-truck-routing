@@ -1,15 +1,15 @@
 import re
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
 
-from tests.domain.decision import NT, H, L, M, S, U, levels, route
+from tests.domain.decision import NT, H, L, M, S, U, levels, risk, route
 from truckwx.domain.explain import MAX_REASONS, WITHHELD_HEADLINE, Explanation, explain
 from truckwx.domain.recommend import Recommendation, State, recommend
-from truckwx.domain.risk import RiskLevel
-from truckwx.domain.summary import RouteSummary
+from truckwx.domain.risk import Classification, Driver, RiskLevel
+from truckwx.domain.summary import Place, RouteSummary
 from truckwx.domain.thresholds import DEFAULT_INTERVAL_MI
 
 SNAPSHOTS = Path(__file__).parent / "snapshots"
@@ -88,11 +88,21 @@ FIXTURES: dict[str, list[tuple[list[RiskLevel | None], float]]] = {
     ],
 }
 INTERVALS = {"coverage": 10, "coverage_best_on_winner": 10}
+# Checkpoints whose cause is not plain wind: (fixture, route index) -> {checkpoint: risk}.
+CAUSES: dict[tuple[str, int], dict[int, Classification]] = {
+    ("no_travel", 0): {8: risk(NT, (Driver.WIND,), load_escalated=True)},
+    ("no_travel", 2): {3: risk(NT, (Driver.RAIN, Driver.SNOW))},
+    ("severe", 0): {4: risk(S, (Driver.SNOW,))},
+    ("avg_risk", 2): {2: risk(M, (Driver.RAIN,))},
+}
 
 
 def build(name: str) -> tuple[list[RouteSummary], Explanation, Recommendation]:
     interval = INTERVALS.get(name, INTERVAL_MI)
-    summaries = [route(lv, interval, extra) for lv, extra in FIXTURES[name]]
+    summaries = [
+        route(lv, interval, extra, causes=CAUSES.get((name, i), {}))
+        for i, (lv, extra) in enumerate(FIXTURES[name])
+    ]
     recommendation = recommend(summaries)
     result = explain(summaries, recommendation, interval, LOAD_LB, TZ)
     return summaries, result, recommendation
@@ -207,7 +217,7 @@ def test_small_travel_time_differences(extra_minutes: float, longer: str) -> Non
 
 NUM = r"[\d,]+(?:\.\d+)?"
 DURATION = r"(?:(?P<{0}h>\d+) h (?P<{0}m>\d{{2}}) min|(?P<{0}only>\d+) min)"
-TIME = r"(?P<time>\w{3} \d{1,2}:\d{2} [AP]M)"
+TIME = r"(?P<time>\w{3} \d{1,2}:\d{2} [AP]M [A-Z]{3,4}), (?P<cause>[a-z ]+)"
 TRADE_OFF = (
     rf"(?:Route (?P<tw>[A-Z]) is {DURATION.format('lg')} longer\."
     rf"|Route (?P<fw>[A-Z]) is also {DURATION.format('fa')} faster\."
@@ -258,7 +268,13 @@ def _shown_minutes(s: RouteSummary) -> int:
 
 def _shown_time(t: datetime) -> str:
     local = t.astimezone(TZ)
-    return f"{local:%a} {local.hour % 12 or 12}:{local:%M} {'AM' if local.hour < 12 else 'PM'}"
+    meridiem = "AM" if local.hour < 12 else "PM"
+    return f"{local:%a} {local.hour % 12 or 12}:{local:%M} {meridiem} {local:%Z}"
+
+
+def _shown_cause(place: Place) -> str:
+    causes = " and ".join(d.value for d in place.drivers)
+    return causes + (" with the load rule" if place.load_escalated else "")
 
 
 def _check_trade_off(m: re.Match[str], won: RouteSummary, lost: RouteSummary, w: str) -> None:
@@ -288,6 +304,7 @@ def test_every_number_in_the_text_is_a_shown_summary_value(name: str) -> None:
             assert _num(m["won"]) == round(won.miles_by_level[level], 1)
             assert _num(m["mile"]) == round(lost.first_at[level].mile, 1)
             assert m["time"] == _shown_time(lost.first_at[level].eta)
+            assert m["cause"] == _shown_cause(lost.first_at[level])
             _check_trade_off(m, winner, by_label[m["lo"]], winner_label)
         elif m := AVG_REASON.fullmatch(reason):
             won, lost = by_label[m["w"]], by_label[m["lo"]]
@@ -298,6 +315,7 @@ def test_every_number_in_the_text_is_a_shown_summary_value(name: str) -> None:
             assert LEVELS[m["level"]] is level
             assert _num(m["mile"]) == round(place.mile, 1)
             assert m["time"] == _shown_time(place.eta)
+            assert m["cause"] == _shown_cause(place)
             _check_trade_off(m, winner, by_label[m["lo"]], winner_label)
         elif m := NO_FORECAST_REASON.fullmatch(reason):
             assert by_label[m["lo"]].avg_risk is None
@@ -313,3 +331,13 @@ def test_every_number_in_the_text_is_a_shown_summary_value(name: str) -> None:
             assert NUMBERLESS_REASON.fullmatch(reason), reason
     interval = INTERVALS.get(name, INTERVAL_MI)
     assert result.basis == f"Based on {interval}-mi checkpoints and a {LOAD_LB:,} lb load."
+
+
+def test_times_name_the_zone_in_daylight_time() -> None:
+    july = datetime(2026, 7, 7, 14, 0, tzinfo=UTC)
+    summaries = [
+        route(levels((L, 3), (S, 1), (L, 17)), departure=july),
+        route(levels((L, 21)), departure=july),
+    ]
+    result = explain(summaries, recommend(summaries), INTERVAL_MI, LOAD_LB, TZ)
+    assert "first at mile 75 (Tue 10:15 AM CDT, wind)" in result.reasons[0]

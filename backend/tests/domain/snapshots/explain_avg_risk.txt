@@ -1,4 +1,4 @@
 Route B is recommended: it has a lower average risk than Route A.
-- Route A has an average risk of 0.30 against 0.10 on Route B, and reaches Moderate at mile 125 (Tue 10:05 AM). Route B is 8 min longer.
-- Route C has an average risk of 0.40 against 0.10 on Route B, and reaches Moderate at mile 50 (Tue 8:50 AM). Route B is 20 min longer.
+- Route A has an average risk of 0.30 against 0.10 on Route B, and reaches Moderate at mile 125 (Tue 10:05 AM CST, wind). Route B is 8 min longer.
+- Route C has an average risk of 0.40 against 0.10 on Route B, and reaches Moderate at mile 50 (Tue 8:50 AM CST, rain). Route B is 20 min longer.
 Based on 25-mi checkpoints and a 42,000 lb load.

@@ -1,4 +1,4 @@
 Route B is recommended: it has the same weather risk as Route A and is faster.
 - Route A has the same weather risk and is under a minute longer.
-- Route C has 50 mi rated Severe, first at mile 125 (Tue 10:05 AM), against 0 mi on Route B. Route B is 40 min longer.
+- Route C has 50 mi rated Severe, first at mile 125 (Tue 10:05 AM CST, wind), against 0 mi on Route B. Route B is 40 min longer.
 Based on 25-mi checkpoints and a 42,000 lb load.

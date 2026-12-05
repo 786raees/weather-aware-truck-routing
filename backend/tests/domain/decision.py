@@ -1,7 +1,8 @@
 """Hand-built checkpoints, risks and summaries for the summary/recommend/explain tests."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
+from types import MappingProxyType
 
 from truckwx.domain.risk import Classification, Driver, RiskLevel, UnknownReason
 from truckwx.domain.sampling import Checkpoint, attributed_miles, stretch_bounds
@@ -22,7 +23,11 @@ L, M, H, S, NT = (
 U = None  # UNKNOWN
 
 
-def risk(level: RiskLevel | None, drivers: tuple[Driver, ...] = (Driver.WIND,)) -> Classification:
+def risk(
+    level: RiskLevel | None,
+    drivers: tuple[Driver, ...] = (Driver.WIND,),
+    load_escalated: bool = False,
+) -> Classification:
     if level is None:
         return Classification.unknown(UnknownReason.FORECAST_UNAVAILABLE)
     return Classification(
@@ -31,8 +36,8 @@ def risk(level: RiskLevel | None, drivers: tuple[Driver, ...] = (Driver.WIND,)) 
         rain_level=RiskLevel.LOW,
         snow_level=RiskLevel.LOW,
         drivers=drivers,
-        load_escalated=False,
-        wind_load_escalated=False,
+        load_escalated=load_escalated,
+        wind_load_escalated=load_escalated,
         unknown_reason=None,
     )
 
@@ -60,14 +65,17 @@ def route(
     interval_mi: float = DEFAULT_INTERVAL_MI,
     extra_minutes: float = 0,
     departure: datetime = DEPARTURE,
+    causes: Mapping[int, Classification] = MappingProxyType({}),
 ) -> RouteSummary:
     """Summary of a route with one checkpoint per level, `interval_mi` apart.
 
-    Its duration is the drive at SPEED_MPH plus `extra_minutes`.
+    Its duration is the drive at SPEED_MPH plus `extra_minutes`. Checkpoints are set by wind
+    unless `causes` gives their risk by index.
     """
     marks = [i * interval_mi for i in range(len(per_checkpoint))]
     duration_s = marks[-1] / SPEED_MPH * SECONDS_PER_HOUR + extra_minutes * 60
-    return summarize(checkpoints(marks, departure), [risk(x) for x in per_checkpoint], duration_s)
+    risks = [causes.get(i, risk(x)) for i, x in enumerate(per_checkpoint)]
+    return summarize(checkpoints(marks, departure), risks, duration_s)
 
 
 def summary(
@@ -88,7 +96,7 @@ def summary(
     known = sum(miles.values())
     if avg is None and known:
         avg = round(sum(level * mi for level, mi in miles.items()) / known, 2)
-    place = Place(0.0, DEPARTURE)
+    place = Place(0.0, DEPARTURE, (Driver.WIND,), False)
     return RouteSummary(
         duration_s=duration_s,
         miles_by_level=miles,

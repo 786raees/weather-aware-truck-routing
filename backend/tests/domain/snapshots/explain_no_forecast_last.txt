@@ -1,4 +1,4 @@
 Route C is recommended: it has fewer miles rated Severe than Route B.
-- Route B has 50 mi rated Severe, first at mile 125 (Tue 10:05 AM), against 0 mi on Route C. Route C is 10 min longer.
+- Route B has 50 mi rated Severe, first at mile 125 (Tue 10:05 AM CST, wind), against 0 mi on Route C. Route C is 10 min longer.
 - Route A has no forecast for any of its miles. Route C is 40 min longer.
 Based on 25-mi checkpoints and a 42,000 lb load.
