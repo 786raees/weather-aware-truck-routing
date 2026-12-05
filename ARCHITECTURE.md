@@ -263,20 +263,27 @@ because they are domain constants:
   an ETA window and causes.
 
 **`recommend.py` (FR-13, FR-15)**
-- Sort key per route, all rounded before comparison:
-  `(round(nt_mi,1), round(severe_mi,1), round(high_mi,1), avg_key, duration_s, label_index)`.
+- Sort key per route, all rounded half up (one shared helper) before comparison:
+  `(no_forecast, round(nt_mi,1), round(severe_mi,1), round(high_mi,1), avg_key, duration_s,
+  label_index)`.
+  - `no_forecast` is `avg is None`: a route with no known mile sorts after every route
+    with any forecast, whatever their No Travel, Severe or High miles (PRD A-16).
   - `avg_key` is `round(avg,2)`, or `+inf` when `None`.
   - `label_index` keeps A/B/C order on a full tie.
 - States:
   - `withheld` when every checkpoint of every route is UNKNOWN;
   - `low_confidence` when any route has more than 10% UNKNOWN;
-  - `all_no_travel` when every route has NT miles, which changes the label from
-    "Recommended" to "Least risk".
+  - `least_risk` when the best-ranked route has No Travel miles (rounded to 0.1 mi), which
+    changes the label from "Recommended" to "Least risk"; a route with No Travel miles is
+    never "Recommended", even when a no-forecast route ranks below it.
 - Returns the ranking and, for each pair (winner, other), the **deciding key**: the first
   key whose rounded values differ.
 
 **`explain.py` (FR-14)**
-- Pure templates keyed by deciding key: `no_travel | severe | high | avg_risk | duration | tie`.
+- Pure templates keyed by deciding key:
+  `no_forecast | no_travel | severe | high | avg_risk | duration | tie`. The `no_forecast`
+  template states only that the route has no forecast and its travel time, so no sentence
+  compares the weather of a route without forecast.
 - Each template takes numbers that are **already rounded to display precision**:
   - miles: 0.1;
   - average risk: 0.01;
