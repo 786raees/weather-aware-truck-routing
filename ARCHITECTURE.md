@@ -24,10 +24,10 @@ before the stories that depend on it start.
 | Hourly forecast | **Open-Meteo Forecast API**. No key on the free tier. An optional paid key is a config switch. |
 | Basemap | **OpenFreeMap `positron`** style (no key). CARTO Positron is the config fallback. |
 | Map engine | **MapLibre GL JS**, lazy-loaded. The heatmap is a **custom WebGL2 layer** (one texture array holding all 49 hours; a slider tick changes one uniform). |
-| Backend | Django 5.2 LTS + DRF on Python 3.12. Pure `domain` package. Thin clients built on `httpx`. One gunicorn process with 8 threads and `LocMemCache`. |
+| Backend | Django 5.2 LTS + DRF on Python 3.12. Pure `domain` package. Thin clients built on `httpx`. `LocMemCache`; one Python function on Vercel (one gunicorn process with 8 threads in the Docker image). |
 | Frontend | React 19 + TypeScript (strict) + Vite. React Aria Components, TanStack Query, Zustand, Zod 4, CSS Modules plus a typed token module. |
 | Progressive loading | Three endpoints: `POST /routes` returns first; then `POST /assessments` and `POST /heatmap` run in parallel. Re-scoring calls `/assessments` again with the route set the browser already holds, so the routing API is not called again. |
-| Hosting | **One Railway service** (Hobby plan, always on). A Docker image runs Django, and Django also serves the built SPA through WhiteNoise. Same origin, so no CORS. |
+| Hosting | **Vercel Hobby** (free, no card), one project at `https://truckwx.vercel.app`. The built SPA is static output on Vercel's CDN; Django runs as one Python function behind `/api/`. Same origin, so no CORS. The root `Dockerfile` (Django + WhiteNoise in one container) stays as the local and portable option. |
 | CI | GitHub Actions running lint, types and tests for both projects, the bundle budget, and Playwright e2e against mocked APIs. |
 | API keys the user must provide | `TOMTOM_API_KEY`, `GEOAPIFY_API_KEY`. Optional: `OPEN_METEO_API_KEY`. |
 
@@ -47,13 +47,13 @@ flowchart LR
     WK --> HM
   end
 
-  subgraph Railway["Railway service (one container)"]
-    WN[WhiteNoise<br/>static SPA, brotli]
-    API[DRF views<br/>validation + HTTP only]
+  subgraph Vercel["Vercel project (one origin)"]
+    WN[CDN static output<br/>SPA, hashed assets, brotli]
+    API[Python function: DRF views<br/>validation + HTTP only]
     SVC[services<br/>orchestration, deadline, quota guard]
     DOM[domain<br/>pure: classify, sample, ETA, rank, explain]
     CL[clients<br/>tomtom, geoapify, open_meteo]
-    C[(LocMemCache)]
+    C[(LocMemCache<br/>per function instance)]
     API --> SVC --> DOM
     SVC --> CL --> C
   end
@@ -325,10 +325,17 @@ a 429.
 
 **Cache backend:** `django.core.cache.backends.locmem.LocMemCache` with
 `MAX_ENTRIES=30_000`.
-- Gunicorn runs **1 worker × 8 threads** (`gthread`), so one in-process cache is shared by
-  every request. The Open-Meteo concurrency semaphore and the quota counters are also
-  process-global, which is what makes them exact.
-- A restart empties the cache, which costs only cold-search latency.
+- In the Docker image gunicorn runs **1 worker × 8 threads** (`gthread`), so one in-process
+  cache is shared by every request. The Open-Meteo concurrency semaphore and the quota
+  counters are also process-global, which is what makes them exact.
+- **On Vercel (the deployed host) all of these are per function instance.** A warm instance
+  serves request after request, so at demo traffic one instance usually holds the cache.
+  Under load or after a cold start there can be several, each starting empty: hit rates
+  drop, and the quota guard, semaphore and throttle each hold per instance (up to N × the
+  limit with N instances). Accepted for a demo; a shared store (e.g. Redis from the Vercel
+  Marketplace) is the upgrade if review-day traffic needs exact counters.
+- A restart or a new instance starts with an empty cache, which costs only cold-search
+  latency.
 - Redis is not used: it would be another service and another bill, and one process is
   enough for a demo's load.
 
@@ -412,7 +419,12 @@ Every non-2xx response has the shape
 - Every error path has an API test (rule.md §12).
 
 **Throttling (NFR-R4):** custom `WindowRateThrottle` subclasses, keyed by client IP. On
-Railway that comes from `X-Forwarded-For`; `NUM_PROXIES=1`.
+Vercel the function gets the client's public IP in `X-Forwarded-For` (`X-Real-IP` carries
+the same value). Vercel documents that it overwrites `X-Forwarded-For` and does not forward
+client-supplied addresses, to stop spoofing. Set DRF `NUM_PROXIES=1`: DRF then takes the
+last address in the header, which is Vercel's value whether Vercel replaced the header or
+appended to it. STORY-07 adds a test that a spoofed leading address is ignored. The
+throttle history lives in the per-instance cache (§2.4).
 
 | Scope | Limit |
 |---|---|
@@ -869,35 +881,53 @@ fake timers plus an injected clock for the frontend.
 
 ### 7.1 Hosting decision
 
-**One Railway service on the Hobby plan ($5/mo, which includes $5 of usage; services never
-sleep).**
-- One multi-stage `Dockerfile` at the repo root:
-  1. `node:22` builds `frontend/`.
-  2. `python:3.12-slim` installs `backend/` with `uv sync --frozen`, copies `frontend/dist`
-     into the static directory, and runs `collectstatic`.
-- Runtime:
-  `gunicorn config.wsgi -k gthread --workers 1 --threads 8 --timeout 30 --bind 0.0.0.0:$PORT`.
-- Django serves `/api/v1/*`. WhiteNoise serves the SPA's hashed assets
-  (`Cache-Control: immutable`, brotli) and `index.html` for every other path.
-- Being same-origin means no CORS: `CORS_ALLOWED_ORIGINS` stays empty unless the frontend
-  is ever split out.
-- Expected usage: about 250–350 MB RAM idle plus trivial CPU, so roughly $3–4/mo, inside
-  the $5 credit.
+**Vercel Hobby (free, no card): one project, same origin.** Production:
+`https://truckwx.vercel.app` (the `weather-aware-truck-routing.vercel.app` name belongs to
+another account).
+- `vercel.json` at the repo root:
+  - Build: `npm ci --prefix frontend`, then `npm run build --prefix frontend`. The output,
+    `frontend/dist`, is served from Vercel's CDN.
+  - Function: `api/index.py` puts `backend/` on `sys.path` and exposes `config.wsgi` as
+    `app`. Python 3.12 (Vercel's default, the same as `requires-python`). Dependencies come
+    from `api/requirements.txt`, a pinned export of `backend/uv.lock`; CI fails if it drifts.
+    `excludeFiles` keeps the frontend, tests and docs out of the bundle (932 KB, against a
+    500 MB Python limit).
+  - `maxDuration: 60` s: above the 25 s search deadline (NFR-P6) plus a cold start. The
+    Hobby ceiling with Fluid compute (on for this project) is 300 s.
+  - Rewrites: `/api/(.*)` → the function; any other path → `/index.html` (SPA fallback).
+    Vercel checks the filesystem before rewrites, so built files are served as files.
+  - Headers: `/assets/*` get `public, max-age=31536000, immutable`. Everything else keeps
+    Vercel's `max-age=0, must-revalidate`, so a deploy is picked up. Vercel serves brotli or
+    gzip by `Accept-Encoding`.
+- Function limits that shape the backend: read-only filesystem with a writable `/tmp`
+  (500 MB, per instance, not persistent); in-process caches and counters are per instance
+  (§2.4); default region `iad1` (Washington, D.C.).
+- Deployment Protection stays at the project default: preview and per-deployment URLs need
+  a Vercel login, while the production domain is public (checked: production answers 200,
+  a preview URL redirects to the login).
+- `DJANGO_ALLOWED_HOSTS` / `CSRF_TRUSTED_ORIGINS` hold the production host for Production,
+  and `.vercel.app` / `https://*.vercel.app` (with a separate secret key, no API keys) for
+  Preview.
+- The root `Dockerfile` stays: it builds the same app as one container (gunicorn +
+  WhiteNoise, `--bind 0.0.0.0:$PORT`) for local runs or any container host. It is not
+  deployed.
+- Hobby is for personal, non-commercial use, which covers this take-home.
 
-**Why Railway:**
-- The Railway CLI is installed **and already logged in** on this machine, so a session can
-  run `railway up`.
-- Hobby services stay running, which meets NFR-R6.
+**Why Vercel:**
+- Free with no card, and the CLI deploys with a token from this machine and from CI.
+- NFR-R6: an idle Vercel function cold-starts a small Python bundle instead of waking a
+  sleeping container. The measured first response after idle is in the README.
 
-**Alternatives considered** (verified 2026-12-05):
+**Alternatives considered** (updated 2026-12-06):
 
 | Option | Why not chosen |
 |---|---|
+| Railway Hobby | The original choice. The trial expired, and a paid plan ($5/mo) is required. |
+| Hugging Face Docker Space | Creating the Space returned 402: Docker and Gradio Spaces on free cpu-basic now require a PRO subscription. Only static Spaces are free. |
 | Render free | Sleeps after 15 min; wakes in about a minute. Fails NFR-R6. |
 | Railway Free plan | Sleeps after 5–10 min. |
-| Fly.io | Needs a card, and `flyctl` is not installed. A fine fallback: shared-cpu-1x 512 MB at $3.69/mo with `auto_stop_machines="off"`. |
-| Render Starter | $7/mo. Also a fallback. |
-| Vercel | Its CLI is not logged in here, and the Vercel connector in this environment is not authorised. Hobby is non-commercial only, and Django cold starts there are undocumented. |
+| Fly.io | Needs a card, and `flyctl` is not installed. |
+| Render Starter | $7/mo. |
 
 **Local machine, as checked:**
 
@@ -908,10 +938,9 @@ sleep).**
 | Node | 24.15.0 |
 | npm / pnpm | 11.12.1 / 11.1.3 |
 | git | 2.53 |
-| Docker | 29.4 CLI installed, daemon not running. Not needed: Railway builds the Dockerfile remotely. |
+| Docker | 29.4. Not needed to deploy: Vercel builds from source. |
 | gh | Logged in as 786raees |
-| railway | 5.41 CLI, logged in |
-| vercel | 58.4 CLI, **not logged in** |
+| vercel | 58.4 CLI installed; the repo and CI run `npx vercel@68.6.0` with `--token` (never `vercel login`, which waits for a browser) |
 | fly, render, netlify | Not installed |
 
 The project pins Python 3.12 through `requires-python = ">=3.12,<3.13"` in
@@ -924,8 +953,8 @@ it is not the pin. Node 22 LTS is pinned through `engines` and `.nvmrc`.
 ```
 DJANGO_SECRET_KEY=change-me                 # required in prod; app refuses to start without it
 DJANGO_DEBUG=false                          # default false
-DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1    # comma list; prod: <app>.up.railway.app
-CSRF_TRUSTED_ORIGINS=                        # prod: https://<app>.up.railway.app
+DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1    # comma list; prod: truckwx.vercel.app
+CSRF_TRUSTED_ORIGINS=                        # prod: https://truckwx.vercel.app
 CORS_ALLOWED_ORIGINS=                        # empty when same-origin (default deploy)
 TOMTOM_API_KEY=your-tomtom-key              # routing (secret, backend only)
 GEOAPIFY_API_KEY=your-geoapify-key          # autocomplete (secret, backend only)
@@ -978,20 +1007,34 @@ Reports are uploaded as artifacts.
 **Job `rules`:** the rule.md §2 log grep, the §5 secret grep, the §9 token grep and the
 §15 threshold grep, so the rules check is automated as well.
 
-**Deploy:** Railway's GitHub integration on `main` with "Wait for CI" enabled, so a red
-`main` never deploys. A manual `railway up` from this machine is the fallback.
+The `backend` job also lints `api/` and fails if `api/requirements.txt` differs from a
+fresh `uv export` of the lock.
+
+**Job `deploy`** (push to `main` only; `needs` backend, frontend, e2e and rules):
+```
+vercel pull --yes --environment=production
+vercel build --prod
+find .vercel/output/functions -name '*.func' -exec du -sh {} +   # bundle size
+vercel deploy --prebuilt --prod
+node frontend/scripts/smoke-deploy.mjs https://truckwx.vercel.app
+```
+Vercel's Git integration is not connected, so a red `main` never deploys and every deploy
+is smoke-checked. Repo secrets: `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`. On a
+Hobby team Vercel only deploys commits whose author is the owner's linked GitHub login
+(Account Settings → Authentication → Login Connections). The manual fallback is
+`vercel deploy --prod` from a clean checkout (remote build).
 
 ### 7.4 What the user must do
 
 1. **TomTom:** create a free account at developer.tomtom.com (no card). Create one API key
-   with the Routing API enabled and put it in Railway as `TOMTOM_API_KEY`.
+   with the Routing API enabled and add it as a Vercel Production env var, `TOMTOM_API_KEY`.
 2. **Geoapify:** create a free account at myprojects.geoapify.com (no card) and put the
-   key in Railway as `GEOAPIFY_API_KEY`. The required "Powered by Geoapify" and
+   key in Vercel as `GEOAPIFY_API_KEY`. The required "Powered by Geoapify" and
    © OpenStreetMap attribution is rendered in the panel footnotes.
-3. **Railway:** confirm the logged-in workspace is on **Hobby** ($5/mo, card). The CLI
-   cannot show the plan. The Free and Trial plans sleep and would fail NFR-R6. Then
-   either connect the GitHub repo in the Railway dashboard, or let a session run
-   `railway init` and `railway up`.
+3. **Vercel:** a Hobby account (free, no card) and a token for CI (repo secret
+   `VERCEL_TOKEN`). Link the GitHub account `786raees` under Account Settings →
+   Authentication → Login Connections, or Vercel blocks CI deploys of its commits
+   (`TEAM_ACCESS_REQUIRED`).
 4. **Optional:** an Open-Meteo Standard key (€29/mo) if review-day traffic or shared
    egress IPs cause 429s (§9 C-1, risk R1).
 5. **No keys needed for:** Open-Meteo (free tier), OpenFreeMap, timezonefinder.
@@ -1074,9 +1117,16 @@ safety tool should not under-read inside the hour the truck is driving.
   Open-Meteo concurrency semaphore exact, with no extra infrastructure.
 - *Rejected:* Redis/Upstash (another account and network hop); FileBasedCache (slower,
   culling quirks).
+- *Deploy note:* on Vercel the "single process" is one function instance, so the cache and
+  counters are exact per instance only (§2.4).
 
-**ADR-10 Same-origin deploy on Railway** (§7.1). Removes CORS, needs one service and one
-account, and the CLI is already authenticated.
+**ADR-10 Same-origin deploy on Vercel Hobby** (§7.1)
+- *Decision:* One Vercel project: the SPA as static output and Django as one Python
+  function behind `/api/`. No CORS, free with no card, one account.
+- *Rejected:* Railway (trial expired, paid plan required); Hugging Face Docker Space (PRO
+  required, 402 on create); Render free (sleeps, about a minute to wake).
+- *Cost:* in-process caches, quota counters and throttles are per function instance
+  (§2.4).
 
 **ADR-11 React Aria + Zustand + TanStack Query + CSS Modules/tokens**
 - *Decision:* Accessible primitives without visual opinions; render-isolated map state;
@@ -1102,7 +1152,7 @@ account, and the CLI is already authenticated.
 | C-1 | **NFR-R5** wants ≥ 200 cold searches/day on free tiers. Open-Meteo bills each location as a call (10k/day, 600/min per IP), and one cold reference search needs about 384. | Change to: "≥ 25 fully cold reference searches/day on the free tier; warm or overlapping searches cost 0; an optional `OPEN_METEO_API_KEY` lifts the limits." Routing (TomTom, about 660/day) and geocoding (Geoapify, 3,000/day) do meet ≥ 200. |
 | C-2 | **rule.md §8 / NFR-R2** say external responses are cached, with routing at 6 h. TomTom terms §11.4 forbid shared caching of results. | `docs(rules)` amendment: "Routing results are not cached server-side (provider terms); the browser holds the route set for re-scoring." As a result, NFR-P4's warm-cache p95 ≤ 1.5 s applies to `/assessments` + `/heatmap`. A full warm search is bounded by one TomTom call (about 1–3 s). |
 | C-3 | **A-18** says to use the truck profile with the load weight, but FR-04/05/12 say a load change must not re-route. | Route with a fixed 80,000 lb gross truck profile, so routes are valid for any accepted cargo. Load affects risk only. The README records this. |
-| C-4 | **rule.md §4** layout has no top-level `Dockerfile`, `.github/` or `scripts/`. | The README "Decisions" entry adds `Dockerfile` (deploy), `.github/` (CI) and `ARCHITECTURE.md`. `scripts/` lives inside `frontend/`. |
+| C-4 | **rule.md §4** layout has no top-level `Dockerfile`, `.github/` or `scripts/`. | The README "Decisions" entry adds `Dockerfile` (container image), `api/` + `vercel.json` (Vercel deploy), `.github/` (CI) and `ARCHITECTURE.md`. `scripts/` lives inside `frontend/`. |
 
 ---
 
@@ -1110,12 +1160,12 @@ account, and the CLI is already authenticated.
 
 | # | Risk | Likelihood / impact | Mitigation |
 |---|---|---|---|
-| R1 | **Open-Meteo 429s on review day.** Per-IP limits are shared with other tenants on Railway's egress IP; a few cold searches can use up the minute. | Medium / high: UNKNOWN checkpoints, heatmap paused | Quota guard with checkpoint priority; 0.5° lattice; shared cache keys; warm the reference trips before review (a script calls them); FR-25 scenario needs no quota; optional paid key is a config switch. |
+| R1 | **Open-Meteo 429s on review day.** Per-IP limits are shared with other tenants on Vercel's shared egress IPs; a few cold searches can use up the minute. | Medium / high: UNKNOWN checkpoints, heatmap paused | Quota guard with checkpoint priority; 0.5° lattice; shared cache keys; warm the reference trips before review (a script calls them); FR-25 scenario needs no quota; optional paid key is a config switch. |
 | R2 | **TomTom quota, terms or alternative quality.** Alternatives may be under 3 or near-identical for some O/D pairs. Licence wording around "Evaluation Use". | Medium / medium | Via-point fallback with distinctness filter (FR-06); honest "only N"; 5 QPS guard; attribution per §17.3; README states the terms reading. HERE is the documented fallback client (same interface). |
 | R3 | **Custom WebGL heatmap complexity.** Shader bugs, or MapLibre custom-layer API differences between majors. | Medium / high (40% of the grade is UI smoothness) | Build it early (story 8) behind a small interface (`setData`, `setHour`, `setVariable`, `setVisible`); pin the MapLibre version; unit-test the CPU-side lattice math; deck.gl `SolidPolygonLayer` is the documented fallback behind the same interface. |
 | R4 | OpenFreeMap has no SLA. | Low / medium | The style URL is env-configurable; CARTO Positron fallback; the map shows a "basemap unavailable" notice while routes and heatmap still render on a blank background. |
 | R5 | Recommendation edge case: a route that is mostly UNKNOWN can rank first because UNKNOWN is excluded (A-16). | Low / medium | Low-confidence badge above 10%; coverage sentence always shown (FR-14); `avg_risk=None` sorts last. Flagged for the PM. |
-| R6 | Railway plan sleeps if the workspace is not on Hobby. | Low / high | §7.4 step 3; `/health` is polled by the e2e smoke after deploy. |
+| R6 | **Cold start after idle on Vercel**, or production put behind Deployment Protection by mistake. | Low / medium | A 932 KB bundle with Django only; first response after ≥ 20 min idle measured and recorded in the README; every deploy is smoke-checked against the public production URL; a warm-up script before review (STORY-20). |
 
 ---
 
@@ -1128,7 +1178,7 @@ account, and the CLI is already authenticated.
      stub.
    - `.env.example` files, root `Dockerfile`, GitHub Actions (all four jobs), README
      skeleton with the env table.
-2. **Deploy skeleton** to Railway, with health and the SPA shell live and auto-deploy on
+2. **Deploy skeleton** to Vercel, with health and the SPA shell live and auto-deploy on
    green `main`. This proves NFR-R6 early.
 3. **Domain: risk.** Thresholds, enum, classifier, load rules, partial-data rule, all
    boundary tests.
@@ -1198,10 +1248,11 @@ account, and the CLI is already authenticated.
   `X-RateLimit-Cost` header.
 
 **Hosting**
-- Railway: [Pricing](https://railway.com/pricing), [Plans](https://docs.railway.com/reference/pricing/plans), [App sleeping](https://docs.railway.com/reference/app-sleeping)
+- Railway: [Pricing](https://railway.com/pricing) (rejected: trial expired)
+- Hugging Face: [Spaces overview](https://huggingface.co/docs/hub/spaces-overview) (rejected: Docker Spaces need PRO, 402 on create, 2026-12-06)
 - Render: [Free tier](https://render.com/docs/free)
 - Fly.io: [Pricing](https://docs.fly.io/about/pricing)
-- Vercel: [Django](https://vercel.com/docs/frameworks/full-stack/django), [Hobby](https://vercel.com/docs/plans/hobby)
+- Vercel (checked 2026-12-06): [Python runtime](https://vercel.com/docs/functions/runtimes/python), [Duration](https://vercel.com/docs/functions/configuring-functions/duration), [Limits](https://vercel.com/docs/functions/limitations), [Request headers](https://vercel.com/docs/headers/request-headers), [Hobby collaboration](https://vercel.com/docs/deployments/troubleshoot-project-collaboration), [Hobby](https://vercel.com/docs/plans/hobby)
 
 **Basemap**
 - OpenFreeMap: [Home](https://openfreemap.org), [Quick start](https://openfreemap.org/quick_start/)
