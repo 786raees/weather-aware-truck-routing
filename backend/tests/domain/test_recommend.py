@@ -8,7 +8,7 @@ import math
 
 import pytest
 
-from tests.domain.decision import NT, L, checkpoints, risk, summary
+from tests.domain.decision import DURATION_S, NT, L, checkpoints, risk, summary
 from truckwx.domain.recommend import (
     DecidingKey,
     Recommendation,
@@ -22,7 +22,7 @@ from truckwx.domain.summary import RouteSummary, round_mi, summarize
 from truckwx.domain.thresholds import DEFAULT_INTERVAL_MI
 from truckwx.domain.units import SECONDS_PER_HOUR
 
-FAST, SLOW = 30_000.0, 36_000.0
+FAST, SLOW = 8 * SECONDS_PER_HOUR, 10 * SECONDS_PER_HOUR
 
 # (route A, route B, key): A loses to B on `key` but is better on every later key.
 SINGLE_KEY_CASES = {
@@ -168,14 +168,14 @@ def test_partial_forecast_still_ranks_on_its_known_miles() -> None:
 
 
 def test_sort_key_puts_no_forecast_first() -> None:
-    assert sort_key(summary(unknown=100), 2) == (True, 0, 0, 0, math.inf, 36_000, 2)
+    assert sort_key(summary(unknown=100), 2) == (True, 0, 0, 0, math.inf, DURATION_S, 2)
     assert sort_key(summary(nt=1.26, severe=2.34, high=3.46, low=10, avg=1.234), 0) == (
         False,
         1.3,
         2.3,
         3.5,
         1.23,
-        36_000,
+        DURATION_S,
         0,
     )
 

@@ -7,11 +7,12 @@ from types import MappingProxyType
 from truckwx.domain.risk import Classification, Driver, RiskLevel, UnknownReason
 from truckwx.domain.sampling import Checkpoint, attributed_miles, stretch_bounds
 from truckwx.domain.summary import Place, RouteSummary, summarize
-from truckwx.domain.thresholds import DEFAULT_INTERVAL_MI
-from truckwx.domain.units import SECONDS_PER_HOUR
+from truckwx.domain.thresholds import AVG_RISK_DECIMALS, DEFAULT_INTERVAL_MI
+from truckwx.domain.units import SECONDS_PER_HOUR, SECONDS_PER_MINUTE
 
 DEPARTURE = datetime(2026, 12, 8, 14, 0, tzinfo=UTC)  # a Tuesday
 SPEED_MPH = 60.0
+DURATION_S = 10 * SECONDS_PER_HOUR  # default for hand-built summaries
 
 L, M, H, S, NT = (
     RiskLevel.LOW,
@@ -73,7 +74,7 @@ def route(
     unless `causes` gives their risk by index.
     """
     marks = [i * interval_mi for i in range(len(per_checkpoint))]
-    duration_s = marks[-1] / SPEED_MPH * SECONDS_PER_HOUR + extra_minutes * 60
+    duration_s = marks[-1] / SPEED_MPH * SECONDS_PER_HOUR + extra_minutes * SECONDS_PER_MINUTE
     risks = [causes.get(i, risk(x)) for i, x in enumerate(per_checkpoint)]
     return summarize(checkpoints(marks, departure), risks, duration_s)
 
@@ -85,7 +86,7 @@ def summary(
     moderate: float = 0,
     low: float = 0,
     unknown: float = 0,
-    duration_s: float = 36_000,
+    duration_s: float = DURATION_S,
     avg: float | None = None,
 ) -> RouteSummary:
     """A summary built from its miles directly, for ranking tests.
@@ -95,7 +96,7 @@ def summary(
     miles = {L: low, M: moderate, H: high, S: severe, NT: nt}
     known = sum(miles.values())
     if avg is None and known:
-        avg = round(sum(level * mi for level, mi in miles.items()) / known, 2)
+        avg = round(sum(level * mi for level, mi in miles.items()) / known, AVG_RISK_DECIMALS)
     place = Place(0.0, DEPARTURE, (Driver.WIND,), False)
     return RouteSummary(
         duration_s=duration_s,

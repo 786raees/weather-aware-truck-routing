@@ -21,9 +21,11 @@ from tests.domain.decision import (
 from truckwx.domain.risk import Driver, RiskLevel
 from truckwx.domain.sampling import mile_marks
 from truckwx.domain.summary import NoTravelStretch, Place, round_mi, round_minutes, summarize
-from truckwx.domain.thresholds import CHECKPOINT_INTERVALS_MI
+from truckwx.domain.thresholds import CHECKPOINT_INTERVALS_MI, DEFAULT_INTERVAL_MI
+from truckwx.domain.units import SECONDS_PER_HOUR
 
 WIND = (Driver.WIND,)
+N = DEFAULT_INTERVAL_MI
 
 
 def test_fr12_fixture_route() -> None:
@@ -34,10 +36,10 @@ def test_fr12_fixture_route() -> None:
     assert s.length_mi == 600
     # (50 * 3 + 100 * 2) / 600 = 0.5833..., kept at two places.
     assert s.avg_risk == 0.58
-    assert s.worst == (S, Place(25.0, eta(25.0), WIND, False))
+    assert s.worst == (S, Place(N, eta(N), WIND, False))
     assert s.first_at == {
         L: Place(0.0, DEPARTURE, WIND, False),
-        S: Place(25.0, eta(25), WIND, False),
+        S: Place(N, eta(N), WIND, False),
         H: Place(75.0, eta(75), WIND, False),
     }
     assert s.coverage == 1.0
@@ -58,7 +60,7 @@ def test_levels_sum_to_the_route_length(
     per_checkpoint = data.draw(
         st.lists(st.sampled_from([*RiskLevel, None]), min_size=len(marks), max_size=len(marks))
     )
-    s = summarize(checkpoints(marks), [risk(x) for x in per_checkpoint], 3600)
+    s = summarize(checkpoints(marks), [risk(x) for x in per_checkpoint], SECONDS_PER_HOUR)
     assert abs(sum(s.miles_by_level.values()) + s.unknown_mi - length_mi) <= 0.1
     assert set(s.miles_by_level) == set(RiskLevel)
     assert 0 <= s.coverage <= 1
@@ -103,12 +105,12 @@ def test_avg_risk_weights_by_attributed_miles() -> None:
 
 def test_no_travel_stretches_use_attribution_boundaries() -> None:
     per_checkpoint = levels((L, 3), (NT, 2), (L, 2), (NT, 1), (L, 2))
-    marks = [i * 25.0 for i in range(len(per_checkpoint))]
+    marks = [i * N for i in range(len(per_checkpoint))]
     risks = [risk(x) for x in per_checkpoint]
     risks[3] = risk(NT, WIND, load_escalated=True)
     risks[4] = risk(NT, (Driver.RAIN, Driver.SNOW))
     risks[7] = risk(NT, (Driver.RAIN,))
-    s = summarize(checkpoints(marks), risks, 3600)
+    s = summarize(checkpoints(marks), risks, SECONDS_PER_HOUR)
     assert s.no_travel_stretches == (
         NoTravelStretch(
             62.5, 112.5, eta(75), eta(100), (Driver.WIND, Driver.RAIN, Driver.SNOW), True
@@ -133,14 +135,14 @@ def test_unknown_breaks_a_no_travel_stretch() -> None:
 @pytest.mark.parametrize("duration_s", [-1, math.nan, math.inf])
 def test_summarize_rejects_an_invalid_duration(duration_s: float) -> None:
     with pytest.raises(ValueError, match="duration_s"):
-        summarize(checkpoints([0, 25]), [risk(L), risk(L)], duration_s)
+        summarize(checkpoints([0, N]), [risk(L), risk(L)], duration_s)
 
 
 def test_summarize_rejects_missing_or_mismatched_input() -> None:
     with pytest.raises(ValueError, match="at least one checkpoint"):
         summarize([], [], 0)
     with pytest.raises(ValueError):
-        summarize(checkpoints([0, 25]), [risk(L)], 0)
+        summarize(checkpoints([0, N]), [risk(L)], 0)
 
 
 @pytest.mark.parametrize("marks", [[0.0], [10.0, 10.0]])
