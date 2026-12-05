@@ -262,6 +262,43 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
   needs a paid key (`OPEN_METEO_API_KEY`). Data is CC BY 4.0: "Weather data by
   Open-Meteo.com".
 
+## Route summary and recommendation
+
+The decision logic lives in `backend/truckwx/domain/` (`summary.py`, `recommend.py`,
+`explain.py`):
+
+- **Summary (FR-12).** Each checkpoint stands for its attributed miles, so the miles per
+  level (No Travel, Severe, High, Moderate, Low and UNKNOWN) add up to the route length.
+  Average risk is the mile-weighted mean of the scores LOW 0 … NO_TRAVEL 4 over known
+  miles only (A-15), and is undefined when no mile is known. The summary also gives the
+  worst level with the mile and ETA where it first occurs, weather coverage (share of miles
+  that are not UNKNOWN), and the No Travel stretches: runs of adjacent No Travel
+  checkpoints with the road they own, the ETAs of their first and last checkpoint, and the
+  variables that caused them.
+- **Ranking (FR-13, rule.md §7).** Routes are sorted by
+  `(No Travel mi, Severe mi, High mi, average risk, travel time, label)`. Miles compare at
+  0.1 mi and average risk at 0.01, the precision they are shown at, so floating-point noise
+  cannot decide; travel time compares in seconds, and a full tie keeps A/B/C order.
+  The first field on which the winner beats another route is that route's deciding key.
+- **UNKNOWN miles (A-16, ARCHITECTURE R5)** count in no field. A route with no known mile
+  has no average risk and sorts last on that field, so it can never win on average risk.
+  It can still win on an earlier field (for example when every other route has Severe
+  miles), so two safeguards apply: the recommendation is marked **low confidence** when any
+  route has more than 10% UNKNOWN miles, and the explanation always says so when the winner
+  has a larger share of miles without forecast than another route (compared at the whole
+  percent shown, against the best-covered route).
+- **States.** *Recommended* normally. *Least risk* when every route has No Travel miles:
+  the headline becomes "No route is safe to drive at this departure time." *Withheld* when
+  every checkpoint of every route is UNKNOWN: "Weather unavailable — routes shown by
+  travel time only."
+- **Explanation (FR-14).** Fixed templates, no generated prose: a headline naming the
+  deciding key against the runner-up, one reason per other route in rank order (at most
+  three) with its numbers, where and when its risk first occurs and the time trade-off,
+  then the coverage reason (never dropped by the limit) and the basis ("Based on 25-mi
+  checkpoints and a 42,000 lb load."). Numbers are rounded by the same helpers as the
+  summary values the route cards show (miles 0.1, average risk 0.01, whole minutes), and
+  times are shown in the trip's time zone.
+
 ## Decisions
 
 - **Repository layout** (rule.md §4): `backend/` (Django + DRF API), `frontend/` (React +
