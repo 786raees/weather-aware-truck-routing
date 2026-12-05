@@ -215,7 +215,8 @@ because they are domain constants:
    - `k` is expected within 1 ± 0.005 (FR-08 AC). A route outside that is logged and still
      served.
 3. Mile marks: `0, N, 2N, … ≤ L`, plus `L` when `L − last > 0.01 mi`. So a 612 mi route at
-   N = 25 gives 26 checkpoints (0 … 600, 612).
+   N = 25 gives 26 checkpoints (0 … 600, 612). Otherwise `L` replaces the last mark
+   (600.005 mi gives 0 … 575, 600.005), so the last checkpoint is always the destination.
 4. Position at a mile: binary-search the cumulative array, then interpolate linearly
    between the two vertices. This is road distance along the polyline, never a straight
    line between checkpoints.
