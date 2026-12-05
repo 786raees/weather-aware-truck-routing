@@ -293,20 +293,26 @@ The decision logic lives in `backend/truckwx/domain/` (`summary.py`, `recommend.
   says so when the winner has a larger share of miles without forecast than the
   best-covered other route, compared at 0.1%. The sentence uses whole percentages unless
   they would read the same (10.4% vs 9.6%), when both show one decimal.
-- **States.** *Recommended* normally. *Least risk* when every route has No Travel miles,
-  judged on the same 0.1 mi rounded value that ranks and shows them (a destination
-  checkpoint owning 0.04 mi does not count): the headline becomes "No route is safe to
-  drive at this departure time." *Withheld* when every checkpoint of every route is
-  UNKNOWN: "Weather unavailable — routes shown by travel time only.", in travel-time
-  order.
+- **States.** *Recommended* when the best-ranked route has no No Travel miles. *Least
+  risk* when it has some, judged on the same 0.1 mi rounded value that ranks and shows them
+  (a destination checkpoint owning 0.04 mi does not count): a route with No Travel miles is
+  never called Recommended, even when a route without forecast ranks below it. The
+  headline then starts "No route is safe to drive at this departure time.", or, when some
+  route has no forecast, "No route with a forecast is clear of No Travel conditions at this
+  departure time.", which claims nothing about that route. *Withheld* when every checkpoint
+  of every route is UNKNOWN: "Weather unavailable — routes shown by travel time only.", in
+  travel-time order.
 - **Explanation (FR-14).** Fixed templates, no generated prose: a headline naming the
   deciding key against the runner-up, one reason per other route in rank order (at most
   three) with its numbers, where and when its risk first occurs and what caused it
   ("wind with the load rule", "rain and snow"), and the time trade-off,
   then the coverage reason (never dropped by the limit) and the basis ("Based on 25-mi
-  checkpoints and a 42,000 lb load."). Numbers are rounded by the same helpers as the
-  summary values the route cards show (miles 0.1, average risk 0.01, whole minutes), and
-  times are shown in the trip's time zone with its abbreviation ("Tue 3:10 PM CST").
+  checkpoints and a 42,000 lb load."). Numbers are the summary values the route cards show
+  (miles 0.1, average risk 0.01, whole minutes, coverage percentages), and times are shown
+  in the trip's time zone with its abbreviation ("Tue 3:10 PM CST").
+- **Rounding.** Every ranked or shown value is rounded half up by one helper,
+  `round_half_up` in `summary.py` (150 s is 3 min, 18.5% is 19%), not by Python's
+  `round()`, which sends halves to the even digit.
 
 ## Decisions
 
