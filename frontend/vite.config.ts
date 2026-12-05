@@ -1,8 +1,9 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
+import { tokensPlugin } from './scripts/tokens-plugin.ts';
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), tokensPlugin()],
   // Same-origin API in dev, matching the single-service deploy.
   server: { proxy: { '/api': 'http://localhost:8000' } },
   test: {
