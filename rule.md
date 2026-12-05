@@ -18,7 +18,8 @@ Correctness and clarity beat extra features.
     `build`, `ci`, `revert`.
   - Scope is lower-case kebab-case and names the area: `backend`, `frontend`, `risk`,
     `recommend`, `routing`, `weather`, `geocode`, `api`, `map`, `heatmap`, `ui`, `tokens`,
-    `a11y`, `docs`, `rules`, `ci`, `deps`, `deploy`, `repo`.
+    `a11y`, `docs`, `rules`, `ci`, `deps`, `deploy`, `repo`, and for the planning
+    documents `prd`, `architecture` and `stories`.
 - Subject: imperative mood ("add", not "added"/"adds"), lower-case first word, no trailing
   period, **max 72 characters** for the whole first line.
 - Blank line, then a body that explains **why** (the diff already shows what). Wrap at 72.
