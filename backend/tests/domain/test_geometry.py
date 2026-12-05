@@ -30,6 +30,14 @@ def test_cumulative_miles_runs_along_the_polyline() -> None:
     assert miles == pytest.approx([10.0 * i for i in range(11)])
 
 
+@pytest.mark.parametrize(
+    "bad", [(-100.0, math.nan), (math.inf, 30.0), (-100.0, -math.inf)], ids=["nan", "inf", "-inf"]
+)
+def test_cumulative_miles_rejects_non_finite_coordinates(bad: tuple[float, float]) -> None:
+    with pytest.raises(ValueError, match="non-finite coordinates"):
+        cumulative_miles([(-100.0, 30.0), bad, (-100.0, 31.0)])
+
+
 def test_cumulative_miles_needs_two_vertices() -> None:
     with pytest.raises(ValueError, match="two vertices"):
         cumulative_miles([(-100.0, 30.0)])
@@ -37,7 +45,16 @@ def test_cumulative_miles_needs_two_vertices() -> None:
 
 @pytest.mark.parametrize(
     ("provider_share", "flagged"),
-    [(1.01, True), (1.004, False), (0.996, False), (0.994, True)],
+    [
+        (1.01, True),
+        (1.0051, True),
+        (1.005, False),  # the bounds themselves are within tolerance
+        (1.004, False),
+        (0.996, False),
+        (0.995, False),
+        (0.9949, True),
+        (0.994, True),
+    ],
 )
 def test_scale_to_length_pins_the_end_and_flags_large_k(
     provider_share: float, flagged: bool
@@ -63,6 +80,8 @@ def test_scale_to_length_keeps_a_repeated_last_vertex_at_the_end() -> None:
         ([0.0, 10.0], 0.0),
         ([0.0, 10.0], -5.0),
         ([0.0, 10.0], math.inf),
+        ([0.0, math.inf], 10.0),
+        ([0.0, math.nan], 10.0),
     ],
 )
 def test_scale_to_length_rejects_degenerate_lengths(

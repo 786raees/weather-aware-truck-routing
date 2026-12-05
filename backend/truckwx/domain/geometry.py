@@ -32,6 +32,8 @@ def cumulative_miles(coords: Sequence[LonLat]) -> list[float]:
     # work in C builtins (map, zip, accumulate): this runs for every vertex of every route on
     # each assessment (10k+ vertices per long route).
     lons, lats = zip(*coords, strict=True)
+    if not all(map(math.isfinite, lons + lats)):
+        raise ValueError("non-finite coordinates")
     lam = list(map(math.radians, lons))
     phi = list(map(math.radians, lats))
     cos_phi = list(map(math.cos, phi))
@@ -59,14 +61,15 @@ class ScaledMiles:
 def scale_to_length(cumulative: Sequence[float], length_mi: float) -> ScaledMiles:
     """Scale cumulative miles by `k = length_mi / geometric length`, ending at `length_mi`."""
     geometric = cumulative[-1] if cumulative else 0.0
-    if not (geometric > 0 and length_mi > 0 and math.isfinite(length_mi)):
-        raise ValueError("route and provider lengths must be positive")
+    if not (geometric > 0 and length_mi > 0 and math.isfinite(geometric + length_mi)):
+        raise ValueError("route and provider lengths must be positive and finite")
     k = length_mi / geometric
     # Pin the end exactly (and clamp rounding above it) so the destination's mile marker is
     # the distance the provider reports and the UI shows.
     miles = [min(m * k, length_mi) for m in cumulative]
     miles[-1] = length_mi
-    return ScaledMiles(tuple(miles), k, abs(k - 1) > LENGTH_SCALE_TOLERANCE)
+    # The epsilon absorbs float rounding in k, so both bounds (0.995 and 1.005) are in range.
+    return ScaledMiles(tuple(miles), k, abs(k - 1) > LENGTH_SCALE_TOLERANCE + 1e-12)
 
 
 def locate(xs: Sequence[float], x: float) -> tuple[int, float]:
