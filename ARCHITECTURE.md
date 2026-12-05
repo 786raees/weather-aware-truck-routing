@@ -264,8 +264,10 @@ because they are domain constants:
 
 **`recommend.py` (FR-13, FR-15)**
 - Sort key per route, all rounded half up (one shared helper) before comparison:
-  `(no_forecast, round(nt_mi,1), round(severe_mi,1), round(high_mi,1), avg_key, duration_s,
-  label_index)`.
+  `(no_forecast, shown_mi(nt_mi), shown_mi(severe_mi), shown_mi(high_mi), avg_key,
+  duration_s, label_index)`.
+  - `shown_mi` rounds to 0.1 mi but keeps any nonzero amount at least 0.1 mi
+    (`MIN_SHOWN_MI`), so a nonzero mile amount never shows or compares as zero.
   - `no_forecast` is `avg is None`: a route with no known mile sorts after every route
     with any forecast, whatever their No Travel, Severe or High miles (PRD A-16).
   - `avg_key` is `round(avg,2)`, or `+inf` when `None`.
@@ -273,7 +275,7 @@ because they are domain constants:
 - States:
   - `withheld` when every checkpoint of every route is UNKNOWN;
   - `low_confidence` when any route has more than 10% UNKNOWN;
-  - `least_risk` when the best-ranked route has No Travel miles (rounded to 0.1 mi), which
+  - `least_risk` when the best-ranked route has No Travel miles (`shown_mi` above 0), which
     changes the label from "Recommended" to "Least risk"; a route with No Travel miles is
     never "Recommended", even when a no-forecast route ranks below it.
 - Returns the ranking and, for each pair (winner, other), the **deciding key**: the first
