@@ -195,7 +195,7 @@ README.md         setup, env vars, architecture summary, decisions
 - **Design tokens**: colors, spacing, radii, font sizes, shadows, z-indices, durations and
   easings come from one tokens source (CSS custom properties and/or a TS tokens module).
   No hex/rgb literals or magic pixel values in components; check with
-  `git grep -nE '#[0-9a-fA-F]{3,8}\b|rgba?\(' frontend/src -- ':!*tokens*'` returning nothing.
+  `git grep -nE '#[0-9a-fA-F]{3,8}\b|rgba?\(' -- frontend/src ':!*tokens*'` returning nothing.
 - Risk colors are a single token scale shared by map, heatmap, legend and summaries.
 - Components are small and typed; data fetching lives in hooks, not in presentational
   components. No prop drilling beyond two levels: use context or a store.
