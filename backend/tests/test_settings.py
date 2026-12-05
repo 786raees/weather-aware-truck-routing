@@ -4,11 +4,16 @@ import sys
 from pathlib import Path
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
+UPSTREAM_KEYS = {"TOMTOM_API_KEY", "GEOAPIFY_API_KEY", "OPEN_METEO_API_KEY"}
 
 
 def run_python(code: str, **env: str) -> subprocess.CompletedProcess[str]:
     """Import settings in a fresh interpreter, since they are evaluated once per process."""
-    base = {k: v for k, v in os.environ.items() if not k.startswith("DJANGO_")}
+    base = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith("DJANGO_") and k not in UPSTREAM_KEYS
+    }
     return subprocess.run(
         [sys.executable, "-c", code],
         cwd=BACKEND_DIR,
