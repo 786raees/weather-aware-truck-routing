@@ -49,6 +49,19 @@ def test_eta_1420_uses_the_1400_to_1500_slot() -> None:
     )
 
 
+def test_a_sampled_checkpoint_at_1420_uses_the_1400_slot() -> None:
+    # 60 mph: the 25-mile checkpoint is reached 25 min after a 13:55 departure, at 14:20.
+    coords, cum_s = straight_route(100.0, vertices=5)
+    route = sample_route(coords, cum_s, 100.0, cum_s[-1], DEFAULT_INTERVAL_MI, at(13, 55))
+    checkpoint = route.checkpoints[1]
+    assert checkpoint.eta == at(14, 20)
+    forecast = series(wind_mph={14: 40.0, 15: 30.0})
+    assert slot_weather(forecast, checkpoint.eta) == slot_weather(forecast, at(14, 20))
+    result = slot_weather(forecast, checkpoint.eta)
+    assert isinstance(result, SlotWeather)
+    assert (result.slot_start, result.wind_mph, result.snow_in_hr) == (at(14), 40.0, 15 / 10)
+
+
 def test_slot_wind_is_the_later_instant_when_wind_rises() -> None:
     result = slot_weather(series(), at(14, 20))
     assert isinstance(result, SlotWeather)
