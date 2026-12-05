@@ -1,0 +1,225 @@
+"""Recommendation order (rule.md §7): each key decides only when every earlier key ties.
+
+In every single-key fixture the losing route is better on all *later* keys and comes first
+in label order, so the winner can only have won on the key under test.
+"""
+
+import math
+
+import pytest
+
+from tests.domain.decision import summary
+from truckwx.domain.recommend import (
+    DecidingKey,
+    Recommendation,
+    State,
+    deciding_key,
+    recommend,
+    sort_key,
+)
+from truckwx.domain.summary import RouteSummary
+
+FAST, SLOW = 30_000.0, 36_000.0
+
+# (route A, route B, key): A loses to B on `key` but is better on every later key.
+SINGLE_KEY_CASES = {
+    DecidingKey.NO_TRAVEL: (
+        summary(nt=10, low=590, duration_s=FAST),
+        summary(nt=5, severe=50, high=100, low=445, duration_s=SLOW),
+    ),
+    DecidingKey.SEVERE: (
+        summary(nt=5, severe=20, low=575, duration_s=FAST),
+        summary(nt=5, severe=10, high=100, low=485, duration_s=SLOW),
+    ),
+    DecidingKey.HIGH: (
+        summary(severe=5, high=20, low=575, duration_s=FAST),
+        summary(severe=5, high=10, moderate=300, low=285, duration_s=SLOW),
+    ),
+    DecidingKey.AVG_RISK: (
+        summary(high=10, moderate=100, low=490, duration_s=FAST),
+        summary(high=10, moderate=50, low=540, duration_s=SLOW),
+    ),
+    DecidingKey.DURATION: (
+        summary(high=10, moderate=50, low=540, duration_s=SLOW),
+        summary(high=10, moderate=50, low=540, duration_s=FAST),
+    ),
+}
+
+
+@pytest.mark.parametrize("key", list(SINGLE_KEY_CASES), ids=str)
+def test_each_key_decides_when_earlier_keys_tie(key: DecidingKey) -> None:
+    a, b = SINGLE_KEY_CASES[key]
+    result = recommend([a, b])
+    assert (result.order, result.deciding) == ((1, 0), (key,))
+
+
+@pytest.mark.parametrize("key", list(SINGLE_KEY_CASES), ids=str)
+def test_the_winner_does_not_depend_on_input_order(key: DecidingKey) -> None:
+    a, b = SINGLE_KEY_CASES[key]
+    result = recommend([b, a])
+    assert (result.order, result.deciding) == ((0, 1), (key,))
+
+
+def test_full_tie_keeps_label_order() -> None:
+    same = summary(high=10, moderate=50, low=540, duration_s=FAST)
+    result = recommend([same, same, same])
+    assert result.order == (0, 1, 2)
+    assert result.deciding == (DecidingKey.TIE, DecidingKey.TIE)
+
+
+def test_three_routes_rank_by_the_whole_key() -> None:
+    a = summary(nt=5, low=595, duration_s=FAST)
+    b = summary(severe=40, low=560, duration_s=SLOW)
+    c = summary(severe=40, low=560, duration_s=FAST)
+    result = recommend([a, b, c])
+    assert result.order == (2, 1, 0)
+    assert result.deciding == (DecidingKey.DURATION, DecidingKey.NO_TRAVEL)
+
+
+MILE_FIELDS = ("nt", "severe", "high")
+
+
+@pytest.mark.parametrize("field", MILE_FIELDS)
+def test_miles_that_round_alike_tie(field: str) -> None:
+    # 37.54 and 37.46 both show as 37.5 mi, so the next key (duration) decides for A.
+    a = summary(**{field: 37.54}, low=500, duration_s=FAST)
+    b = summary(**{field: 37.46}, low=500, duration_s=SLOW)
+    result = recommend([b, a])
+    assert result.order == (1, 0)
+    assert result.deciding == (DecidingKey.DURATION,)
+
+
+@pytest.mark.parametrize("field", MILE_FIELDS)
+def test_miles_compare_at_a_tenth(field: str) -> None:
+    # 37.44 shows as 37.4 and 37.46 as 37.5: a tenth of a mile decides against duration.
+    a = summary(**{field: 37.44}, low=500, duration_s=SLOW)
+    b = summary(**{field: 37.46}, low=500, duration_s=FAST)
+    result = recommend([b, a])
+    assert result.order == (1, 0)
+    assert result.deciding == (DecidingKey(_key_name(field)),)
+
+
+def _key_name(field: str) -> str:
+    return {"nt": "no_travel"}.get(field, field)
+
+
+def test_severe_rounding_hands_the_decision_to_high_miles() -> None:
+    a = summary(severe=37.54, low=500, duration_s=SLOW)
+    b = summary(severe=37.46, high=10, low=500, duration_s=FAST)
+    result = recommend([b, a])
+    assert result.order == (1, 0)
+    assert result.deciding == (DecidingKey.HIGH,)
+
+
+def test_average_risk_that_rounds_alike_ties() -> None:
+    # 0.584 and 0.576 both show as 0.58, so travel time decides for the higher raw average.
+    a = summary(moderate=100, low=500, avg=0.584, duration_s=FAST)
+    b = summary(moderate=100, low=500, avg=0.576, duration_s=SLOW)
+    result = recommend([b, a])
+    assert result.order == (1, 0)
+    assert result.deciding == (DecidingKey.DURATION,)
+
+
+def test_average_risk_compares_at_a_hundredth() -> None:
+    a = summary(moderate=100, low=500, avg=0.574, duration_s=SLOW)
+    b = summary(moderate=100, low=500, avg=0.576, duration_s=FAST)
+    result = recommend([b, a])
+    assert result.order == (1, 0)
+    assert result.deciding == (DecidingKey.AVG_RISK,)
+
+
+def test_a_route_without_any_forecast_ranks_last() -> None:
+    # R5: route A has no known mile and is the fastest, but must not win on average risk.
+    a = summary(unknown=600, duration_s=1)
+    b = summary(moderate=600, duration_s=SLOW)
+    c = summary(moderate=300, low=300, duration_s=SLOW)
+    result = recommend([a, b, c])
+    assert result.order == (2, 1, 0)
+    assert result.deciding == (DecidingKey.AVG_RISK, DecidingKey.AVG_RISK)
+    assert result.state is State.RECOMMENDED
+    assert result.low_confidence
+
+
+def test_sort_key_uses_infinity_for_an_undefined_average() -> None:
+    assert sort_key(summary(unknown=100), 2) == (0, 0, 0, math.inf, 36_000, 2)
+    assert sort_key(summary(nt=1.26, severe=2.34, high=3.46, low=10, avg=1.234), 0) == (
+        1.3,
+        2.3,
+        3.5,
+        1.23,
+        36_000,
+        0,
+    )
+
+
+@pytest.mark.parametrize(
+    ("other", "key"),
+    [
+        ((1, 0, 0, 0, 0, 1), DecidingKey.NO_TRAVEL),
+        ((0, 1, 0, 0, 0, 1), DecidingKey.SEVERE),
+        ((0, 0, 1, 0, 0, 1), DecidingKey.HIGH),
+        ((0, 0, 0, 1, 0, 1), DecidingKey.AVG_RISK),
+        ((0, 0, 0, 0, 1, 1), DecidingKey.DURATION),
+        ((0, 0, 0, 0, 0, 1), DecidingKey.TIE),
+        ((1, 1, 1, 1, 1, 1), DecidingKey.NO_TRAVEL),
+    ],
+)
+def test_deciding_key_is_the_first_differing_field(
+    other: tuple[float, float, float, float, float, int], key: DecidingKey
+) -> None:
+    assert deciding_key((0, 0, 0, 0, 0, 0), other) is key
+
+
+def test_all_routes_with_no_travel_is_least_risk() -> None:
+    routes = [summary(nt=n, low=600 - n) for n in (10, 5, 20)]
+    result = recommend(routes)
+    assert result.state is State.LEAST_RISK
+    assert result.order == (1, 0, 2)
+
+
+def test_one_route_without_no_travel_is_recommended() -> None:
+    routes = [summary(nt=10, low=590), summary(severe=100, low=500), summary(nt=5, low=595)]
+    result = recommend(routes)
+    assert result.state is State.RECOMMENDED
+    assert result.order[0] == 1
+
+
+def test_every_checkpoint_unknown_withholds_and_ranks_by_travel_time() -> None:
+    routes = [summary(unknown=600, duration_s=d) for d in (SLOW, FAST, SLOW + 1)]
+    result = recommend(routes)
+    assert result.state is State.WITHHELD
+    assert result.order == (1, 0, 2)
+    assert result.deciding == (DecidingKey.DURATION, DecidingKey.DURATION)
+
+
+def test_one_known_route_is_not_withheld() -> None:
+    routes = [summary(unknown=600), summary(unknown=599, low=1)]
+    assert recommend(routes).state is State.RECOMMENDED
+
+
+@pytest.mark.parametrize(
+    ("unknown_mi", "low_confidence"), [(0, False), (60, False), (60.6, True), (590, True)]
+)
+def test_low_confidence_above_ten_percent_unknown_on_any_route(
+    unknown_mi: float, low_confidence: bool
+) -> None:
+    # The flagged route is the runner-up: any route counts, not just the winner.
+    routes = [summary(low=600), summary(high=10, low=590 - unknown_mi, unknown=unknown_mi)]
+    result = recommend(routes)
+    assert result.order[0] == 0
+    assert result.low_confidence is low_confidence
+
+
+def test_low_confidence_boundary_shares() -> None:
+    assert summary(low=540, unknown=60).unknown_share == 0.10
+    assert summary(low=539.4, unknown=60.6).unknown_share == pytest.approx(0.101)
+
+
+def test_a_single_route() -> None:
+    assert recommend([summary(low=100)]) == Recommendation((0,), State.RECOMMENDED, False, ())
+
+
+def test_no_routes() -> None:
+    routes: list[RouteSummary] = []
+    with pytest.raises(ValueError, match="no routes"):
+        recommend(routes)

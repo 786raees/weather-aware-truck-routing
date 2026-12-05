@@ -1,0 +1,100 @@
+"""Rank routes by the rule.md section 7 sort key and decide the verdict (FR-13, FR-15)."""
+
+import math
+from collections.abc import Sequence
+from dataclasses import dataclass
+from enum import StrEnum
+
+from truckwx.domain.risk import RiskLevel
+from truckwx.domain.summary import RouteSummary, round_mi
+from truckwx.domain.thresholds import AVG_RISK_DECIMALS, LOW_CONFIDENCE_UNKNOWN_SHARE
+
+
+class DecidingKey(StrEnum):
+    """The first sort-key field on which the winner beats another route."""
+
+    NO_TRAVEL = "no_travel"
+    SEVERE = "severe"
+    HIGH = "high"
+    AVG_RISK = "avg_risk"
+    DURATION = "duration"
+    # Every field ties; the earlier label (A before B before C) wins.
+    TIE = "tie"
+
+
+class State(StrEnum):
+    RECOMMENDED = "recommended"
+    # Every route has No Travel miles: the best one is "Least risk", never "Recommended".
+    LEAST_RISK = "least_risk"
+    # Every checkpoint of every route is UNKNOWN: routes are shown by travel time only.
+    WITHHELD = "withheld"
+
+
+# (No Travel mi, Severe mi, High mi, average risk, duration s, label index).
+SortKey = tuple[float, float, float, float, float, int]
+
+# The DecidingKey of each SortKey field before the label index, in order.
+_FIELDS = (
+    DecidingKey.NO_TRAVEL,
+    DecidingKey.SEVERE,
+    DecidingKey.HIGH,
+    DecidingKey.AVG_RISK,
+    DecidingKey.DURATION,
+)
+
+
+def sort_key(summary: RouteSummary, label_index: int) -> SortKey:
+    """Lower sorts first. UNKNOWN miles count in no field (A-16).
+
+    A route with no known mile has an undefined average and sorts last on it (R5).
+    """
+    miles = summary.miles_by_level
+    avg_key = math.inf if summary.avg_risk is None else round(summary.avg_risk, AVG_RISK_DECIMALS)
+    return (
+        round_mi(miles[RiskLevel.NO_TRAVEL]),
+        round_mi(miles[RiskLevel.SEVERE]),
+        round_mi(miles[RiskLevel.HIGH]),
+        avg_key,
+        summary.duration_s,
+        label_index,
+    )
+
+
+def deciding_key(winner: SortKey, other: SortKey) -> DecidingKey:
+    """The first field whose values differ; TIE when only the label index separates them."""
+    # strict=False: the label index has no DecidingKey of its own.
+    for key, won, lost in zip(_FIELDS, winner, other, strict=False):
+        if won != lost:
+            return key
+    return DecidingKey.TIE
+
+
+@dataclass(frozen=True, slots=True)
+class Recommendation:
+    # Indices into the summaries, best first.
+    order: tuple[int, ...]
+    state: State
+    # Some route has more than LOW_CONFIDENCE_UNKNOWN_SHARE of its miles UNKNOWN.
+    low_confidence: bool
+    # For each route in order[1:], the field that ranked it behind order[0].
+    deciding: tuple[DecidingKey, ...]
+
+
+def recommend(summaries: Sequence[RouteSummary]) -> Recommendation:
+    """Rank routes given in label order (A, B, C, ...)."""
+    if not summaries:
+        raise ValueError("no routes to rank")
+    keys = [sort_key(s, i) for i, s in enumerate(summaries)]
+    order = tuple(sorted(range(len(keys)), key=keys.__getitem__))
+    if all(s.avg_risk is None for s in summaries):
+        state = State.WITHHELD
+    elif all(s.miles_by_level[RiskLevel.NO_TRAVEL] > 0 for s in summaries):
+        state = State.LEAST_RISK
+    else:
+        state = State.RECOMMENDED
+    return Recommendation(
+        order=order,
+        state=state,
+        low_confidence=any(s.unknown_share > LOW_CONFIDENCE_UNKNOWN_SHARE for s in summaries),
+        deciding=tuple(deciding_key(keys[order[0]], keys[i]) for i in order[1:]),
+    )
