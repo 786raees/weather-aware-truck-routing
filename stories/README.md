@@ -23,7 +23,7 @@ is verified once the key or plan exists.
 |---|---|---|---|---|---|
 | [STORY-01](STORY-01-setup-scaffolding.md) | Scaffolding, tooling and CI | — | NFR-R7, §3.6, §6.1 | — | Done |
 | [STORY-02](STORY-02-deploy-skeleton.md) | Deploy skeleton on Railway | 01 | NFR-R6, NFR-R7, §3.6, §6.2 | Hobby plan (AC 6) | Not started |
-| [STORY-03](STORY-03-domain-risk.md) | Domain: risk classification | 01 | FR-10, FR-11, FR-04 | — | Not started |
+| [STORY-03](STORY-03-domain-risk.md) | Domain: risk classification | 01 | FR-10, FR-11, FR-04 | — | Done |
 | [STORY-04](STORY-04-domain-route-math.md) | Domain: sampling, attribution, ETA, forecast hour | 03 | FR-07, FR-08, FR-09, FR-11, FR-19/20 slot rule | — | Not started |
 | [STORY-05](STORY-05-domain-decision.md) | Domain: summary, recommendation, explanation | 03, 04 | FR-12, FR-13, FR-14, FR-15 | — | Not started |
 | [STORY-06](STORY-06-weather-client.md) | Weather client and service (Open-Meteo) | 04 | FR-09, FR-11, FR-24, NFR-P6, NFR-R1/R2/R3/R5 | — | Not started |
