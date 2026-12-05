@@ -3,7 +3,9 @@
 Plan a US truck trip, compare up to three routes and see the forecast weather risk at the
 truck's ETA along each one. A Django REST API does the routing, weather and risk work; a
 React SPA shows the routes, checkpoints and a 0–48 h corridor heatmap. Both ship as one
-service.
+site on one origin.
+
+Live: **https://truckwx.vercel.app** (health: `/api/v1/health`).
 
 Status: scaffolding (STORY-01). The live URL, architecture summary, external APIs and risk
 rules are added by the stories that build them. Design details: [ARCHITECTURE.md](ARCHITECTURE.md);
@@ -65,8 +67,8 @@ project. `VITE_*` values are compiled into the public bundle, so they never hold
 |---|---|---|---|---|
 | `DJANGO_SECRET_KEY` | backend | Yes, unless `DJANGO_DEBUG=true` | `change-me` | Django signing key; startup fails in production if it is unset or still `change-me` |
 | `DJANGO_DEBUG` | backend | No (default `false`) | `false` | Debug mode; never `true` in production |
-| `DJANGO_ALLOWED_HOSTS` | backend | No (default `localhost,127.0.0.1`) | `<app>.up.railway.app` | Comma-separated host names Django answers |
-| `CSRF_TRUSTED_ORIGINS` | backend | No | `https://<app>.up.railway.app` | Comma-separated trusted origins for unsafe methods |
+| `DJANGO_ALLOWED_HOSTS` | backend | No (default `localhost,127.0.0.1`) | `truckwx.vercel.app` | Comma-separated host names Django answers |
+| `CSRF_TRUSTED_ORIGINS` | backend | No | `https://truckwx.vercel.app` | Comma-separated trusted origins for unsafe methods |
 | `CORS_ALLOWED_ORIGINS` | backend | No | *(empty)* | Comma-separated origins; empty when the SPA is same-origin |
 | `TOMTOM_API_KEY` | backend | For routing | `your-tomtom-key` | TomTom Routing API key (secret) |
 | `GEOAPIFY_API_KEY` | backend | For place search | `your-geoapify-key` | Geoapify Autocomplete key (secret) |
@@ -75,12 +77,51 @@ project. `VITE_*` values are compiled into the public bundle, so they never hold
 | `GEOAPIFY_BASE_URL` | backend | No | `https://api.geoapify.com` | Geoapify API base URL |
 | `OPEN_METEO_BASE_URL` | backend | No | `https://api.open-meteo.com` | Open-Meteo API base URL |
 | `LOG_LEVEL` | backend | No (default `INFO`) | `INFO` | Root log level |
-| `PORT` | container | No (default `8000`; Railway sets it) | `8000` | Port gunicorn binds to in the Docker image; `runserver` ignores it |
+| `PORT` | container | No (default `8000`) | `8000` | Port gunicorn binds to in the Docker image; Vercel and `runserver` ignore it |
 | `VITE_API_BASE_URL` | frontend | No | `/api/v1` | API base URL; same-origin by default |
 | `VITE_MAP_STYLE_URL` | frontend | No | `https://tiles.openfreemap.org/styles/positron` | Basemap style URL (public, no key) |
 
-`PORT` is not in `backend/.env.example`: only the Dockerfile's gunicorn command reads it, and
-the hosting platform sets it.
+`PORT` is not in `backend/.env.example`: only the Dockerfile's gunicorn command reads it.
+
+## Deployment
+
+The app runs on **Vercel Hobby** (free, no card) as one project at
+https://truckwx.vercel.app. `vercel.json` builds the SPA into static output and runs Django
+as one Python function (`api/index.py`) for every `/api/` path; every other path falls back
+to `index.html`. Same origin, so no CORS. Details: ARCHITECTURE §7.1.
+
+- **Auto-deploy:** the CI `deploy` job runs on a push to `main` only after the backend,
+  frontend, e2e and rules jobs pass, so a red `main` never deploys. It runs
+  `vercel pull`, `vercel build --prod` and `vercel deploy --prebuilt --prod`, then
+  `node frontend/scripts/smoke-deploy.mjs https://truckwx.vercel.app`. Vercel's Git
+  integration is off. Repo secrets: `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`.
+- **Requirements:** a Vercel Hobby account with the GitHub account that authors the commits
+  linked under Account Settings → Authentication → Login Connections. Without that link,
+  Hobby blocks CI deploys with `TEAM_ACCESS_REQUIRED`.
+- **Env vars:** set once per environment, piping the value so it is never echoed:
+  `printf '%s' "$VALUE" | vercel env add TOMTOM_API_KEY production --sensitive`. Production
+  needs `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS=truckwx.vercel.app`,
+  `CSRF_TRUSTED_ORIGINS=https://truckwx.vercel.app`, `TOMTOM_API_KEY` and
+  `GEOAPIFY_API_KEY`. Preview uses its own secret key, `.vercel.app` and
+  `https://*.vercel.app`.
+- **Manual fallback:** from a clean checkout, `vercel link --project
+  weather-aware-truck-routing`, then `vercel deploy --prod` (Vercel builds remotely). Pass
+  `--token` instead of running `vercel login`.
+- **Python dependencies:** the function installs `api/requirements.txt`, exported from the
+  lock. After changing backend dependencies, run
+  `uv export --frozen --no-dev --no-emit-project -o ../api/requirements.txt` in `backend/`;
+  CI fails if the file drifts.
+- **Smoke check:** `node frontend/scripts/smoke-deploy.mjs <url>` checks the SPA shell, the
+  SPA fallback, `/api/v1/health`, the JSON 404 for unknown API paths and the immutable,
+  compressed hashed assets.
+- **Cold start (NFR-R6):** an idle function starts a fresh instance on the next request.
+  Measured 2026-12-06 from Pakistan after 21 min 40 s with no traffic: the first
+  `GET /api/v1/health` took 1.46 s, and the next one 0.53 s (target < 10 s).
+- **Per-instance state:** caches, quota counters and throttles live in each function
+  instance (ARCHITECTURE §2.4).
+
+The root `Dockerfile` still builds the whole app as one container (see "One container"
+above) for local runs or any container host.
 
 ## Running the checks
 
@@ -88,8 +129,8 @@ Run all of these before every commit (rule.md §12); CI runs the same set.
 
 ```bash
 cd backend
-uv run ruff format --check .
-uv run ruff check .
+uv run ruff format --check --config pyproject.toml . ../api
+uv run ruff check --config pyproject.toml . ../api   # ../api: the Vercel entry
 uv run mypy truckwx/domain
 uv run pytest --cov           # 100% branch coverage enforced on truckwx/domain
 
@@ -172,7 +213,13 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
   (tracked `commit-msg` hook), `.github/` (CI workflow), `stories/` (implementation stories),
   `rule.md`, `PRD.md`, `ARCHITECTURE.md` and this README.
 - **Root `Dockerfile` and `.dockerignore`:** one image builds the SPA and runs Django, so the
-  API and the SPA share one origin and one Railway service (ARCHITECTURE §7.1).
+  API and the SPA share one origin in one container. It is the local and portable option;
+  the deployed app runs on Vercel (ARCHITECTURE §7.1).
+- **Top-level `api/`, `vercel.json` and `.vercelignore`** (Vercel deploy, ADR-10): Vercel
+  runs Python functions from `api/`, so `api/index.py` only imports Django from `backend/`,
+  and `api/requirements.txt` is the pinned export of `backend/uv.lock`. `.vercelignore` keeps
+  local `.env` files, virtualenvs and build output out of uploads. Railway (trial expired)
+  and Hugging Face Docker Spaces (PRO required) were rejected.
 - **SPA served from WhiteNoise's root:** the built `frontend/dist` is served at `/` with
   `WHITENOISE_ROOT` and precompressed with `python -m whitenoise.compress` at image build,
   instead of `collectstatic` (the app has no Django static files). Hashed `assets/*` files
