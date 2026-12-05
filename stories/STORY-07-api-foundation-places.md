@@ -1,0 +1,82 @@
+# STORY-07 — API foundation and place search (Geoapify + timezones)
+
+| | |
+|---|---|
+| Branch | `story/STORY-07-api-foundation-places` |
+| Depends on | STORY-06 |
+| External prerequisites | `GEOAPIFY_API_KEY` **only for AC 11** (live check). All other work uses recorded fixtures and mocks. |
+| PRD | FR-01 (backend), FR-02 (timezone of a place), FR-24 (error shapes), NFR-P6, NFR-P9, NFR-R1, NFR-R2, NFR-R4, §3.6, A-08, A-12 |
+| ARCHITECTURE | §2.3 `geoapify.py`, §2.5 (error model, throttling), §2.6, §3.1–3.2, ADR-02 |
+| rule.md | §5, §6 (DRF validation, error shape, 502/503/504), §8, §12 |
+
+## Goal
+
+Provide the shared API plumbing (error handler, throttles, deadline wiring) and
+`GET /api/v1/places`, returning lower-48 suggestions with their IANA timezone.
+
+## Scope
+
+**In**
+- `api/errors.py`: DRF exception handler producing `{"error": {"code", "message", "details"?}}`
+  for every row of ARCHITECTURE §2.5; request id on 500s; never a 500 for upstream failures.
+- `api/throttling.py`: `WindowRateThrottle` scopes `routes` 30/10 min, `assessments+heatmap`
+  240/10 min, `places` 300/10 min, keyed by client IP with `NUM_PROXIES=1`.
+- `clients/geoapify.py` (filter `countrycode:us|rect:-124.85,24.40,-66.88,49.39`, `limit=5`;
+  results outside the rectangle dropped).
+- `services/places.py`: normalise query, cache `geo:v1:{sha1}` 24 h, `timezonefinder`
+  (`in_memory=True`, created once) adds `timezone`.
+- `GET /api/v1/places?q=` per ARCHITECTURE §3.2.
+- Recorded Geoapify fixtures (e.g., `dall`, `chicago`, `honolulu`, `toronto`).
+
+**Out**
+- `/routes`, `/assessments`, `/heatmap` (STORY-08/09/10).
+
+## Acceptance criteria
+
+`cd backend && uv run pytest tests/api tests/clients/test_geoapify.py tests/services/test_places.py -q`.
+
+1. `GET /api/v1/places?q=dall` (fixture) → 200, ≤ 5 results, first `label` "Dallas, TX, USA",
+   `timezone` "America/Chicago", lat/lon numbers.
+2. `q` of 2 characters or 101 characters → 400 `invalid_input` with `details.fields.q`.
+3. Honolulu and Toronto fixture results are excluded (A-08); a query with only such results
+   returns `{"results": []}` with 200.
+4. Timezones: Denver → `America/Denver`, Phoenix → `America/Phoenix`, El Paso →
+   `America/Denver`, Chicago → `America/Chicago`.
+5. Same normalised query twice (`" Dall "` and `"dall"`) → one upstream call.
+6. Upstream timeout → 504 `upstream_timeout` `{"upstream": "geocoding"}`; 5xx → 502
+   `upstream_unavailable`; 429 → 503 `upstream_quota_exhausted` with `Retry-After` header.
+7. Throttle: request 301 within 10 min from one IP → 429 `rate_limited` with `retry_after_s`
+   and `Retry-After`; a different `X-Forwarded-For` client is unaffected.
+8. An unexpected exception in a view → 500 `internal_error` with a request id logged; response
+   body has no stack trace.
+9. The Geoapify key never appears in any response body or log line (test captures logs).
+10. Every error response in this story matches one JSON schema (shared test helper reused by
+    later stories).
+11. **Live (once `GEOAPIFY_API_KEY` exists; manual):** on the deployed app,
+    `curl '<url>/api/v1/places?q=dall'` returns Dallas, TX with `America/Chicago` in
+    < 500 ms p50 over 10 calls with distinct queries (NFR-P9).
+
+## Design acceptance
+
+n/a: no UI.
+
+## Performance checks
+
+- AC 11 (autocomplete latency). Cached query < 20 ms in a timed test.
+
+## Tests the engineer must add
+
+- `tests/api/test_errors.py`, `test_throttling.py`, `test_places.py`;
+  `tests/clients/test_geoapify.py`; `tests/services/test_places.py`; shared error-shape helper.
+
+## Dependencies
+
+STORY-06 (HTTP factory, errors, deadline). External: Geoapify key for AC 11 only.
+
+## Definition of done
+
+rule.md §13: AC met (AC 11 recorded as pending until the key exists, then verified); tests and
+rule.md §12 checks pass; QA ≥ 97/100; design director: n/a (no UI); rules check clean; README
+lists Geoapify limits, attribution requirement and the env var;
+`story/STORY-07-api-foundation-places` merged with `--ff-only`, `main` pushed. Commits use
+`Refs: STORY-07`.
