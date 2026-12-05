@@ -42,6 +42,7 @@ def test_seconds_at_mile_rejects_a_mile_off_the_route() -> None:
         ([0.0, math.inf], [0.0, 600.0], "miles must be finite"),
         ([0.0, 10.0], [0.0], "parallel"),
         ([0.0], [0.0], "parallel"),
+        ([0.0, 10.0], [5.0, 600.0], "start at 0"),
     ],
 )
 def test_time_profile_validates_its_input(

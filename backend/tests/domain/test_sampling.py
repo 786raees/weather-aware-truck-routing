@@ -50,7 +50,7 @@ def test_mile_marks_end_exactly_at_the_destination(
 
 
 @pytest.mark.parametrize(
-    ("length_mi", "interval_mi"), [(0, 25), (-1, 25), (100, 0), (math.nan, 25)]
+    ("length_mi", "interval_mi"), [(0, 25), (-1, 25), (100, 0), (math.nan, 25), (100, math.inf)]
 )
 def test_mile_marks_reject_non_positive_input(length_mi: float, interval_mi: float) -> None:
     with pytest.raises(ValueError, match="positive"):

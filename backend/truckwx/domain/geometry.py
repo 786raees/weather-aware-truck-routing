@@ -58,7 +58,7 @@ class ScaledMiles:
 
 def scale_to_length(cumulative: Sequence[float], length_mi: float) -> ScaledMiles:
     """Scale cumulative miles by `k = length_mi / geometric length`, ending at `length_mi`."""
-    geometric = cumulative[-1]
+    geometric = cumulative[-1] if cumulative else 0.0
     if not (geometric > 0 and length_mi > 0 and math.isfinite(length_mi)):
         raise ValueError("route and provider lengths must be positive")
     k = length_mi / geometric
@@ -74,6 +74,8 @@ def locate(xs: Sequence[float], x: float) -> tuple[int, float]:
 
     `xs` is non-decreasing with at least two values; `x` must lie within it.
     """
+    if len(xs) < 2:
+        raise ValueError("need at least two values to interpolate between")
     if not xs[0] <= x <= xs[-1]:
         raise ValueError(f"{x} is outside [{xs[0]}, {xs[-1]}]")
     # bisect_right skips repeated values, so xs[i + 1] > x >= xs[i] and never divides by 0.
@@ -85,6 +87,8 @@ def locate(xs: Sequence[float], x: float) -> tuple[int, float]:
 
 def point_at_mile(coords: Sequence[LonLat], miles: Sequence[float], mile: float) -> LonLat:
     """Position at `mile` along the road, interpolated between the two enclosing vertices."""
+    if len(coords) != len(miles):
+        raise ValueError("coords and miles must be parallel")
     i, f = locate(miles, mile)
     (lon0, lat0), (lon1, lat1) = coords[i], coords[i + 1]
     return lon0 + f * (lon1 - lon0), lat0 + f * (lat1 - lat0)
@@ -116,6 +120,9 @@ def simplify(
     """
     if len(coords) != len(cum_s) or len(coords) < 2:
         raise ValueError("coords and cum_s must be parallel, with at least two vertices")
+    # A negative tolerance never ends the split loop; NaN or inf would drop vertices silently.
+    if not (math.isfinite(tolerance_mi) and tolerance_mi >= 0):
+        raise ValueError("tolerance must be a finite, non-negative distance")
     keep = [False] * len(coords)
     keep[0] = keep[-1] = True
     # An explicit stack instead of recursion: a 10k-vertex route can nest deeply.

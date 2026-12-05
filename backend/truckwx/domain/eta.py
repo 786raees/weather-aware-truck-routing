@@ -34,6 +34,8 @@ class TimeProfile:
                 raise ValueError(f"{name} must be finite")
             if not all(map(operator.le, values, values[1:])):
                 raise ValueError(f"{name} must be non-decreasing")
+        if self.seconds[0] != 0:
+            raise ValueError("seconds must start at 0, the departure")
 
 
 def seconds_at_mile(profile: TimeProfile, mile: float) -> float:

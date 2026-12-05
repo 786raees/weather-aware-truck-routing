@@ -23,7 +23,12 @@ def mile_marks(length_mi: float, interval_mi: float) -> list[float]:
     destination replaces that mark, so there is never a near-duplicate checkpoint and the
     last mark is always `L`.
     """
-    if not (length_mi > 0 and interval_mi > 0 and math.isfinite(length_mi)):
+    if not (
+        length_mi > 0
+        and interval_mi > 0
+        and math.isfinite(length_mi)
+        and math.isfinite(interval_mi)
+    ):
         raise ValueError("route length and interval must be positive")
     marks = [k * interval_mi for k in range(math.floor(length_mi / interval_mi) + 1)]
     if len(marks) == 1 or length_mi - marks[-1] > DESTINATION_MIN_GAP_MI:
@@ -78,7 +83,9 @@ def sample_route(
 ) -> SampledRoute:
     """Checkpoints every `interval_mi` along the road, with positions, ETAs and attribution.
 
-    `cum_s[i]` is the provider's travel time in seconds from the origin to `coords[i]`.
+    `cum_s[i]` is the provider's travel time in seconds from the origin to `coords[i]`: it
+    starts at 0 and its last value is the route duration, so the destination's ETA is
+    `departure + cum_s[-1]`. Callers check `cum_s[-1]` against the provider's duration.
     """
     require_aware(departure)
     scaled = scale_to_length(cumulative_miles(coords), length_mi)

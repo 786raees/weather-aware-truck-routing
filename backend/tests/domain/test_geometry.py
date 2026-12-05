@@ -57,7 +57,13 @@ def test_scale_to_length_keeps_a_repeated_last_vertex_at_the_end() -> None:
 
 @pytest.mark.parametrize(
     ("cumulative", "length_mi"),
-    [([0.0, 0.0], 10.0), ([0.0, 10.0], 0.0), ([0.0, 10.0], -5.0), ([0.0, 10.0], math.inf)],
+    [
+        ([], 10.0),
+        ([0.0, 0.0], 10.0),
+        ([0.0, 10.0], 0.0),
+        ([0.0, 10.0], -5.0),
+        ([0.0, 10.0], math.inf),
+    ],
 )
 def test_scale_to_length_rejects_degenerate_lengths(
     cumulative: list[float], length_mi: float
@@ -80,6 +86,17 @@ def test_locate_finds_segment_and_fraction() -> None:
 def test_locate_rejects_values_outside_the_range(x: float) -> None:
     with pytest.raises(ValueError, match="outside"):
         locate([0.0, 10.0, 30.0], x)
+
+
+@pytest.mark.parametrize("xs", [[], [0.0]])
+def test_locate_needs_two_values(xs: list[float]) -> None:
+    with pytest.raises(ValueError, match="two values"):
+        locate(xs, 0.0)
+
+
+def test_point_at_mile_rejects_mismatched_input() -> None:
+    with pytest.raises(ValueError, match="parallel"):
+        point_at_mile([(-100.0, 30.0), (-100.0, 31.0)], [0.0, 30.0, 69.0], 10.0)
 
 
 def test_point_at_mile_follows_the_road_around_a_corner() -> None:
@@ -137,3 +154,10 @@ def test_simplify_rejects_mismatched_or_short_input(
 ) -> None:
     with pytest.raises(ValueError, match="parallel"):
         simplify(coords, cum_s, tolerance_mi=0.0186)
+
+
+@pytest.mark.parametrize("tolerance_mi", [-1.0, math.nan, math.inf])
+def test_simplify_rejects_an_invalid_tolerance(tolerance_mi: float) -> None:
+    coords = [(-100.0, 30.0), (-100.0, 30.5), (-100.0, 31.0)]
+    with pytest.raises(ValueError, match="tolerance"):
+        simplify(coords, [0.0, 1.0, 2.0], tolerance_mi)
