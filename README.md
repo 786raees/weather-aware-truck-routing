@@ -278,9 +278,11 @@ The decision logic lives in `backend/truckwx/domain/` (`summary.py`, `recommend.
   variables that caused them and whether a load rule did.
 - **Ranking (FR-13, rule.md §7, A-16).** Routes are sorted by
   `(no forecast, No Travel mi, Severe mi, High mi, average risk, travel time, label)`.
-  Miles compare at
-  0.1 mi and average risk at 0.01, the precision they are shown at, so floating-point noise
-  cannot decide; travel time compares in seconds, and a full tie keeps A/B/C order.
+  Miles compare at 0.1 mi and average risk at 0.01, the precision they are shown at, so
+  floating-point noise cannot decide; travel time compares in seconds, and a full tie keeps
+  A/B/C order. Nonzero miles never show or compare as zero: any amount below 0.1 mi counts
+  as 0.1 mi (`shown_mi`), so a route with even one No Travel checkpoint ranks behind a
+  clean route on the No Travel key.
   The first field on which the winner beats another route is that route's deciding key.
 - **UNKNOWN miles (A-16, ARCHITECTURE R5)** count in no mile or average field. A route
   with no known mile at all leads with the "no forecast" field, so it sorts after every
@@ -294,8 +296,8 @@ The decision logic lives in `backend/truckwx/domain/` (`summary.py`, `recommend.
   best-covered other route, compared at 0.1%. The sentence uses whole percentages unless
   they would read the same (10.4% vs 9.6%), when both show one decimal.
 - **States.** *Recommended* when the best-ranked route has no No Travel miles. *Least
-  risk* when it has some, judged on the same 0.1 mi rounded value that ranks and shows them
-  (a destination checkpoint owning 0.04 mi does not count): a route with No Travel miles is
+  risk* when it has some, judged on the same shown value that ranks them (a destination
+  checkpoint owning 0.04 mi shows as 0.1 mi, so it counts): a route with No Travel miles is
   never called Recommended, even when a route without forecast ranks below it. The
   headline then starts "No route is safe to drive at this departure time.", or, when some
   route has no forecast, "No route with a forecast is clear of No Travel conditions at this
