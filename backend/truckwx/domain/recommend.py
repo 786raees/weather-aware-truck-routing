@@ -95,7 +95,8 @@ def recommend(summaries: Sequence[RouteSummary]) -> Recommendation:
     order = tuple(sorted(range(len(keys)), key=keys.__getitem__))
     if all(s.avg_risk is None for s in summaries):
         state = State.WITHHELD
-    elif all(s.miles_by_level[RiskLevel.NO_TRAVEL] > 0 for s in summaries):
+    # The same rounded No Travel miles that rank the routes and that the cards show.
+    elif all(round_mi(s.miles_by_level[RiskLevel.NO_TRAVEL]) > 0 for s in summaries):
         state = State.LEAST_RISK
     else:
         state = State.RECOMMENDED

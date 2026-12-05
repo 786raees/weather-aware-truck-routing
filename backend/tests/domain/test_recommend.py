@@ -8,7 +8,7 @@ import math
 
 import pytest
 
-from tests.domain.decision import summary
+from tests.domain.decision import NT, L, checkpoints, risk, summary
 from truckwx.domain.recommend import (
     DecidingKey,
     Recommendation,
@@ -17,7 +17,10 @@ from truckwx.domain.recommend import (
     recommend,
     sort_key,
 )
-from truckwx.domain.summary import RouteSummary
+from truckwx.domain.sampling import mile_marks
+from truckwx.domain.summary import RouteSummary, round_mi, summarize
+from truckwx.domain.thresholds import DEFAULT_INTERVAL_MI
+from truckwx.domain.units import SECONDS_PER_HOUR
 
 FAST, SLOW = 30_000.0, 36_000.0
 
@@ -201,6 +204,25 @@ def test_all_routes_with_no_travel_is_least_risk() -> None:
     result = recommend(routes)
     assert result.state is State.LEAST_RISK
     assert result.order == (1, 0, 2)
+
+
+@pytest.mark.parametrize(
+    ("length_mi", "destination_nt_mi", "state"),
+    [(600.08, 0.0, State.RECOMMENDED), (600.12, 0.1, State.LEAST_RISK)],
+)
+def test_least_risk_uses_the_rounded_no_travel_miles(
+    length_mi: float, destination_nt_mi: float, state: State
+) -> None:
+    # Only the destination is No Travel: it owns half the 0.08 (or 0.12) mi final gap.
+    marks = mile_marks(length_mi, DEFAULT_INTERVAL_MI)
+    a = summarize(
+        checkpoints(marks), [risk(L)] * (len(marks) - 1) + [risk(NT)], 10 * SECONDS_PER_HOUR
+    )
+    assert round_mi(a.miles_by_level[NT]) == destination_nt_mi
+    assert len(a.no_travel_stretches) == 1
+    result = recommend([a, summary(nt=25, low=575), summary(nt=50, low=550)])
+    assert result.state is state
+    assert result.order[0] == 0
 
 
 def test_one_route_without_no_travel_is_recommended() -> None:
