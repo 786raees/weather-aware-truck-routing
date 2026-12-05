@@ -15,3 +15,8 @@ def test_decision_constants_match_the_prd() -> None:
 def test_sampling_constants_match_fr_08() -> None:
     assert thresholds.LENGTH_SCALE_TOLERANCE == 0.005  # FR-08: within 0.5%
     assert thresholds.DESTINATION_MIN_GAP_MI == 0.01  # FR-08
+
+
+def test_lattice_constants_match_adr_07() -> None:
+    assert thresholds.HEATMAP_LATTICE_DEG == 0.5
+    assert (thresholds.LATTICE_ORIGIN_LAT, thresholds.LATTICE_ORIGIN_LON) == (24.0, -125.0)
