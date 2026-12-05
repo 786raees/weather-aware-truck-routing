@@ -153,7 +153,10 @@ README.md         setup, env vars, architecture summary, decisions
 - Missing data is never silently Low: a checkpoint without a forecast (API error or ETA beyond
   the forecast horizon) is marked `UNKNOWN` and shown as such in the UI. If the known
   variables already give No Travel the checkpoint is No Travel; otherwise any missing
-  variable makes it `UNKNOWN`. Non-finite or negative values count as missing.
+  variable makes it `UNKNOWN`. Non-finite or negative values count as missing. A value
+  combined from several forecast values (wind over the hour, rain + showers) with a missing
+  part is a lower bound from its valid parts: it counts as known only when it alone (with
+  the load rules, for wind) gives No Travel, and as missing otherwise.
 - Recommendation order is applied as a lexicographic sort key, in this order:
   1. fewest No Travel miles (decision: No Travel is worse than Severe, so it is compared first),
   2. fewest Severe miles,
