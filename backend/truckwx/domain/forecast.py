@@ -65,20 +65,33 @@ class HourlySeries:
 
 @dataclass(frozen=True, slots=True)
 class SlotWeather:
-    """Forecast for the slot `[slot_start, slot_start + 1 h)`; NaN means missing."""
+    """Forecast for the slot `[slot_start, slot_start + 1 h)`; NaN means missing.
+
+    A combined value with an invalid part is built from its valid parts and flagged as a
+    lower bound (see `WeatherSample`).
+    """
 
     slot_start: datetime
     wind_mph: float
     gust_mph: float
     rain_in_hr: float
     snow_in_hr: float
+    wind_is_lower_bound: bool = False
+    rain_is_lower_bound: bool = False
 
     def sample(self) -> WeatherSample:
-        return WeatherSample(self.wind_mph, self.rain_in_hr, self.snow_in_hr)
+        return WeatherSample(
+            self.wind_mph,
+            self.rain_in_hr,
+            self.snow_in_hr,
+            wind_is_lower_bound=self.wind_is_lower_bound,
+            rain_is_lower_bound=self.rain_is_lower_bound,
+        )
 
 
-def _valid(*values: float) -> bool:
-    return all(math.isfinite(v) and v >= 0 for v in values)
+def _valid_parts(*values: float) -> list[float]:
+    # max() and + would let an invalid part through (max(nan, 5) even depends on order).
+    return [v for v in values if math.isfinite(v) and v >= 0]
 
 
 def slot_weather(series: HourlySeries, t: datetime) -> SlotWeather | UnknownReason:
@@ -91,14 +104,14 @@ def slot_weather(series: HourlySeries, t: datetime) -> SlotWeather | UnknownReas
     end = h + 1
     if h < 0 or end >= len(series.wind_mph):
         return UnknownReason.BEYOND_FORECAST_RANGE
-    wind = (series.wind_mph[h], series.wind_mph[end])
-    rain = (series.rain_in_hr[end], series.showers_in_hr[end])
-    # max() and + would hide an invalid part (max(nan, 5) even depends on order), so any
-    # invalid part makes the combined value missing; classify then treats it as UNKNOWN.
+    wind = _valid_parts(series.wind_mph[h], series.wind_mph[end])
+    rain = _valid_parts(series.rain_in_hr[end], series.showers_in_hr[end])
     return SlotWeather(
         slot_start=start,
-        wind_mph=max(wind) if _valid(*wind) else math.nan,
+        wind_mph=max(wind) if wind else math.nan,
         gust_mph=series.gust_mph[end],
-        rain_in_hr=sum(rain) if _valid(*rain) else math.nan,
+        rain_in_hr=sum(rain) if rain else math.nan,
         snow_in_hr=series.snowfall_in_hr[end],
+        wind_is_lower_bound=len(wind) < 2,
+        rain_is_lower_bound=len(rain) < 2,
     )

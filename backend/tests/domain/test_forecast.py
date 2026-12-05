@@ -5,9 +5,9 @@ from datetime import UTC, datetime, timedelta, timezone
 import pytest
 
 from tests.domain.routes import straight_route
-from truckwx.domain.classify import classify
+from truckwx.domain.classify import WeatherSample, classify
 from truckwx.domain.forecast import HourlySeries, SlotWeather, floor_hour_utc, slot_weather
-from truckwx.domain.risk import UnknownReason
+from truckwx.domain.risk import RiskLevel, UnknownReason
 from truckwx.domain.sampling import sample_route
 
 SERIES_START = datetime(2026, 12, 7, 0, 0, tzinfo=UTC)
@@ -95,33 +95,49 @@ def test_the_first_and_last_complete_slots_are_in_range() -> None:
 
 
 @pytest.mark.parametrize(
-    ("overrides", "missing"),
+    ("overrides", "load_lb", "level"),
     [
-        ({"wind_mph": {14: math.nan}}, "wind_mph"),
-        ({"wind_mph": {15: -1.0}}, "wind_mph"),
-        ({"rain_in_hr": {15: math.nan}}, "rain_in_hr"),
+        # One valid end of the hour already at No Travel decides the wind, in either order.
+        ({"wind_mph": {14: 60.0, 15: math.nan}}, 0, RiskLevel.NO_TRAVEL),
+        ({"wind_mph": {14: math.nan, 15: 60.0}}, 0, RiskLevel.NO_TRAVEL),
+        ({"rain_in_hr": {15: 1.5}, "showers_in_hr": {15: math.nan}}, 0, RiskLevel.NO_TRAVEL),
+        ({"wind_mph": {14: 47.0, 15: -1.0}}, 42_000, RiskLevel.NO_TRAVEL),
+        # Below No Travel the missing part could be worse, so the checkpoint is UNKNOWN.
+        ({"wind_mph": {14: 40.0, 15: math.nan}}, 42_000, None),
         # A negative part must not shrink the sum into a valid-looking rate.
-        ({"showers_in_hr": {15: -0.2}}, "rain_in_hr"),
+        ({"showers_in_hr": {15: -0.2}}, 0, None),
+        ({"wind_mph": {14: math.nan, 15: math.nan}}, 0, None),
     ],
 )
-def test_an_invalid_part_makes_the_combined_value_missing(
-    overrides: dict[str, dict[int, float]], missing: str
+def test_an_invalid_part_leaves_a_lower_bound(
+    overrides: dict[str, dict[int, float]], load_lb: int, level: RiskLevel | None
 ) -> None:
     result = slot_weather(series(**overrides), at(14, 20))
     assert isinstance(result, SlotWeather)
-    assert math.isnan(getattr(result, missing))
-    assert classify(result.sample(), load_lb=0).unknown_reason is not None
+    assert result.wind_is_lower_bound is ("wind_mph" in overrides)
+    assert result.rain_is_lower_bound is (
+        "rain_in_hr" in overrides or "showers_in_hr" in overrides
+    )
+    assert classify(result.sample(), load_lb).level is level
+
+
+def test_a_lower_bound_is_the_valid_parts() -> None:
+    wind_only = slot_weather(series(wind_mph={15: math.nan}), at(14, 20))
+    rain_only = slot_weather(series(rain_in_hr={15: math.inf}), at(14, 20))
+    no_wind = slot_weather(series(wind_mph={14: math.nan, 15: -1.0}), at(14, 20))
+    assert isinstance(wind_only, SlotWeather)
+    assert isinstance(rain_only, SlotWeather)
+    assert isinstance(no_wind, SlotWeather)
+    assert wind_only.wind_mph == 10.0 + 14
+    assert rain_only.rain_in_hr == 15 / 1000
+    assert math.isnan(no_wind.wind_mph)
 
 
 def test_slot_sample_feeds_the_classifier() -> None:
     result = slot_weather(series(), at(14, 20))
     assert isinstance(result, SlotWeather)
     sample = result.sample()
-    assert (sample.wind_mph, sample.rain_in_hr, sample.snow_in_hr) == (
-        result.wind_mph,
-        result.rain_in_hr,
-        result.snow_in_hr,
-    )
+    assert sample == WeatherSample(result.wind_mph, result.rain_in_hr, result.snow_in_hr)
 
 
 def test_float32_arrays_are_accepted() -> None:
