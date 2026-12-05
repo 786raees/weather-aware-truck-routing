@@ -266,10 +266,14 @@ average risk 0.58 (= (50·3 + 100·2) / 600, rounded to 2 places).
 - UNKNOWN miles are excluded from all keys (A-16). The recommendation is marked **low
   confidence** when any shown route has > 10% UNKNOWN miles, and **withheld** ("Weather
   unavailable — routes shown by travel time only") when every checkpoint is UNKNOWN.
+- A route whose average risk is undefined (every checkpoint UNKNOWN, so no known miles)
+  **sorts last** on the average-risk key, so a route with no forecast can never win on it
+  (ARCHITECTURE R5).
 - The recommended route is selected by default after each search.
 
 **AC:** one fixture per sort key in which all earlier keys tie and that key decides (rule.md §7
-test list); the low-confidence and withheld states each have a fixture.
+test list); the low-confidence and withheld states each have a fixture; a fixture where
+route A is entirely UNKNOWN and routes B and C have known miles ranks A last.
 
 #### FR-14 "Why this route" explanation — Must
 
@@ -469,7 +473,7 @@ Mobile checks: Chrome DevTools 4× CPU throttle and a mid-range phone.
 | NFR-P1 | Slider drag, play, map pan/zoom: 60 fps target; no long task > 50 ms in a Chrome Performance trace (rule.md §10). |
 | NFR-P2 | Slider change and route selection visible within 1 frame (≤ 16.7 ms); zero network requests. |
 | NFR-P3 | Time to route lines visible (submit → lines drawn), ~1,000 mi trip, 25 mi interval, cold cache: p50 ≤ 3 s, p95 ≤ 6 s. |
-| NFR-P4 | Time to full result (risk, recommendation, heatmap ready), same trip, cold cache: p50 ≤ 6 s, p95 ≤ 12 s. Warm cache: p95 ≤ 1.5 s. |
+| NFR-P4 | Time to full result (risk, recommendation, heatmap ready), same trip, cold cache: p50 ≤ 6 s, p95 ≤ 12 s. Warm weather cache: `/assessments` + `/heatmap` p95 ≤ 1.5 s. A full warm search also includes one uncached routing call (≈ 1–3 s), because routing results are not cached server-side (NFR-R2). |
 | NFR-P5 | Load-weight change re-score: p95 ≤ 1 s. Interval change: p95 ≤ 3 s cold. |
 | NFR-P6 | Server hard deadline per search 25 s → `504`, never a hung request. |
 | NFR-P7 | Initial JS ≤ 250 KB gzip excluding the lazily loaded map chunk; Lighthouse desktop Performance ≥ 90 (rule.md §10). |
@@ -481,10 +485,10 @@ Mobile checks: Chrome DevTools 4× CPU throttle and a mid-range phone.
 | ID | Requirement |
 |---|---|
 | NFR-R1 | Timeouts, single retry and typed errors exactly per rule.md §8. |
-| NFR-R2 | Cache (normalized keys, rule.md §8). TTLs: weather 30 min, routing 6 h, geocoding 24 h (or shorter if a provider's terms require). Duplicate points fetched once. |
+| NFR-R2 | Cache (normalized keys, rule.md §8). TTLs: weather 30 min, geocoding 24 h (or shorter if a provider's terms require). **Routing results are not cached server-side** (TomTom terms forbid shared caching); the browser holds the route set and sends it back for re-scoring. Duplicate points fetched once. |
 | NFR-R3 | Partial weather failure degrades to UNKNOWN, never a failed search (FR-11). |
 | NFR-R4 | Per-IP limit on our API (e.g., 30 searches / 10 min) → `429` with retry-after, to protect free-tier quotas. Upstream quota exhaustion → `503` with a stable code. |
-| NFR-R5 | Free-tier budget per search: ≤ 5 routing calls, weather fetched in batched/concurrent requests; one search must fit comfortably in every chosen provider's free daily quota (target ≥ 200 cold searches/day). |
+| NFR-R5 | Free-tier budget per search: ≤ 5 routing calls, weather fetched in batched/concurrent requests; ≥ 25 fully cold reference searches/day on the free tier (weather is billed per location, ARCHITECTURE §4.1); warm or overlapping searches cost 0 weather calls; an optional `OPEN_METEO_API_KEY` lifts the limits. Routing and geocoding quotas each allow ≥ 200 searches/day. |
 | NFR-R6 | Hosted app answers the first request after idle within 10 s (no long free-tier cold start during review). |
 | NFR-R7 | Health endpoint reports backend up and which upstreams are configured. |
 
@@ -588,11 +592,11 @@ toggle.
 
 ## 5. Data and external APIs
 
-Final provider choice belongs to the architecture document. Requirements:
+Final provider choice is in ARCHITECTURE.md §0 and §8 (TomTom, Geoapify, Open-Meteo, OpenFreeMap). Requirements:
 
 | Need | Requirement | Candidates (to evaluate) |
 |---|---|---|
-| Routing | ≥ 3 alternatives or via-point support; geometry; per-segment durations; road names; truck profile with weight if available; US coverage | HERE Routing v8 (truck mode, alternatives), TomTom Routing (truck params, `maxAlternatives`), Mapbox Directions (alternatives, no truck profile), OpenRouteService (HGV profile; check alternative-route distance limits), OSRM public demo (no SLA, dev only) |
+| Routing | ≥ 3 alternatives or via-point support; geometry; per-segment durations; road names; truck profile with a fixed gross weight (A-18); US coverage | HERE Routing v8 (truck mode, alternatives), TomTom Routing (truck params, `maxAlternatives`), Mapbox Directions (alternatives, no truck profile), OpenRouteService (HGV profile; check alternative-route distance limits), OSRM public demo (no SLA, dev only) |
 | Geocoding / autocomplete | Type-ahead US places with coordinates; terms permit autocomplete | Mapbox, HERE Autosuggest, Geoapify, Photon. Nominatim's usage policy forbids autocomplete. |
 | Hourly forecast | ≥ 48 h hourly (ideally ≥ 7 days) per point: sustained wind, gusts, liquid precipitation rate, snowfall rate; multi-point batching | Open-Meteo (no key, multi-location, non-commercial free tier), Tomorrow.io (small free quota), NWS api.weather.gov (US only; precipitation not hourly rate) |
 | Timezone from coordinates | IANA zone for origin/destination | Offline lookup library on backend; no API needed |
@@ -641,7 +645,7 @@ answered otherwise.
 | A-13 | Is a recorded-weather scenario acceptable? | Decided | **Yes, Should priority, built after all Musts** (FR-25); same pipeline as live data; always labelled as not live. |
 | A-14 | How are miles attributed to checkpoints? | Assumption | **Nearest checkpoint** (half-gap each side); documented in README. |
 | A-15 | Numeric scale for "average risk"? | Assumption | **LOW 0 … NO_TRAVEL 4**, mile-weighted over known miles. |
-| A-16 | How does UNKNOWN affect ranking? | Decided | **Excluded from all keys**; low-confidence flag at > 10% UNKNOWN on any route; recommendation withheld if all UNKNOWN; worse coverage on the winner is always stated in the explanation (FR-14). |
+| A-16 | How does UNKNOWN affect ranking? | Decided | **Excluded from all keys**; a route with undefined average risk (all UNKNOWN) sorts last; low-confidence flag at > 10% UNKNOWN on any route; recommendation withheld if all UNKNOWN; worse coverage on the winner is always stated in the explanation (FR-14). |
 | A-17 | What if the provider gives < 3 routes? | Assumption | **Via-point candidates, then honest "only N"** (FR-06); never duplicates. |
-| A-18 | Truck vs car routing profile? | Decided | **Truck profile with the load weight if the chosen provider has one**, otherwise car profile, documented in the README. |
+| A-18 | Truck vs car routing profile? | Decided | **Truck profile with a fixed 80,000 lb gross weight** (a fully loaded tractor-trailer), so the routes are valid for any accepted cargo and never change with load. Load weight affects risk only. Documented in the README (ARCHITECTURE §9 C-3). |
 | A-19 | Is No Travel ranked before Severe? | Decided | Settled in rule.md §7 (yes). |
