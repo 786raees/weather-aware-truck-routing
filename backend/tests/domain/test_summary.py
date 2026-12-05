@@ -17,10 +17,18 @@ from tests.domain.decision import (
     levels,
     risk,
     route,
+    summary,
 )
 from truckwx.domain.risk import Driver, RiskLevel
 from truckwx.domain.sampling import mile_marks
-from truckwx.domain.summary import NoTravelStretch, Place, round_mi, round_minutes, summarize
+from truckwx.domain.summary import (
+    NoTravelStretch,
+    Place,
+    round_half_up,
+    round_mi,
+    round_minutes,
+    summarize,
+)
 from truckwx.domain.thresholds import CHECKPOINT_INTERVALS_MI, DEFAULT_INTERVAL_MI
 from truckwx.domain.units import SECONDS_PER_HOUR
 
@@ -158,6 +166,35 @@ def test_round_mi(miles: float, shown: float) -> None:
     assert round_mi(miles) == shown
 
 
-@pytest.mark.parametrize(("seconds", "minutes"), [(0, 0), (29, 0), (31, 1), (3900, 65)])
+@pytest.mark.parametrize(
+    ("seconds", "minutes"), [(0, 0), (29, 0), (30, 1), (31, 1), (90, 2), (150, 3), (3900, 65)]
+)
 def test_round_minutes(seconds: float, minutes: int) -> None:
     assert round_minutes(seconds) == minutes
+
+
+@pytest.mark.parametrize(
+    ("value", "decimals", "rounded"),
+    [
+        (2.5, 0, 3),
+        (3.5, 0, 4),
+        (18.5, 0, 19),
+        (18.49, 0, 18),
+        (0.125, 2, 0.13),
+        (0.145, 2, 0.15),
+        (37.45, 1, 37.5),
+        (37.25, 1, 37.3),
+        (0.585, 2, 0.59),
+        (1234.55, 1, 1234.6),
+        (0, 2, 0),
+    ],
+)
+def test_round_half_up(value: float, decimals: int, rounded: float) -> None:
+    assert round_half_up(value, decimals) == rounded
+
+
+def test_shown_percentages_and_minutes_come_from_the_summary() -> None:
+    s = summary(low=81.5, unknown=18.5, duration_s=150)
+    assert s.unknown_pct == 18.5
+    assert s.unknown_pct_whole == 19
+    assert s.duration_min == 3

@@ -9,7 +9,7 @@ from tests.domain.decision import NT, H, L, M, S, U, levels, risk, route, summar
 from truckwx.domain.explain import MAX_REASONS, WITHHELD_HEADLINE, Explanation, explain
 from truckwx.domain.recommend import Recommendation, State, recommend
 from truckwx.domain.risk import Classification, Driver, RiskLevel
-from truckwx.domain.summary import Place, RouteSummary
+from truckwx.domain.summary import Place, RouteSummary, round_mi
 from truckwx.domain.thresholds import DEFAULT_INTERVAL_MI
 
 SNAPSHOTS = Path(__file__).parent / "snapshots"
@@ -278,7 +278,7 @@ def _minutes(match: re.Match[str], prefix: str) -> int | None:
 
 
 def _shown_minutes(s: RouteSummary) -> int:
-    return round(s.duration_s / 60)
+    return s.duration_min
 
 
 def _shown_time(t: datetime) -> str:
@@ -315,9 +315,9 @@ def test_every_number_in_the_text_is_a_shown_summary_value(name: str) -> None:
             level = LEVELS[m["level"]]
             won, lost = by_label[m["w"]], by_label[m["lo"]]
             assert won is winner
-            assert _num(m["lost"]) == round(lost.miles_by_level[level], 1)
-            assert _num(m["won"]) == round(won.miles_by_level[level], 1)
-            assert _num(m["mile"]) == round(lost.first_at[level].mile, 1)
+            assert _num(m["lost"]) == round_mi(lost.miles_by_level[level])
+            assert _num(m["won"]) == round_mi(won.miles_by_level[level])
+            assert _num(m["mile"]) == round_mi(lost.first_at[level].mile)
             assert m["time"] == _shown_time(lost.first_at[level].eta)
             assert m["cause"] == _shown_cause(lost.first_at[level])
             _check_trade_off(m, winner, by_label[m["lo"]], winner_label)
@@ -328,7 +328,7 @@ def test_every_number_in_the_text_is_a_shown_summary_value(name: str) -> None:
             level, place = lost.worst
             assert (_num(m["lost"]), _num(m["won"])) == (lost.avg_risk, won.avg_risk)
             assert LEVELS[m["level"]] is level
-            assert _num(m["mile"]) == round(place.mile, 1)
+            assert _num(m["mile"]) == round_mi(place.mile)
             assert m["time"] == _shown_time(place.eta)
             assert m["cause"] == _shown_cause(place)
             _check_trade_off(m, winner, by_label[m["lo"]], winner_label)
@@ -344,8 +344,8 @@ def test_every_number_in_the_text_is_a_shown_summary_value(name: str) -> None:
             assert ("." in m["op"]) == bool(decimals)
             for label, pct in ((m["w"], m["wp"]), (m["o"], m["op"])):
                 shown = by_label[label]
-                exact = round(100 * shown.unknown_mi / shown.length_mi, 1)
-                assert float(pct) == round(exact, decimals)
+                expected = shown.unknown_pct if decimals else shown.unknown_pct_whole
+                assert float(pct) == expected
         else:
             assert NUMBERLESS_REASON.fullmatch(reason), reason
     interval = INTERVALS.get(name, INTERVAL_MI)
@@ -369,6 +369,9 @@ def test_times_name_the_zone_in_daylight_time() -> None:
         (10.4, 9.6, "Route B has 10.4% of miles without forecast (Route A: 9.6%)."),
         (0.4, 0, "Route B has 0.4% of miles without forecast (Route A: 0.0%)."),
         (10.6, 9.6, "Route B has 11% of miles without forecast (Route A: 10%)."),
+        # A half rounds up: 18.5% shows as 19%, and 2.5% against 1.5% as 3% against 2%.
+        (18.5, 2, "Route B has 19% of miles without forecast (Route A: 2%)."),
+        (2.5, 1.5, "Route B has 3% of miles without forecast (Route A: 2%)."),
         (0.04, 0, None),
         (9.6, 9.6, None),
     ],

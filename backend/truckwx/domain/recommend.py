@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from truckwx.domain.risk import RiskLevel
-from truckwx.domain.summary import RouteSummary, round_mi
+from truckwx.domain.summary import RouteSummary, round_half_up, round_mi
 from truckwx.domain.thresholds import AVG_RISK_DECIMALS, LOW_CONFIDENCE_UNKNOWN_SHARE
 
 
@@ -56,7 +56,11 @@ def sort_key(summary: RouteSummary, label_index: int) -> SortKey:
     miles = summary.miles_by_level
     no_forecast = summary.avg_risk is None
     # Any constant works: a no-forecast route only ever meets other no-forecast routes here.
-    avg_key = math.inf if summary.avg_risk is None else round(summary.avg_risk, AVG_RISK_DECIMALS)
+    avg_key = (
+        math.inf
+        if summary.avg_risk is None
+        else round_half_up(summary.avg_risk, AVG_RISK_DECIMALS)
+    )
     return (
         no_forecast,
         round_mi(miles[RiskLevel.NO_TRAVEL]),

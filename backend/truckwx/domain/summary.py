@@ -8,6 +8,7 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import ROUND_HALF_UP, Decimal
 from itertools import groupby
 
 from truckwx.domain.risk import Classification, Driver, RiskLevel
@@ -21,14 +22,24 @@ from truckwx.domain.thresholds import (
 from truckwx.domain.units import SECONDS_PER_MINUTE
 
 
+def round_half_up(value: float, decimals: int = 0) -> float:
+    """The domain's one rounding rule for ranked and shown values: a half rounds up.
+
+    It rounds the value as Python prints it, so 2.5 min is 3 min and 0.145 is 0.15 (the
+    built-in round() sends halves to the even digit and works on the binary value).
+    """
+    step = Decimal(1).scaleb(-decimals)
+    return float(Decimal(repr(value)).quantize(step, rounding=ROUND_HALF_UP))
+
+
 def round_mi(miles: float) -> float:
     """Miles at the precision they are ranked and shown at (FR-13)."""
-    return round(miles, MILES_DECIMALS)
+    return round_half_up(miles, MILES_DECIMALS)
 
 
 def round_minutes(seconds: float) -> int:
     """A duration in the whole minutes it is shown in."""
-    return round(seconds / SECONDS_PER_MINUTE)
+    return int(round_half_up(seconds / SECONDS_PER_MINUTE))
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,12 +95,22 @@ class RouteSummary:
 
     @property
     def unknown_share(self) -> float:
-        return round(self.unknown_mi / self.length_mi, SHARE_DECIMALS)
+        return round_half_up(self.unknown_mi / self.length_mi, SHARE_DECIMALS)
 
     @property
     def unknown_pct(self) -> float:
         """UNKNOWN miles as a percentage, at the precision it is compared at."""
-        return round(100 * self.unknown_share, PERCENT_DECIMALS)
+        return round_half_up(100 * self.unknown_share, PERCENT_DECIMALS)
+
+    @property
+    def unknown_pct_whole(self) -> int:
+        """UNKNOWN miles as the whole percentage shown when one decimal is not needed."""
+        return int(round_half_up(100 * self.unknown_share))
+
+    @property
+    def duration_min(self) -> int:
+        """Travel time in the whole minutes that are shown."""
+        return round_minutes(self.duration_s)
 
     @property
     def worst(self) -> tuple[RiskLevel, Place] | None:
@@ -120,7 +141,7 @@ def summarize(
     avg_risk = None
     if known_mi > 0:
         weighted = math.fsum(level * mi for level, mi in miles.items())
-        avg_risk = round(weighted / known_mi, AVG_RISK_DECIMALS)
+        avg_risk = round_half_up(weighted / known_mi, AVG_RISK_DECIMALS)
     first_at: dict[RiskLevel, Place] = {}
     for c, r in pairs:
         if r.level is not None:

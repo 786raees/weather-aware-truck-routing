@@ -13,7 +13,7 @@ from typing import Final
 
 from truckwx.domain.recommend import DecidingKey, Recommendation, State
 from truckwx.domain.risk import RiskLevel
-from truckwx.domain.summary import Place, RouteSummary, round_mi, round_minutes
+from truckwx.domain.summary import Place, RouteSummary, round_mi
 from truckwx.domain.thresholds import PERCENT_DECIMALS
 
 # Routes are labelled A, B, C, ... in the order they are given.
@@ -164,15 +164,15 @@ class _Text:
                 f"{self._trade_off(loser)}"
             )
         if key is DecidingKey.DURATION:
-            extra = round_minutes(lost.duration_s) - round_minutes(won.duration_s)
+            extra = lost.duration_min - won.duration_min
             longer = f"{_duration(extra)} longer" if extra else "under a minute longer"
             return f"{lo} has the same weather risk and is {longer}."
         return f"{lo} has the same weather risk and travel time as {w}, which is listed first."
 
     def _trade_off(self, loser: int) -> str:
         w = self._route(self.winner)
-        won = round_minutes(self.summaries[self.winner].duration_s)
-        lost = round_minutes(self.summaries[loser].duration_s)
+        won = self.summaries[self.winner].duration_min
+        lost = self.summaries[loser].duration_min
         if won > lost:
             return f"{w} is {_duration(won - lost)} longer."
         if won < lost:
@@ -188,16 +188,13 @@ class _Text:
         if not others:
             return []
         best = min(others, key=lambda i: self.summaries[i].unknown_pct)
-        won_pct = self.summaries[self.winner].unknown_pct
-        best_pct = self.summaries[best].unknown_pct
-        if won_pct <= best_pct:
+        won, other = self.summaries[self.winner], self.summaries[best]
+        if won.unknown_pct <= other.unknown_pct:
             return []
-        won_text, best_text = f"{won_pct:.0f}", f"{best_pct:.0f}"
+        won_text, best_text = str(won.unknown_pct_whole), str(other.unknown_pct_whole)
         if won_text == best_text:
-            won_text, best_text = (
-                f"{won_pct:.{PERCENT_DECIMALS}f}",
-                f"{best_pct:.{PERCENT_DECIMALS}f}",
-            )
+            won_text = f"{won.unknown_pct:.{PERCENT_DECIMALS}f}"
+            best_text = f"{other.unknown_pct:.{PERCENT_DECIMALS}f}"
         return [
             f"{self._route(self.winner)} has {won_text}% of miles without forecast "
             f"({self._route(best)}: {best_text}%)."
