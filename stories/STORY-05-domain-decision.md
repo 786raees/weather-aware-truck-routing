@@ -21,12 +21,14 @@ deterministic "why this route" text. Pure functions; no UI.
   miles (`None` when none known), worst level with first mile and ETA, `coverage`,
   `no_travel_stretches` (runs of adjacent NO_TRAVEL checkpoints: mile range, ETA window,
   causes).
-- `recommend.py`: sort key `(round(nt,1), round(severe,1), round(high,1), avg_key, duration_s,
-  label_index)` with `avg_key = round(avg,2)` or `+inf` when `None`; states `RECOMMENDED`,
-  `LEAST_RISK` (every route has NT miles), `WITHHELD` (every checkpoint of every route UNKNOWN);
+- `recommend.py`: sort key `(avg is None, round(nt,1), round(severe,1), round(high,1), avg_key,
+  duration_s, label_index)` with `avg_key = round(avg,2)` or `+inf` when `None` (the leading
+  field is PRD A-16, ruled in review round 1); states `RECOMMENDED`, `LEAST_RISK` (every route
+  has `round(nt,1) > 0`), `WITHHELD` (every checkpoint of every route UNKNOWN);
   `low_confidence` when any route has UNKNOWN share > `LOW_CONFIDENCE_UNKNOWN_SHARE`; deciding
   key per (winner, other).
-- `explain.py`: templates keyed `no_travel | severe | high | avg_risk | duration | tie`;
+- `explain.py`: templates keyed `no_forecast | no_travel | severe | high | avg_risk | duration |
+  tie`; no template makes a weather claim about a route with no forecast;
   numbers pre-rounded (miles 0.1, avg 0.01, minutes, times in trip tz passed in); one reason
   per losing route by rank, capped at 3; coverage reason appended and exempt from the cap;
   basis sentence always present; withheld and least-risk wording.
@@ -47,8 +49,10 @@ All via `cd backend && uv run pytest tests/domain -q`.
    A/B/C order.
 5. Rounding: Severe 37.54 vs 37.46 mi both round to 37.5 → the next key decides; avg 0.584 vs
    0.576 both round to 0.58 → travel time decides.
-6. A route with every checkpoint UNKNOWN (avg `None`) and 0 NT/Severe/High miles ranks **last**
-   when the other routes have known miles (risk R5).
+6. A route with every checkpoint UNKNOWN (avg `None`) ranks **last** whenever any other route
+   has known miles, whatever their No Travel/Severe/High miles (A-16, risk R5): route A all
+   UNKNOWN, B 50 mi Severe, C 50 mi High → order C, B, A, and the headline makes no weather
+   claim about A.
 7. States: all three routes have NT miles → `LEAST_RISK`; every checkpoint UNKNOWN →
    `WITHHELD`; UNKNOWN share exactly 10% → not low confidence; 10.1% → `low_confidence`.
 8. No Travel stretches: checkpoints NT at indices 3, 4 and 7 → two stretches with correct mile
