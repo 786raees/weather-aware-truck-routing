@@ -1,0 +1,11 @@
+"""Unit conversion factors, each defined once (rule.md section 6).
+
+Internal units are miles, mph, inches/hour, pounds and seconds. Clients convert provider
+units with these constants and nothing else.
+"""
+
+from typing import Final
+
+METERS_PER_MILE: Final = 1609.344  # international mile, exact by definition
+KILOGRAMS_PER_POUND: Final = 0.45359237  # avoirdupois pound, exact by definition
+POUNDS_PER_KILOGRAM: Final = 1 / KILOGRAMS_PER_POUND
