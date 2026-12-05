@@ -22,11 +22,12 @@ FORBIDDEN_MODULES = {
     "pathlib",
     "shutil",
     "subprocess",
+    "sys",
     # Wall clock and dynamic imports.
     "time",
     "importlib",
 }
-FORBIDDEN_BUILTIN_CALLS = {"open", "input", "__import__"}
+FORBIDDEN_BUILTIN_CALLS = {"open", "input", "__import__", "exec", "eval", "compile"}
 FORBIDDEN_CLOCK_CALLS = {"now", "utcnow", "today"}
 
 
@@ -68,6 +69,10 @@ def test_checker_catches_every_forbidden_pattern() -> None:
         "date.today()\n"
         "open('checkpoints.json')\n"
         "__import__('os')\n"
+        "import sys\n"
+        "exec('x = 1')\n"
+        "eval('1')\n"
+        "compile('1', '<string>', 'eval')\n"
     )
     # ast.walk is breadth-first, so compare as sets rather than in source order.
     assert sorted(impurities(source)) == sorted(
@@ -83,5 +88,9 @@ def test_checker_catches_every_forbidden_pattern() -> None:
             ".today",
             "open()",
             "__import__()",
+            "import sys",
+            "exec()",
+            "eval()",
+            "compile()",
         ]
     )
