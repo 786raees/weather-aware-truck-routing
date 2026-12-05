@@ -1,0 +1,144 @@
+"""One route's risk summary (FR-12, FR-15), built from its checkpoints and their risk.
+
+Each checkpoint stands for its attributed miles (A-14), so miles per level, including
+UNKNOWN, add up to the route length. UNKNOWN miles are kept out of the average (A-16).
+"""
+
+import math
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from itertools import groupby
+
+from truckwx.domain.risk import Classification, Driver, RiskLevel
+from truckwx.domain.sampling import Checkpoint
+from truckwx.domain.thresholds import AVG_RISK_DECIMALS, MILES_DECIMALS
+from truckwx.domain.units import SECONDS_PER_MINUTE
+
+
+def round_mi(miles: float) -> float:
+    """Miles at the precision they are ranked and shown at (FR-13)."""
+    return round(miles, MILES_DECIMALS)
+
+
+def round_minutes(seconds: float) -> int:
+    """A duration in the whole minutes it is shown in."""
+    return round(seconds / SECONDS_PER_MINUTE)
+
+
+@dataclass(frozen=True, slots=True)
+class Place:
+    """A checkpoint's mile marker and its UTC ETA."""
+
+    mile: float
+    eta: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class NoTravelStretch:
+    """A run of adjacent No Travel checkpoints (FR-15).
+
+    The mile range is the road those checkpoints own (their attribution boundaries); the
+    ETA window runs from the first checkpoint's ETA to the last one's.
+    """
+
+    start_mi: float
+    end_mi: float
+    first_eta: datetime
+    last_eta: datetime
+    # Every variable that set No Travel somewhere in the run, in `Driver` order.
+    causes: tuple[Driver, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class RouteSummary:
+    duration_s: float
+    # Every RiskLevel, mapped to the miles its checkpoints stand for (0 when it does not occur).
+    miles_by_level: Mapping[RiskLevel, float]
+    unknown_mi: float
+    # Mile-weighted mean of the A-15 scores over known miles, rounded to AVG_RISK_DECIMALS;
+    # None when no mile is known.
+    avg_risk: float | None
+    # The first checkpoint at each level that occurs on the route.
+    first_at: Mapping[RiskLevel, Place]
+    no_travel_stretches: tuple[NoTravelStretch, ...]
+
+    @property
+    def length_mi(self) -> float:
+        return math.fsum((*self.miles_by_level.values(), self.unknown_mi))
+
+    @property
+    def coverage(self) -> float:
+        """Share of miles that have a risk level (not UNKNOWN)."""
+        return math.fsum(self.miles_by_level.values()) / self.length_mi
+
+    @property
+    def unknown_share(self) -> float:
+        return self.unknown_mi / self.length_mi
+
+    @property
+    def unknown_pct(self) -> int:
+        """UNKNOWN miles as the whole percentage that is shown."""
+        return round(100 * self.unknown_share)
+
+    @property
+    def worst(self) -> tuple[RiskLevel, Place] | None:
+        """The highest level on the route and where it first occurs; None when all UNKNOWN."""
+        if not self.first_at:
+            return None
+        level = max(self.first_at)
+        return level, self.first_at[level]
+
+
+def summarize(
+    checkpoints: Sequence[Checkpoint], risks: Sequence[Classification], duration_s: float
+) -> RouteSummary:
+    """Summarise a route from its checkpoints (in route order) and their parallel risks."""
+    if not checkpoints:
+        raise ValueError("a route has at least one checkpoint")
+    if not (math.isfinite(duration_s) and duration_s >= 0):
+        raise ValueError("duration_s must be a finite, non-negative number of seconds")
+    pairs = list(zip(checkpoints, risks, strict=True))
+    miles = {
+        level: math.fsum(c.attributed_mi for c, r in pairs if r.level is level)
+        for level in RiskLevel
+    }
+    known_mi = math.fsum(miles.values())
+    avg_risk = None
+    if known_mi > 0:
+        weighted = math.fsum(level * mi for level, mi in miles.items())
+        avg_risk = round(weighted / known_mi, AVG_RISK_DECIMALS)
+    first_at: dict[RiskLevel, Place] = {}
+    for c, r in pairs:
+        if r.level is not None:
+            first_at.setdefault(r.level, Place(c.mile, c.eta))
+    return RouteSummary(
+        duration_s=duration_s,
+        miles_by_level=miles,
+        unknown_mi=math.fsum(c.attributed_mi for c, r in pairs if r.level is None),
+        avg_risk=avg_risk,
+        first_at=first_at,
+        no_travel_stretches=_no_travel_stretches(pairs),
+    )
+
+
+def _no_travel_stretches(
+    pairs: Sequence[tuple[Checkpoint, Classification]],
+) -> tuple[NoTravelStretch, ...]:
+    stretches = []
+    for is_no_travel, group in groupby(pairs, key=lambda p: p[1].level is RiskLevel.NO_TRAVEL):
+        if not is_no_travel:
+            continue
+        run = list(group)
+        first, last = run[0][0], run[-1][0]
+        drivers = {d for _, r in run for d in r.drivers}
+        stretches.append(
+            NoTravelStretch(
+                start_mi=first.stretch_start_mi,
+                end_mi=last.stretch_end_mi,
+                first_eta=first.eta,
+                last_eta=last.eta,
+                causes=tuple(d for d in Driver if d in drivers),
+            )
+        )
+    return tuple(stretches)

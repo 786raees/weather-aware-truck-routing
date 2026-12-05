@@ -1,0 +1,148 @@
+import math
+
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+from tests.domain.decision import (
+    DEPARTURE,
+    NT,
+    H,
+    L,
+    M,
+    S,
+    U,
+    checkpoints,
+    eta,
+    levels,
+    risk,
+    route,
+)
+from truckwx.domain.risk import Driver, RiskLevel
+from truckwx.domain.sampling import mile_marks
+from truckwx.domain.summary import NoTravelStretch, Place, round_mi, round_minutes, summarize
+from truckwx.domain.thresholds import CHECKPOINT_INTERVALS_MI
+
+
+def test_fr12_fixture_route() -> None:
+    # 600 mi at 25 mi: 12.5 mi at each end, 25 mi per inner checkpoint.
+    s = route(levels((L, 1), (S, 2), (H, 4), (L, 18)))
+    assert s.miles_by_level == {L: 450.0, M: 0.0, H: 100.0, S: 50.0, NT: 0.0}
+    assert s.unknown_mi == 0
+    assert s.length_mi == 600
+    # (50 * 3 + 100 * 2) / 600 = 0.5833..., kept at two places.
+    assert s.avg_risk == 0.58
+    assert s.worst == (S, Place(25.0, eta(25.0)))
+    assert s.first_at == {
+        L: Place(0.0, DEPARTURE),
+        S: Place(25.0, eta(25)),
+        H: Place(75.0, eta(75)),
+    }
+    assert s.coverage == 1.0
+    assert s.unknown_share == 0
+    assert s.unknown_pct == 0
+    assert s.no_travel_stretches == ()
+
+
+@given(
+    data=st.data(),
+    length_mi=st.floats(min_value=0.1, max_value=3000),
+    interval_mi=st.sampled_from(CHECKPOINT_INTERVALS_MI),
+)
+def test_levels_sum_to_the_route_length(
+    data: st.DataObject, length_mi: float, interval_mi: int
+) -> None:
+    marks = mile_marks(length_mi, interval_mi)
+    per_checkpoint = data.draw(
+        st.lists(st.sampled_from([*RiskLevel, None]), min_size=len(marks), max_size=len(marks))
+    )
+    s = summarize(checkpoints(marks), [risk(x) for x in per_checkpoint], 3600)
+    assert abs(sum(s.miles_by_level.values()) + s.unknown_mi - length_mi) <= 0.1
+    assert set(s.miles_by_level) == set(RiskLevel)
+    assert 0 <= s.coverage <= 1
+    if all(x is None for x in per_checkpoint):
+        assert s.avg_risk is None
+        assert s.worst is None
+    else:
+        assert s.avg_risk is not None
+        assert 0 <= s.avg_risk <= 4
+        worst = max(x for x in per_checkpoint if x is not None)
+        assert s.worst is not None
+        assert s.worst[0] is worst
+        assert s.worst[1].mile == marks[per_checkpoint.index(worst)]
+
+
+def test_avg_risk_is_none_when_every_checkpoint_is_unknown() -> None:
+    s = route([U] * 5)
+    assert s.avg_risk is None
+    assert s.worst is None
+    assert s.first_at == {}
+    assert s.miles_by_level == dict.fromkeys(RiskLevel, 0.0)
+    assert s.unknown_mi == 100
+    assert s.coverage == 0
+    assert s.unknown_share == 1
+    assert s.unknown_pct == 100
+
+
+def test_unknown_miles_stay_out_of_the_average() -> None:
+    # 100 mi: Severe 25 + 12.5 at the end, UNKNOWN the rest (62.5 mi).
+    s = route([U, U, U, S, S])
+    assert s.miles_by_level[S] == 37.5
+    assert s.unknown_mi == 62.5
+    assert s.avg_risk == 3.0
+    assert s.coverage == 0.375
+    assert s.unknown_pct == 62
+
+
+def test_avg_risk_weights_by_attributed_miles() -> None:
+    # Ends carry half the miles of the inner checkpoints: (12.5*4 + 25*0 + 12.5*0) / 50.
+    assert route([NT, L, L]).avg_risk == 1.0
+
+
+def test_no_travel_stretches_use_attribution_boundaries() -> None:
+    per_checkpoint = levels((L, 3), (NT, 2), (L, 2), (NT, 1), (L, 2))
+    drivers = {3: (Driver.WIND,), 4: (Driver.RAIN, Driver.SNOW), 7: (Driver.RAIN,)}
+    marks = [i * 25.0 for i in range(len(per_checkpoint))]
+    risks = [risk(x, drivers.get(i, (Driver.WIND,))) for i, x in enumerate(per_checkpoint)]
+    s = summarize(checkpoints(marks), risks, 3600)
+    assert s.no_travel_stretches == (
+        NoTravelStretch(62.5, 112.5, eta(75), eta(100), (Driver.WIND, Driver.RAIN, Driver.SNOW)),
+        NoTravelStretch(162.5, 187.5, eta(175), eta(175), (Driver.RAIN,)),
+    )
+    assert s.miles_by_level[NT] == 75
+
+
+def test_no_travel_stretches_at_the_route_ends() -> None:
+    s = route([NT, L, U, NT])
+    assert [(x.start_mi, x.end_mi) for x in s.no_travel_stretches] == [(0, 12.5), (62.5, 75)]
+    assert s.worst == (NT, Place(0.0, DEPARTURE))
+
+
+def test_unknown_breaks_a_no_travel_stretch() -> None:
+    s = route([NT, U, NT])
+    assert len(s.no_travel_stretches) == 2
+
+
+@pytest.mark.parametrize("duration_s", [-1, math.nan, math.inf])
+def test_summarize_rejects_an_invalid_duration(duration_s: float) -> None:
+    with pytest.raises(ValueError, match="duration_s"):
+        summarize(checkpoints([0, 25]), [risk(L), risk(L)], duration_s)
+
+
+def test_summarize_rejects_missing_or_mismatched_input() -> None:
+    with pytest.raises(ValueError, match="at least one checkpoint"):
+        summarize([], [], 0)
+    with pytest.raises(ValueError):
+        summarize(checkpoints([0, 25]), [risk(L)], 0)
+
+
+@pytest.mark.parametrize(
+    ("miles", "shown"), [(37.54, 37.5), (37.46, 37.5), (37.44, 37.4), (0.04, 0.0)]
+)
+def test_round_mi(miles: float, shown: float) -> None:
+    assert round_mi(miles) == shown
+
+
+@pytest.mark.parametrize(("seconds", "minutes"), [(0, 0), (29, 0), (31, 1), (3900, 65)])
+def test_round_minutes(seconds: float, minutes: int) -> None:
+    assert round_minutes(seconds) == minutes

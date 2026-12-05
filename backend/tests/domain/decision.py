@@ -1,0 +1,98 @@
+"""Hand-built checkpoints, risks and summaries for the summary/recommend/explain tests."""
+
+from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
+
+from truckwx.domain.risk import Classification, Driver, RiskLevel, UnknownReason
+from truckwx.domain.sampling import Checkpoint, attributed_miles, stretch_bounds
+from truckwx.domain.summary import Place, RouteSummary, summarize
+from truckwx.domain.units import SECONDS_PER_HOUR
+
+DEPARTURE = datetime(2026, 12, 8, 14, 0, tzinfo=UTC)  # a Tuesday
+SPEED_MPH = 60.0
+
+L, M, H, S, NT = (
+    RiskLevel.LOW,
+    RiskLevel.MODERATE,
+    RiskLevel.HIGH,
+    RiskLevel.SEVERE,
+    RiskLevel.NO_TRAVEL,
+)
+U = None  # UNKNOWN
+
+
+def risk(level: RiskLevel | None, drivers: tuple[Driver, ...] = (Driver.WIND,)) -> Classification:
+    if level is None:
+        return Classification.unknown(UnknownReason.FORECAST_UNAVAILABLE)
+    return Classification(
+        level=level,
+        wind_level=level,
+        rain_level=RiskLevel.LOW,
+        snow_level=RiskLevel.LOW,
+        drivers=drivers,
+        load_escalated=False,
+        wind_load_escalated=False,
+        unknown_reason=None,
+    )
+
+
+def eta(mile: float, departure: datetime = DEPARTURE) -> datetime:
+    return departure + timedelta(hours=mile / SPEED_MPH)
+
+
+def checkpoints(marks: Sequence[float], departure: datetime = DEPARTURE) -> list[Checkpoint]:
+    """Checkpoints at `marks`, driven at a constant SPEED_MPH (positions are irrelevant)."""
+    bounds = stretch_bounds(marks)
+    return [
+        Checkpoint(i, mile, -100.0, 30.0, eta(mile, departure), attr, bounds[i], bounds[i + 1])
+        for i, (mile, attr) in enumerate(zip(marks, attributed_miles(marks), strict=True))
+    ]
+
+
+def levels(*runs: tuple[RiskLevel | None, int]) -> list[RiskLevel | None]:
+    """Expand `(level, count)` runs into one level per checkpoint."""
+    return [level for level, count in runs for _ in range(count)]
+
+
+def route(
+    per_checkpoint: Sequence[RiskLevel | None],
+    interval_mi: float = 25,
+    extra_minutes: float = 0,
+    departure: datetime = DEPARTURE,
+) -> RouteSummary:
+    """Summary of a route with one checkpoint per level, `interval_mi` apart.
+
+    Its duration is the drive at SPEED_MPH plus `extra_minutes`.
+    """
+    marks = [i * interval_mi for i in range(len(per_checkpoint))]
+    duration_s = marks[-1] / SPEED_MPH * SECONDS_PER_HOUR + extra_minutes * 60
+    return summarize(checkpoints(marks, departure), [risk(x) for x in per_checkpoint], duration_s)
+
+
+def summary(
+    nt: float = 0,
+    severe: float = 0,
+    high: float = 0,
+    moderate: float = 0,
+    low: float = 0,
+    unknown: float = 0,
+    duration_s: float = 36_000,
+    avg: float | None = None,
+) -> RouteSummary:
+    """A summary built from its miles directly, for ranking tests.
+
+    `avg` defaults to the mile-weighted mean rounded as `summarize` rounds it.
+    """
+    miles = {L: low, M: moderate, H: high, S: severe, NT: nt}
+    known = sum(miles.values())
+    if avg is None and known:
+        avg = round(sum(level * mi for level, mi in miles.items()) / known, 2)
+    place = Place(0.0, DEPARTURE)
+    return RouteSummary(
+        duration_s=duration_s,
+        miles_by_level=miles,
+        unknown_mi=unknown,
+        avg_risk=avg,
+        first_at={level: place for level, mi in miles.items() if mi},
+        no_travel_stretches=(),
+    )
