@@ -19,12 +19,14 @@ def env_list(name: str, default: str = "") -> list[str]:
 
 
 DEBUG = env_bool("DJANGO_DEBUG")
+SECRET_KEY_PLACEHOLDER = "change-me"  # the value shipped in .env.example
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
+if not DEBUG and SECRET_KEY in {"", SECRET_KEY_PLACEHOLDER}:
+    raise ImproperlyConfigured(
+        "DJANGO_SECRET_KEY is not set (or is the .env.example placeholder). "
+        "It is required when DJANGO_DEBUG is false."
+    )
 if not SECRET_KEY:
-    if not DEBUG:
-        raise ImproperlyConfigured(
-            "DJANGO_SECRET_KEY is not set. It is required when DJANGO_DEBUG is false."
-        )
     SECRET_KEY = "insecure-dev-only"  # only reachable with DJANGO_DEBUG=true
 
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")

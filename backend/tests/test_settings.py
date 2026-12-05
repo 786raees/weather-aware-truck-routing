@@ -61,3 +61,21 @@ def test_debug_mode_starts_without_secret_key() -> None:
 
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "True"
+
+
+def test_startup_rejects_the_env_example_placeholder_secret() -> None:
+    result = run_python("import django; django.setup()", DJANGO_SECRET_KEY="change-me")
+
+    assert result.returncode != 0
+    assert "placeholder" in result.stderr
+
+
+def test_debug_mode_accepts_the_placeholder_secret() -> None:
+    result = run_python(
+        "from django.conf import settings; print(settings.SECRET_KEY)",
+        DJANGO_DEBUG="true",
+        DJANGO_SECRET_KEY="change-me",
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "change-me"
