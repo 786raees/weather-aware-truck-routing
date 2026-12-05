@@ -169,6 +169,8 @@ README.md         setup, env vars, architecture summary, decisions
   3. fewest High miles,
   4. lowest average risk (numeric scale defined once next to the enum),
   5. shortest travel time.
+  A route with no forecast at all (every checkpoint UNKNOWN) sorts after every route with any
+  forecast, as a leading key before 1 (PRD A-16).
   How miles are attributed to a checkpoint is defined once in the domain package and
   documented in the README.
 - Weather is sampled at the truck's **ETA** at each checkpoint (departure time + cumulative
