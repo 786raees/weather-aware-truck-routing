@@ -122,3 +122,28 @@ jobs:
           git grep -nwE '25|35|45|55|30000|30_000|40000|40_000' -- backend frontend/src \
             ':!*.lock' ':!*package-lock.json' \
             | sed 's/^/::warning::threshold-like number: /' || true
+
+  deploy:
+    # Only a green main deploys: every check job above must pass first (ARCHITECTURE 7.3).
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [backend, frontend, e2e, rules]
+    runs-on: ubuntu-latest
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      VERCEL: npx --yes vercel@68.6.0
+      PRODUCTION_URL: https://truckwx.vercel.app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/.nvmrc
+      # Vercel's Python builder installs the function's requirements with uv.
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: $VERCEL pull --yes --environment=production --token "$VERCEL_TOKEN"
+      - run: $VERCEL build --prod --token "$VERCEL_TOKEN"
+      - name: Function bundle size (Python limit 500 MB uncompressed)
+        run: find .vercel/output/functions -name '*.func' -exec du -sh {} +
+      - run: $VERCEL deploy --prebuilt --prod --token "$VERCEL_TOKEN"
+      - run: node frontend/scripts/smoke-deploy.mjs "$PRODUCTION_URL"
