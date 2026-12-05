@@ -1,4 +1,4 @@
-// Post-deploy smoke check: `node scripts/smoke-deploy.mjs https://<app>.up.railway.app`.
+// Post-deploy smoke check: `node scripts/smoke-deploy.mjs https://truckwx.vercel.app`.
 // Exits 0 only when the SPA shell, SPA fallback, hashed-asset caching/compression, the health
 // endpoint (ARCHITECTURE section 3.1) and the API error shape (rule.md section 6) all hold.
 import { pathToFileURL } from 'node:url';

@@ -1,0 +1,11 @@
+# Never upload local secrets, environments or build output; Vercel builds from source.
+.env
+.env.*
+**/.env
+**/.env.*
+**/node_modules
+**/.venv
+**/__pycache__
+frontend/dist
+.reviews
+.git
