@@ -117,6 +117,24 @@ def test_point_at_mile_follows_the_road_around_a_corner() -> None:
     assert point_at_mile(coords, miles, miles[-1]) == pytest.approx(coords[-1], abs=1e-6)
 
 
+def test_point_at_mile_off_the_midpoints_of_unequal_legs() -> None:
+    # North one degree (about 69.1 mi), then east two degrees along 31°N (about 118.5 mi).
+    coords = [(-100.0, 30.0), (-100.0, 31.0), (-98.0, 31.0)]
+    miles = cumulative_miles(coords)
+    north_leg, east_leg = miles[1], miles[2] - miles[1]
+    # The great circle cuts slightly inside the parallel, hence the 0.01 mi tolerance.
+    assert east_leg == pytest.approx(
+        2 * MILES_PER_DEGREE_LAT * math.cos(math.radians(31)), abs=0.01
+    )
+
+    # 30% of the way up the north leg.
+    assert point_at_mile(coords, miles, 0.3 * north_leg) == pytest.approx((-100.0, 30.3), abs=1e-6)
+    # A quarter of the way along the east leg: half a degree east of the corner.
+    assert point_at_mile(coords, miles, north_leg + east_leg / 4) == pytest.approx(
+        (-99.5, 31.0), abs=1e-6
+    )
+
+
 def test_simplify_drops_collinear_vertices_and_keeps_corners_with_their_times() -> None:
     coords = [(-100.0, 30.0), (-100.0, 30.5), (-100.0, 31.0), (-99.5, 31.0), (-99.0, 31.0)]
     cum_s = [0.0, 100.0, 200.0, 300.0, 400.0]

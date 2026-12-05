@@ -1,4 +1,5 @@
 import math
+import statistics
 import time
 from datetime import UTC, datetime, timedelta
 from itertools import pairwise
@@ -113,11 +114,11 @@ def test_provider_length_one_percent_longer_scales_the_mile_markers() -> None:
 def test_sampling_three_long_routes_is_fast() -> None:
     routes = [straight_route(1500.0, vertices=10_000, lon=-100.0 + i) for i in range(3)]
     departure = DEPARTURE + timedelta(hours=1)
-    # Best of 5: the budget is for the code, not for a scheduler hiccup or the coverage tracer.
-    best = math.inf
+    # Median of 5 runs: robust to one scheduler hiccup without hiding a slow typical run.
+    runs = []
     for _ in range(5):
         started = time.perf_counter()
         for coords, cum_s in routes:
-            sample_route(coords, cum_s, 1500.0, 10, departure)
-        best = min(best, time.perf_counter() - started)
-    assert best < 0.050
+            sample_route(coords, cum_s, 1500.0, CHECKPOINT_INTERVALS_MI[0], departure)
+        runs.append(time.perf_counter() - started)
+    assert statistics.median(runs) < 0.050
