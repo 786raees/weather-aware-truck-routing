@@ -14,7 +14,7 @@ from typing import Final
 from truckwx.domain.eta import require_aware
 from truckwx.domain.recommend import DecidingKey, Recommendation, State
 from truckwx.domain.risk import RiskLevel
-from truckwx.domain.summary import Place, RouteSummary, round_mi
+from truckwx.domain.summary import Place, RouteSummary, round_mi, shown_mi
 from truckwx.domain.thresholds import PERCENT_DECIMALS
 from truckwx.domain.units import MINUTES_PER_HOUR
 
@@ -77,7 +77,7 @@ def explain(
 
 def _mi(miles: float) -> str:
     # One decimal, as ranked; a whole number drops its ".0".
-    return f"{round_mi(miles):,.1f}".removesuffix(".0")
+    return f"{miles:,.1f}".removesuffix(".0")
 
 
 def _duration(minutes: int) -> str:
@@ -113,7 +113,7 @@ class _Text:
         return f"Route {LABELS[index]}"
 
     def _at(self, place: Place) -> str:
-        return f"mile {_mi(place.mile)} ({_time(place.eta, self.tz)}, {_cause(place)})"
+        return f"mile {_mi(round_mi(place.mile))} ({_time(place.eta, self.tz)}, {_cause(place)})"
 
     def headline(self, recommendation: Recommendation) -> str:
         w = self._route(self.winner)
@@ -152,9 +152,11 @@ class _Text:
             level = _MILES_KEYS[key]
             first = lost.first_at[level]
             return (
-                f"{lo} has {_mi(lost.miles_by_level[level])} mi rated {LEVEL_NAMES[level]}, "
+                f"{lo} has {_mi(shown_mi(lost.miles_by_level[level]))} mi rated "
+                f"{LEVEL_NAMES[level]}, "
                 f"first at {self._at(first)}, against "
-                f"{_mi(won.miles_by_level[level])} mi on {w}. {self._trade_off(loser)}"
+                f"{_mi(shown_mi(won.miles_by_level[level]))} mi on {w}. "
+                f"{self._trade_off(loser)}"
             )
         if key is DecidingKey.NO_FORECAST:
             # No weather claim about a route without forecast: only its travel time.

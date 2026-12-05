@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from truckwx.domain.risk import RiskLevel
-from truckwx.domain.summary import RouteSummary, round_half_up, round_mi
+from truckwx.domain.summary import RouteSummary, round_half_up, shown_mi
 from truckwx.domain.thresholds import AVG_RISK_DECIMALS, LOW_CONFIDENCE_UNKNOWN_SHARE
 
 
@@ -63,9 +63,9 @@ def sort_key(summary: RouteSummary, label_index: int) -> SortKey:
     )
     return (
         no_forecast,
-        round_mi(miles[RiskLevel.NO_TRAVEL]),
-        round_mi(miles[RiskLevel.SEVERE]),
-        round_mi(miles[RiskLevel.HIGH]),
+        shown_mi(miles[RiskLevel.NO_TRAVEL]),
+        shown_mi(miles[RiskLevel.SEVERE]),
+        shown_mi(miles[RiskLevel.HIGH]),
         avg_key,
         summary.duration_s,
         label_index,
@@ -103,7 +103,7 @@ def recommend(summaries: Sequence[RouteSummary]) -> Recommendation:
         # A no-forecast route only wins when every route has no forecast.
         state = State.WITHHELD
     # The same rounded No Travel miles that rank the routes and that the cards show.
-    elif round_mi(winner.miles_by_level[RiskLevel.NO_TRAVEL]) > 0:
+    elif shown_mi(winner.miles_by_level[RiskLevel.NO_TRAVEL]) > 0:
         state = State.LEAST_RISK
     else:
         state = State.RECOMMENDED

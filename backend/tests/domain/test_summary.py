@@ -27,9 +27,10 @@ from truckwx.domain.summary import (
     round_half_up,
     round_mi,
     round_minutes,
+    shown_mi,
     summarize,
 )
-from truckwx.domain.thresholds import CHECKPOINT_INTERVALS_MI, DEFAULT_INTERVAL_MI
+from truckwx.domain.thresholds import CHECKPOINT_INTERVALS_MI, DEFAULT_INTERVAL_MI, MIN_SHOWN_MI
 from truckwx.domain.units import SECONDS_PER_HOUR
 
 WIND = (Driver.WIND,)
@@ -70,6 +71,9 @@ def test_levels_sum_to_the_route_length(
     )
     s = summarize(checkpoints(marks), [risk(x) for x in per_checkpoint], SECONDS_PER_HOUR)
     assert abs(sum(s.miles_by_level.values()) + s.unknown_mi - length_mi) <= 0.1
+    # Nonzero miles never show or rank as zero, and zero never shows as more.
+    for miles in s.miles_by_level.values():
+        assert (shown_mi(miles) > 0) == (miles > 0)
     assert set(s.miles_by_level) == set(RiskLevel)
     assert 0 <= s.coverage <= 1
     if all(x is None for x in per_checkpoint):
@@ -198,3 +202,27 @@ def test_shown_percentages_and_minutes_come_from_the_summary() -> None:
     assert s.unknown_pct == 18.5
     assert s.unknown_pct_whole == 19
     assert s.duration_min == 3
+
+
+@pytest.mark.parametrize(
+    ("miles", "shown"),
+    [
+        (0, 0),
+        (0.0001, 0.1),
+        (0.04, 0.1),
+        (0.05, 0.1),
+        (0.06, 0.1),
+        (0.14, 0.1),
+        (0.15, 0.2),
+        (37.46, 37.5),
+        (600.04, 600.0),
+    ],
+)
+def test_shown_mi(miles: float, shown: float) -> None:
+    assert shown_mi(miles) == shown
+
+
+@given(st.floats(min_value=0, max_value=10_000))
+def test_shown_mi_is_zero_only_for_zero(miles: float) -> None:
+    assert (shown_mi(miles) > 0) == (miles > 0)
+    assert shown_mi(miles) == max(round_mi(miles), MIN_SHOWN_MI if miles else 0.0)

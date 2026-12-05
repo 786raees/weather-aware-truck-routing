@@ -6,13 +6,14 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from tests.domain.decision import NT, H, L, M, S, U, levels, risk, route, summary
+from tests.domain.decision import NT, H, L, M, S, U, checkpoints, levels, risk, route, summary
 from truckwx.domain.explain import MAX_REASONS, WITHHELD_HEADLINE, Explanation, explain
 from truckwx.domain.recommend import Recommendation, State, recommend
 from truckwx.domain.risk import Classification, Driver, RiskLevel
-from truckwx.domain.summary import Place, RouteSummary, round_mi
+from truckwx.domain.sampling import mile_marks
+from truckwx.domain.summary import Place, RouteSummary, round_mi, shown_mi, summarize
 from truckwx.domain.thresholds import DEFAULT_INTERVAL_MI
-from truckwx.domain.units import MINUTES_PER_HOUR
+from truckwx.domain.units import MINUTES_PER_HOUR, SECONDS_PER_HOUR
 
 SNAPSHOTS = Path(__file__).parent / "snapshots"
 TZ = ZoneInfo("America/Chicago")
@@ -317,8 +318,8 @@ def test_every_number_in_the_text_is_a_shown_summary_value(name: str) -> None:
             level = LEVELS[m["level"]]
             won, lost = by_label[m["w"]], by_label[m["lo"]]
             assert won is winner
-            assert _num(m["lost"]) == round_mi(lost.miles_by_level[level])
-            assert _num(m["won"]) == round_mi(won.miles_by_level[level])
+            assert _num(m["lost"]) == shown_mi(lost.miles_by_level[level])
+            assert _num(m["won"]) == shown_mi(won.miles_by_level[level])
             assert _num(m["mile"]) == round_mi(lost.first_at[level].mile)
             assert m["time"] == _shown_time(lost.first_at[level].eta)
             assert m["cause"] == _shown_cause(lost.first_at[level])
@@ -396,3 +397,19 @@ def test_a_naive_eta_is_rejected() -> None:
     summaries = [a, route(levels((L, 21)))]
     with pytest.raises(ValueError, match="naive datetime"):
         explain(summaries, recommend(summaries), INTERVAL_MI, LOAD_LB, TZ)
+
+
+def test_a_tiny_no_travel_stretch_is_named_not_hidden() -> None:
+    # QA round 3: the destination's 0.04 mi of No Travel shows as 0.1 mi.
+    marks = mile_marks(600.08, DEFAULT_INTERVAL_MI)
+    risks = [risk(L)] * (len(marks) - 1) + [risk(NT)]
+    a = summarize(checkpoints(marks), risks, 10 * SECONDS_PER_HOUR)
+    b = route(levels((L, 25)), extra_minutes=60)
+    result = explain([a, b], recommend([a, b]), INTERVAL_MI, LOAD_LB, TZ)
+    assert result.headline == (
+        "Route B is recommended: it has fewer miles rated No Travel than Route A."
+    )
+    assert result.reasons[0].startswith(
+        "Route A has 0.1 mi rated No Travel, first at mile 600.1 (Tue 6:00 PM CST, wind), "
+        "against 0 mi on Route B."
+    )

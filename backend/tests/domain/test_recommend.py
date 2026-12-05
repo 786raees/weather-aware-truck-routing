@@ -18,7 +18,7 @@ from truckwx.domain.recommend import (
     sort_key,
 )
 from truckwx.domain.sampling import mile_marks
-from truckwx.domain.summary import RouteSummary, round_mi, summarize
+from truckwx.domain.summary import RouteSummary, shown_mi, summarize
 from truckwx.domain.thresholds import DEFAULT_INTERVAL_MI
 from truckwx.domain.units import SECONDS_PER_HOUR
 
@@ -221,17 +221,18 @@ def test_all_routes_with_no_travel_is_least_risk() -> None:
 
 @pytest.mark.parametrize(
     ("length_mi", "destination_nt_mi", "state"),
-    [(600.08, 0.0, State.RECOMMENDED), (600.12, 0.1, State.LEAST_RISK)],
+    [(600.08, 0.1, State.LEAST_RISK), (600.12, 0.1, State.LEAST_RISK)],
 )
-def test_least_risk_uses_the_rounded_no_travel_miles(
+def test_least_risk_uses_the_shown_no_travel_miles(
     length_mi: float, destination_nt_mi: float, state: State
 ) -> None:
-    # Only the destination is No Travel: it owns half the 0.08 (or 0.12) mi final gap.
+    # Only the destination is No Travel: it owns half the 0.08 (or 0.12) mi final gap, which
+    # shows and ranks as 0.1 mi, never as a clean 0.
     marks = mile_marks(length_mi, DEFAULT_INTERVAL_MI)
     a = summarize(
         checkpoints(marks), [risk(L)] * (len(marks) - 1) + [risk(NT)], 10 * SECONDS_PER_HOUR
     )
-    assert round_mi(a.miles_by_level[NT]) == destination_nt_mi
+    assert shown_mi(a.miles_by_level[NT]) == destination_nt_mi
     assert len(a.no_travel_stretches) == 1
     result = recommend([a, summary(nt=25, low=575), summary(nt=50, low=550)])
     assert result.state is state
@@ -298,3 +299,25 @@ def test_no_routes() -> None:
     routes: list[RouteSummary] = []
     with pytest.raises(ValueError, match="no routes"):
         recommend(routes)
+
+
+def _destination_only_no_travel() -> RouteSummary:
+    # QA round 3: 600.08 mi at 25-mi checkpoints, only the destination (0.04 mi) No Travel.
+    marks = mile_marks(600.08, DEFAULT_INTERVAL_MI)
+    risks = [risk(L)] * (len(marks) - 1) + [risk(NT)]
+    return summarize(checkpoints(marks), risks, 10 * SECONDS_PER_HOUR)
+
+
+def test_a_tiny_no_travel_stretch_loses_to_a_clean_slower_route() -> None:
+    a = _destination_only_no_travel()
+    b = summary(low=600, duration_s=11 * SECONDS_PER_HOUR)
+    result = recommend([a, b])
+    assert result.order == (1, 0)
+    assert result.deciding == (DecidingKey.NO_TRAVEL,)
+    assert result.state is State.RECOMMENDED
+
+
+def test_a_tiny_no_travel_stretch_beside_a_no_forecast_route_is_least_risk() -> None:
+    result = recommend([summary(unknown=600, duration_s=1), _destination_only_no_travel()])
+    assert result.order == (1, 0)
+    assert result.state is State.LEAST_RISK

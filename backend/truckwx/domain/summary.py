@@ -16,6 +16,7 @@ from truckwx.domain.sampling import Checkpoint
 from truckwx.domain.thresholds import (
     AVG_RISK_DECIMALS,
     MILES_DECIMALS,
+    MIN_SHOWN_MI,
     PERCENT_DECIMALS,
     SHARE_DECIMALS,
 )
@@ -35,6 +36,15 @@ def round_half_up(value: float, decimals: int = 0) -> float:
 def round_mi(miles: float) -> float:
     """Miles at the precision they are ranked and shown at (FR-13)."""
     return round_half_up(miles, MILES_DECIMALS)
+
+
+def shown_mi(miles: float) -> float:
+    """A mile amount as ranked and shown: zero only when it is zero (safety first).
+
+    A No Travel checkpoint owning 0.04 mi shows and ranks as 0.1 mi, never as a clean 0,
+    so the miles agree with its No Travel stretch and worst level.
+    """
+    return 0.0 if miles == 0 else max(MIN_SHOWN_MI, round_mi(miles))
 
 
 def round_minutes(seconds: float) -> int:
