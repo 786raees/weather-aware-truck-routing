@@ -60,3 +60,6 @@ desktop.ini
 
 # --- Local review scratch (screenshots, notes) ---
 .reviews/
+
+# Hypothesis example database
+.hypothesis/
