@@ -44,3 +44,7 @@ CORRIDOR_HALF_WIDTH_MI: Final = 30
 
 # Share of UNKNOWN miles above which a recommendation is low confidence (FR-13).
 LOW_CONFIDENCE_UNKNOWN_SHARE: Final = 0.10
+
+# The provider's route length and the polyline's own length may differ by this share before
+# the route is flagged (FR-08); a route outside it is still served.
+LENGTH_SCALE_TOLERANCE: Final = 0.005

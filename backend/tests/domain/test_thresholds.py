@@ -10,3 +10,7 @@ def test_decision_constants_match_the_prd() -> None:
     assert thresholds.LOW_CONFIDENCE_UNKNOWN_SHARE == 0.10  # FR-13
     assert thresholds.TRUCK_GROSS_LB == 80_000  # C-3
     assert (thresholds.LOAD_MIN_LB, thresholds.LOAD_MAX_LB) == (0, 80_000)  # FR-03, A-04
+
+
+def test_sampling_constants_match_fr_08() -> None:
+    assert thresholds.LENGTH_SCALE_TOLERANCE == 0.005  # FR-08: within 0.5%
