@@ -1,0 +1,149 @@
+import math
+from array import array
+from datetime import UTC, datetime, timedelta, timezone
+
+import pytest
+
+from tests.domain.routes import straight_route
+from truckwx.domain.classify import classify
+from truckwx.domain.forecast import HourlySeries, SlotWeather, floor_hour_utc, slot_weather
+from truckwx.domain.risk import UnknownReason
+from truckwx.domain.sampling import sample_route
+
+SERIES_START = datetime(2026, 12, 7, 0, 0, tzinfo=UTC)
+HOURS = 48
+
+
+def series(**overrides: dict[int, float]) -> HourlySeries:
+    """48 hours from SERIES_START where each variable's value encodes its hour index."""
+    values = {
+        "wind_mph": [10.0 + h for h in range(HOURS)],
+        "gust_mph": [30.0 + h for h in range(HOURS)],
+        "rain_in_hr": [h / 100 for h in range(HOURS)],
+        "showers_in_hr": [h / 1000 for h in range(HOURS)],
+        "snowfall_in_hr": [h / 10 for h in range(HOURS)],
+    }
+    for name, by_hour in overrides.items():
+        for hour, value in by_hour.items():
+            values[name][hour] = value
+    return HourlySeries(int(SERIES_START.timestamp()), **values)
+
+
+def at(hour: int, minute: int = 0) -> datetime:
+    return SERIES_START + timedelta(hours=hour, minutes=minute)
+
+
+def test_eta_1420_uses_the_1400_to_1500_slot() -> None:
+    # Wind falls from 14:00 to 15:00, so the slot's conservative wind is the 14:00 value.
+    result = slot_weather(series(wind_mph={14: 40.0, 15: 30.0}), at(14, 20))
+    assert result == SlotWeather(
+        slot_start=at(14),
+        wind_mph=40.0,
+        gust_mph=30.0 + 15,
+        rain_in_hr=15 / 100 + 15 / 1000,
+        snow_in_hr=15 / 10,
+    )
+
+
+def test_slot_wind_is_the_later_instant_when_wind_rises() -> None:
+    result = slot_weather(series(), at(14, 20))
+    assert isinstance(result, SlotWeather)
+    assert result.wind_mph == 10.0 + 15
+
+
+def test_an_eta_on_the_hour_starts_that_slot() -> None:
+    result = slot_weather(series(), at(15))
+    assert isinstance(result, SlotWeather)
+    assert result.slot_start == at(15)
+
+
+def test_the_slot_is_the_same_hour_in_any_offset() -> None:
+    central = timezone(timedelta(hours=-6))
+    eta = datetime(2026, 12, 7, 8, 20, tzinfo=central)  # 14:20 UTC
+    assert floor_hour_utc(eta) == at(14)
+    assert slot_weather(series(), eta) == slot_weather(series(), at(14, 20))
+
+
+def test_departure_three_hours_later_moves_every_slot_three_hours() -> None:
+    coords, cum_s = straight_route(612.0, vertices=200)
+    departure = at(2, 40)
+    early = sample_route(coords, cum_s, 612.0, 25, departure)
+    late = sample_route(coords, cum_s, 612.0, 25, departure + timedelta(hours=3))
+    forecast = series()
+    for a, b in zip(early.checkpoints, late.checkpoints, strict=True):
+        slot_a, slot_b = slot_weather(forecast, a.eta), slot_weather(forecast, b.eta)
+        assert isinstance(slot_a, SlotWeather)
+        assert isinstance(slot_b, SlotWeather)
+        assert slot_b.slot_start - slot_a.slot_start == timedelta(hours=3)
+
+
+@pytest.mark.parametrize(
+    "eta",
+    [
+        at(HOURS - 1, 10),  # slot end (hour 48) lies past the series
+        at(HOURS + 30),
+        at(0) - timedelta(minutes=1),  # slot start (23:00 the day before) is before the series
+    ],
+)
+def test_an_eta_outside_the_series_is_beyond_forecast_range(eta: datetime) -> None:
+    assert slot_weather(series(), eta) is UnknownReason.BEYOND_FORECAST_RANGE
+
+
+def test_the_first_and_last_complete_slots_are_in_range() -> None:
+    assert isinstance(slot_weather(series(), at(0)), SlotWeather)
+    assert isinstance(slot_weather(series(), at(HOURS - 2, 59)), SlotWeather)
+
+
+@pytest.mark.parametrize(
+    ("overrides", "missing"),
+    [
+        ({"wind_mph": {14: math.nan}}, "wind_mph"),
+        ({"wind_mph": {15: -1.0}}, "wind_mph"),
+        ({"rain_in_hr": {15: math.nan}}, "rain_in_hr"),
+        # A negative part must not shrink the sum into a valid-looking rate.
+        ({"showers_in_hr": {15: -0.2}}, "rain_in_hr"),
+    ],
+)
+def test_an_invalid_part_makes_the_combined_value_missing(
+    overrides: dict[str, dict[int, float]], missing: str
+) -> None:
+    result = slot_weather(series(**overrides), at(14, 20))
+    assert isinstance(result, SlotWeather)
+    assert math.isnan(getattr(result, missing))
+    assert classify(result.sample(), load_lb=0).unknown_reason is not None
+
+
+def test_slot_sample_feeds_the_classifier() -> None:
+    result = slot_weather(series(), at(14, 20))
+    assert isinstance(result, SlotWeather)
+    sample = result.sample()
+    assert (sample.wind_mph, sample.rain_in_hr, sample.snow_in_hr) == (
+        result.wind_mph,
+        result.rain_in_hr,
+        result.snow_in_hr,
+    )
+
+
+def test_float32_arrays_are_accepted() -> None:
+    values = array("f", [12.5] * HOURS)
+    forecast = HourlySeries(int(SERIES_START.timestamp()), values, values, values, values, values)
+    result = slot_weather(forecast, at(3, 30))
+    assert isinstance(result, SlotWeather)
+    assert result.rain_in_hr == 25.0
+
+
+def test_series_must_start_on_the_hour() -> None:
+    with pytest.raises(ValueError, match="whole UTC hour"):
+        HourlySeries(int(SERIES_START.timestamp()) + 60, [1.0], [1.0], [1.0], [1.0], [1.0])
+
+
+def test_series_variables_must_be_parallel() -> None:
+    with pytest.raises(ValueError, match="one value per hour"):
+        HourlySeries(int(SERIES_START.timestamp()), [1.0, 2.0], [1.0], [1.0], [1.0], [1.0])
+
+
+def test_naive_datetimes_are_rejected() -> None:
+    with pytest.raises(ValueError, match="naive"):
+        floor_hour_utc(datetime(2026, 12, 7, 14, 20))
+    with pytest.raises(ValueError, match="naive"):
+        slot_weather(series(), datetime(2026, 12, 7, 14, 20))
