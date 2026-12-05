@@ -1,0 +1,2 @@
+Weather unavailable — routes shown by travel time only.
+Based on 25-mi checkpoints and a 42,000 lb load.

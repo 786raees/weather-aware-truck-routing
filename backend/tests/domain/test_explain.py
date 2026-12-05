@@ -1,0 +1,286 @@
+import re
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from tests.domain.decision import NT, H, L, M, S, U, levels, route
+from truckwx.domain.explain import MAX_REASONS, Explanation, explain
+from truckwx.domain.recommend import Recommendation, State, recommend
+from truckwx.domain.risk import RiskLevel
+from truckwx.domain.summary import RouteSummary
+
+SNAPSHOTS = Path(__file__).parent / "snapshots"
+TZ = ZoneInfo("America/Chicago")
+INTERVAL_MI = 25
+LOAD_LB = 42_000
+
+# Each value is a list of routes A, B, C, ...: (checkpoint level runs, extra minutes).
+FIXTURES: dict[str, list[tuple[list[RiskLevel | None], float]]] = {
+    "no_travel": [
+        (levels((L, 8), (NT, 3), (L, 10)), 0),
+        (levels((L, 5), (S, 4), (L, 12)), 22),
+        (levels((L, 3), (NT, 1), (H, 2), (L, 15)), 10),
+    ],
+    "severe": [
+        (levels((L, 4), (S, 3), (L, 14)), 0),
+        (levels((L, 6), (S, 1), (H, 4), (L, 10)), 15),
+        (levels((L, 2), (S, 5), (L, 14)), -5),
+    ],
+    "high": [
+        (levels((L, 4), (H, 4), (L, 13)), 0),
+        (levels((L, 10), (H, 2), (M, 4), (L, 5)), 95),
+        (levels((L, 1), (H, 6), (L, 14)), 95),  # as slow as the winner
+    ],
+    "avg_risk": [
+        (levels((L, 5), (M, 6), (L, 10)), 0),
+        (levels((L, 8), (M, 2), (L, 11)), 8),
+        (levels((L, 2), (M, 8), (L, 11)), -12),
+    ],
+    "avg_risk_no_forecast": [
+        (levels((U, 21)), -30),
+        (levels((L, 10), (M, 1), (L, 10)), 0),
+    ],
+    "duration": [
+        (levels((L, 5), (M, 2), (L, 14)), 20),
+        (levels((L, 5), (M, 2), (L, 14)), 0),
+        (levels((L, 5), (M, 2), (L, 14)), 47),
+    ],
+    "duration_then_severe": [
+        (levels((L, 5), (M, 2), (L, 14)), 0.25),
+        (levels((L, 5), (M, 2), (L, 14)), 0),
+        (levels((L, 5), (S, 2), (L, 14)), -40),
+    ],
+    "tie": [
+        (levels((L, 5), (M, 2), (L, 14)), 0),
+        (levels((L, 5), (M, 2), (L, 14)), 0),
+        (levels((L, 5), (M, 2), (L, 14)), 0),
+    ],
+    "withheld": [
+        (levels((U, 21)), 0),
+        (levels((U, 21)), -15),
+        (levels((U, 21)), 20),
+    ],
+    "least_risk": [
+        (levels((L, 3), (NT, 2), (L, 16)), 0),
+        (levels((L, 3), (NT, 1), (L, 17)), 25),
+        (levels((NT, 1), (S, 3), (L, 17)), -10),
+    ],
+    "single": [(levels((L, 4), (H, 1), (L, 16)), 0)],
+    # 10-mi checkpoints, 500 mi: 5 mi at each end, 10 mi per inner checkpoint.
+    "coverage": [
+        (levels((L, 5), (U, 1), (L, 5), (H, 1), (L, 39)), 0),  # 2% UNKNOWN, runner-up
+        (levels((L, 10), (U, 9), (L, 32)), 30),  # 18% UNKNOWN, the winner
+        (levels((L, 5), (U, 3), (L, 5), (S, 1), (L, 37)), 0),
+        (levels((L, 5), (U, 3), (L, 5), (NT, 1), (L, 37)), 0),
+    ],
+    "coverage_best_on_winner": [
+        (levels((L, 5), (U, 9), (L, 5), (H, 1), (L, 31)), 0),
+        (levels((L, 10), (U, 1), (L, 40)), 30),
+    ],
+}
+INTERVALS = {"coverage": 10, "coverage_best_on_winner": 10}
+
+
+def build(name: str) -> tuple[list[RouteSummary], Explanation, Recommendation]:
+    interval = INTERVALS.get(name, INTERVAL_MI)
+    summaries = [route(lv, interval, extra) for lv, extra in FIXTURES[name]]
+    recommendation = recommend(summaries)
+    result = explain(summaries, recommendation, interval, LOAD_LB, TZ)
+    return summaries, result, recommendation
+
+
+def render(result: Explanation) -> str:
+    return "\n".join([result.headline, *(f"- {r}" for r in result.reasons), result.basis, ""])
+
+
+@pytest.mark.parametrize("name", list(FIXTURES))
+def test_explanation_matches_its_snapshot(name: str) -> None:
+    _, result, _ = build(name)
+    expected = (SNAPSHOTS / f"explain_{name}.txt").read_text(encoding="utf-8")
+    assert render(result) == expected
+
+
+@pytest.mark.parametrize(
+    ("name", "factor"),
+    [
+        ("no_travel", "fewer miles rated No Travel than Route C"),
+        ("severe", "fewer miles rated Severe than Route A"),
+        ("high", "fewer miles rated High than Route A"),
+        ("avg_risk", "a lower average risk than Route A"),
+        ("avg_risk_no_forecast", "it has a forecast and Route A has none"),
+        ("duration", "All routes have the same weather risk; Route B is fastest."),
+        ("duration_then_severe", "the same weather risk as Route A and is faster"),
+        ("tie", "the same weather risk and travel time as Route B and is listed first"),
+    ],
+)
+def test_headline_names_the_deciding_factor(name: str, factor: str) -> None:
+    _, result, recommendation = build(name)
+    assert recommendation.state is State.RECOMMENDED
+    assert factor in result.headline
+    assert "Recommended" not in result.headline
+
+
+def test_basis_sentence() -> None:
+    _, result, _ = build("severe")
+    assert result.basis == "Based on 25-mi checkpoints and a 42,000 lb load."
+
+
+def test_withheld_wording() -> None:
+    _, result, recommendation = build("withheld")
+    assert recommendation.state is State.WITHHELD
+    assert result.headline == "Weather unavailable — routes shown by travel time only."
+    assert result.reasons == ()
+    assert result.basis == "Based on 25-mi checkpoints and a 42,000 lb load."
+
+
+def test_least_risk_wording() -> None:
+    _, result, recommendation = build("least_risk")
+    assert recommendation.state is State.LEAST_RISK
+    assert result.headline.startswith("No route is safe to drive at this departure time. ")
+    assert "Route C has the least risk: it has fewer miles rated No Travel" in result.headline
+    assert "recommended" not in result.headline.lower()
+
+
+def test_coverage_reason_is_kept_beyond_the_reason_cap() -> None:
+    _, result, _ = build("coverage")
+    assert len(result.reasons) == MAX_REASONS + 1
+    assert result.reasons[-1] == "Route B has 18% of miles without forecast (Route A: 2%)."
+
+
+def test_no_coverage_reason_when_the_winner_has_the_best_coverage() -> None:
+    summaries, result, _ = build("coverage_best_on_winner")
+    assert [s.unknown_pct for s in summaries] == [18, 2]
+    assert not any("without forecast" in r for r in result.reasons)
+
+
+def test_reasons_are_capped_at_three_by_rank() -> None:
+    per_checkpoint = levels((L, 4), (H, 1), (L, 16))
+    summaries = [route(per_checkpoint, INTERVAL_MI, extra) for extra in (40, 0, 10, 20, 30)]
+    recommendation = recommend(summaries)
+    result = explain(summaries, recommendation, INTERVAL_MI, LOAD_LB, TZ)
+    assert recommendation.order == (1, 2, 3, 4, 0)
+    assert [r[:7] for r in result.reasons] == ["Route C", "Route D", "Route E"]
+
+
+@pytest.mark.parametrize(
+    ("extra_minutes", "longer"), [(0.25, "under a minute longer"), (1, "1 min longer")]
+)
+def test_small_travel_time_differences(extra_minutes: float, longer: str) -> None:
+    per_checkpoint = levels((L, 21))
+    summaries = [route(per_checkpoint, INTERVAL_MI, extra) for extra in (extra_minutes, 0)]
+    result = explain(summaries, recommend(summaries), INTERVAL_MI, LOAD_LB, TZ)
+    assert result.reasons == (f"Route A has the same weather risk and is {longer}.",)
+
+
+# --- Every number in the text is a summary value at the precision it is shown at (AC 11).
+
+NUM = r"[\d,]+(?:\.\d+)?"
+DURATION = r"(?:(?P<{0}h>\d+) h (?P<{0}m>\d{{2}}) min|(?P<{0}only>\d+) min)"
+TIME = r"(?P<time>\w{3} \d{1,2}:\d{2} [AP]M)"
+TRADE_OFF = (
+    rf"(?:Route (?P<tw>[A-Z]) is {DURATION.format('lg')} longer\."
+    rf"|Route (?P<fw>[A-Z]) is also {DURATION.format('fa')} faster\."
+    rf"|Both take {DURATION.format('bo')}\.)"
+)
+MILES_REASON = re.compile(
+    rf"Route (?P<lo>[A-Z]) has (?P<lost>{NUM}) mi rated (?P<level>[A-Za-z ]+), "
+    rf"first at mile (?P<mile>{NUM}) \({TIME}\), against (?P<won>{NUM}) mi on "
+    rf"Route (?P<w>[A-Z])\. {TRADE_OFF}"
+)
+AVG_REASON = re.compile(
+    rf"Route (?P<lo>[A-Z]) has an average risk of (?P<lost>{NUM}) against (?P<won>{NUM}) on "
+    rf"Route (?P<w>[A-Z]), and reaches (?P<level>[A-Za-z ]+) at mile (?P<mile>{NUM}) "
+    rf"\({TIME}\)\. {TRADE_OFF}"
+)
+NO_FORECAST_REASON = re.compile(
+    rf"Route (?P<lo>[A-Z]) has no forecast for any of its miles\. {TRADE_OFF}"
+)
+DURATION_REASON = re.compile(
+    rf"Route (?P<lo>[A-Z]) has the same weather risk and is {DURATION.format('dr')} longer\."
+)
+NUMBERLESS_REASON = re.compile(
+    r"Route [A-Z] has the same weather risk (?:and is under a minute longer|and travel time "
+    r"as Route [A-Z], which is listed first)\."
+)
+COVERAGE_REASON = re.compile(
+    r"Route (?P<w>[A-Z]) has (?P<wp>\d+)% of miles without forecast "
+    r"\(Route (?P<o>[A-Z]): (?P<op>\d+)%\)\."
+)
+LEVELS = {"No Travel": NT, "Severe": S, "High": H, "Moderate": M}
+
+
+def _num(text: str) -> float:
+    return float(text.replace(",", ""))
+
+
+def _minutes(match: re.Match[str], prefix: str) -> int | None:
+    if match[f"{prefix}only"] is not None:
+        return int(match[f"{prefix}only"])
+    if match[f"{prefix}h"] is not None:
+        return int(match[f"{prefix}h"]) * 60 + int(match[f"{prefix}m"])
+    return None
+
+
+def _shown_minutes(s: RouteSummary) -> int:
+    return round(s.duration_s / 60)
+
+
+def _shown_time(t: datetime) -> str:
+    local = t.astimezone(TZ)
+    return f"{local:%a} {local.hour % 12 or 12}:{local:%M} {'AM' if local.hour < 12 else 'PM'}"
+
+
+def _check_trade_off(m: re.Match[str], won: RouteSummary, lost: RouteSummary, w: str) -> None:
+    if m["tw"]:
+        assert m["tw"] == w
+        assert _minutes(m, "lg") == _shown_minutes(won) - _shown_minutes(lost) > 0
+    elif m["fw"]:
+        assert m["fw"] == w
+        assert _minutes(m, "fa") == _shown_minutes(lost) - _shown_minutes(won) > 0
+    else:
+        assert _minutes(m, "bo") == _shown_minutes(won) == _shown_minutes(lost)
+
+
+@pytest.mark.parametrize("name", list(FIXTURES))
+def test_every_number_in_the_text_is_a_shown_summary_value(name: str) -> None:
+    summaries, result, recommendation = build(name)
+    by_label = {chr(ord("A") + i): s for i, s in enumerate(summaries)}
+    winner_label = chr(ord("A") + recommendation.order[0])
+    winner = by_label[winner_label]
+    assert not re.search(r"\d", result.headline)
+    for reason in result.reasons:
+        if m := MILES_REASON.fullmatch(reason):
+            level = LEVELS[m["level"]]
+            won, lost = by_label[m["w"]], by_label[m["lo"]]
+            assert won is winner
+            assert _num(m["lost"]) == round(lost.miles_by_level[level], 1)
+            assert _num(m["won"]) == round(won.miles_by_level[level], 1)
+            assert _num(m["mile"]) == round(lost.first_at[level].mile, 1)
+            assert m["time"] == _shown_time(lost.first_at[level].eta)
+            _check_trade_off(m, winner, by_label[m["lo"]], winner_label)
+        elif m := AVG_REASON.fullmatch(reason):
+            won, lost = by_label[m["w"]], by_label[m["lo"]]
+            assert won is winner
+            assert lost.worst is not None
+            level, place = lost.worst
+            assert (_num(m["lost"]), _num(m["won"])) == (lost.avg_risk, won.avg_risk)
+            assert LEVELS[m["level"]] is level
+            assert _num(m["mile"]) == round(place.mile, 1)
+            assert m["time"] == _shown_time(place.eta)
+            _check_trade_off(m, winner, by_label[m["lo"]], winner_label)
+        elif m := NO_FORECAST_REASON.fullmatch(reason):
+            assert by_label[m["lo"]].avg_risk is None
+            _check_trade_off(m, winner, by_label[m["lo"]], winner_label)
+        elif m := DURATION_REASON.fullmatch(reason):
+            lost = by_label[m["lo"]]
+            assert _minutes(m, "dr") == _shown_minutes(lost) - _shown_minutes(winner)
+        elif m := COVERAGE_REASON.fullmatch(reason):
+            for label, pct in ((m["w"], m["wp"]), (m["o"], m["op"])):
+                shown = by_label[label]
+                assert int(pct) == round(100 * shown.unknown_mi / shown.length_mi)
+        else:
+            assert NUMBERLESS_REASON.fullmatch(reason), reason
+    interval = INTERVALS.get(name, INTERVAL_MI)
+    assert result.basis == f"Based on {interval}-mi checkpoints and a {LOAD_LB:,} lb load."

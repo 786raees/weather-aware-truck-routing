@@ -1,0 +1,2 @@
+Route A is recommended: it is the only route found.
+Based on 25-mi checkpoints and a 42,000 lb load.

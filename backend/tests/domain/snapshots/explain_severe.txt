@@ -1,0 +1,4 @@
+Route B is recommended: it has fewer miles rated Severe than Route A.
+- Route A has 75 mi rated Severe, first at mile 100 (Tue 9:40 AM), against 25 mi on Route B. Route B is 15 min longer.
+- Route C has 125 mi rated Severe, first at mile 50 (Tue 8:50 AM), against 25 mi on Route B. Route B is 20 min longer.
+Based on 25-mi checkpoints and a 42,000 lb load.

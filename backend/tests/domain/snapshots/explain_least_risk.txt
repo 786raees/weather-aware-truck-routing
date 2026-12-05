@@ -1,0 +1,4 @@
+No route is safe to drive at this departure time. Route C has the least risk: it has fewer miles rated No Travel than Route B.
+- Route B has 25 mi rated No Travel, first at mile 75 (Tue 9:15 AM), against 12.5 mi on Route C. Route C is also 35 min faster.
+- Route A has 50 mi rated No Travel, first at mile 75 (Tue 9:15 AM), against 12.5 mi on Route C. Route C is also 10 min faster.
+Based on 25-mi checkpoints and a 42,000 lb load.

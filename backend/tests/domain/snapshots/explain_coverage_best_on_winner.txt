@@ -1,0 +1,3 @@
+Route B is recommended: it has fewer miles rated High than Route A.
+- Route A has 10 mi rated High, first at mile 190 (Tue 11:10 AM), against 0 mi on Route B. Route B is 30 min longer.
+Based on 10-mi checkpoints and a 42,000 lb load.

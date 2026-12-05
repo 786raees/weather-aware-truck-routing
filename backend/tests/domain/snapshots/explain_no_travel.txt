@@ -1,0 +1,4 @@
+Route B is recommended: it has fewer miles rated No Travel than Route C.
+- Route C has 25 mi rated No Travel, first at mile 75 (Tue 9:15 AM), against 0 mi on Route B. Route B is 12 min longer.
+- Route A has 75 mi rated No Travel, first at mile 200 (Tue 11:20 AM), against 0 mi on Route B. Route B is 22 min longer.
+Based on 25-mi checkpoints and a 42,000 lb load.

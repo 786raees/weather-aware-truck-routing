@@ -1,0 +1,4 @@
+All routes have the same weather risk; Route B is fastest.
+- Route A has the same weather risk and is 20 min longer.
+- Route C has the same weather risk and is 47 min longer.
+Based on 25-mi checkpoints and a 42,000 lb load.

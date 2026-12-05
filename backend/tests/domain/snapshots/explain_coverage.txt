@@ -1,0 +1,6 @@
+Route B is recommended: it has fewer miles rated High than Route A.
+- Route A has 10 mi rated High, first at mile 110 (Tue 9:50 AM), against 0 mi on Route B. Route B is 30 min longer.
+- Route C has 10 mi rated Severe, first at mile 130 (Tue 10:10 AM), against 0 mi on Route B. Route B is 30 min longer.
+- Route D has 10 mi rated No Travel, first at mile 130 (Tue 10:10 AM), against 0 mi on Route B. Route B is 30 min longer.
+- Route B has 18% of miles without forecast (Route A: 2%).
+Based on 10-mi checkpoints and a 42,000 lb load.
