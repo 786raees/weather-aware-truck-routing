@@ -15,6 +15,7 @@ def test_decision_constants_match_the_prd() -> None:
 def test_sampling_constants_match_fr_08() -> None:
     assert thresholds.LENGTH_SCALE_TOLERANCE == 0.005  # FR-08: within 0.5%
     assert thresholds.DESTINATION_MIN_GAP_MI == 0.01  # FR-08
+    assert thresholds.DURATION_TOLERANCE_S == 1.0  # FR-07, STORY-04 AC 6
 
 
 def test_lattice_constants_match_adr_07() -> None:

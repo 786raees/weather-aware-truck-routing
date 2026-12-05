@@ -71,8 +71,10 @@ def test_the_slot_is_the_same_hour_in_any_offset() -> None:
 def test_departure_three_hours_later_moves_every_slot_three_hours() -> None:
     coords, cum_s = straight_route(612.0, vertices=200)
     departure = at(2, 40)
-    early = sample_route(coords, cum_s, 612.0, DEFAULT_INTERVAL_MI, departure)
-    late = sample_route(coords, cum_s, 612.0, DEFAULT_INTERVAL_MI, departure + timedelta(hours=3))
+    early = sample_route(coords, cum_s, 612.0, cum_s[-1], DEFAULT_INTERVAL_MI, departure)
+    late = sample_route(
+        coords, cum_s, 612.0, cum_s[-1], DEFAULT_INTERVAL_MI, departure + timedelta(hours=3)
+    )
     forecast = series()
     for a, b in zip(early.checkpoints, late.checkpoints, strict=True):
         slot_a, slot_b = slot_weather(forecast, a.eta), slot_weather(forecast, b.eta)

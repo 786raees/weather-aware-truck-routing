@@ -53,6 +53,10 @@ LENGTH_SCALE_TOLERANCE: Final = 0.005
 # mark; a closer destination replaces that mark instead of duplicating it (FR-08).
 DESTINATION_MIN_GAP_MI: Final = 0.01
 
+# The route's time profile must end within this many seconds of the provider's duration
+# (FR-07: the last checkpoint's ETA is the arrival).
+DURATION_TOLERANCE_S: Final = 1.0
+
 # Global heatmap lattice (ADR-07): node (i, j) sits at (origin lat + i·step, origin lon + j·step).
 HEATMAP_LATTICE_DEG: Final = 0.5
 LATTICE_ORIGIN_LAT: Final = 24.0

@@ -20,7 +20,7 @@ DEPARTURE = datetime(2026, 12, 7, 14, 0, tzinfo=UTC)
 )
 def test_612_mile_route_checkpoints(interval_mi: int, count: int) -> None:
     coords, cum_s = straight_route(612.0, vertices=200)
-    route = sample_route(coords, cum_s, 612.0, interval_mi, DEPARTURE)
+    route = sample_route(coords, cum_s, 612.0, cum_s[-1], interval_mi, DEPARTURE)
     # 0, N, 2N, ... up to 600 (or 610), then the destination at 612.
     expected = [*range(0, 612, interval_mi), 612]
     assert [c.mile for c in route.checkpoints] == pytest.approx(expected)
@@ -84,7 +84,7 @@ def test_attribution_sums_to_the_route_length(length_mi: float, interval_mi: int
 
 def test_checkpoints_carry_position_attribution_and_stretch() -> None:
     coords, cum_s = straight_route(612.0, vertices=200)
-    route = sample_route(coords, cum_s, 612.0, DEFAULT_INTERVAL_MI, DEPARTURE)
+    route = sample_route(coords, cum_s, 612.0, cum_s[-1], DEFAULT_INTERVAL_MI, DEPARTURE)
     first, second, last = route.checkpoints[0], route.checkpoints[1], route.checkpoints[-1]
     assert (first.lon, first.lat) == pytest.approx(coords[0])
     assert (last.lon, last.lat) == pytest.approx(coords[-1])
@@ -100,7 +100,7 @@ def test_checkpoints_carry_position_attribution_and_stretch() -> None:
 
 def test_provider_length_one_percent_longer_scales_the_mile_markers() -> None:
     coords, cum_s = straight_route(600.0, vertices=300)
-    route = sample_route(coords, cum_s, 606.0, DEFAULT_INTERVAL_MI, DEPARTURE)
+    route = sample_route(coords, cum_s, 606.0, cum_s[-1], DEFAULT_INTERVAL_MI, DEPARTURE)
     assert route.checkpoints[-1].mile == 606.0
     assert route.length_scale == pytest.approx(1.01)
     # Logged by the caller and still served.
@@ -119,6 +119,27 @@ def test_sampling_three_long_routes_is_fast() -> None:
     for _ in range(5):
         started = time.perf_counter()
         for coords, cum_s in routes:
-            sample_route(coords, cum_s, 1500.0, CHECKPOINT_INTERVALS_MI[0], departure)
+            sample_route(coords, cum_s, 1500.0, cum_s[-1], CHECKPOINT_INTERVALS_MI[0], departure)
         runs.append(time.perf_counter() - started)
     assert statistics.median(runs) < 0.050
+
+
+@pytest.mark.parametrize("offset_s", [-1.0, 0.0, 1.0])
+def test_duration_within_a_second_of_cum_s_is_accepted(offset_s: float) -> None:
+    coords, cum_s = straight_route(100.0, vertices=5)
+    route = sample_route(
+        coords, cum_s, 100.0, cum_s[-1] + offset_s, DEFAULT_INTERVAL_MI, DEPARTURE
+    )
+    assert route.checkpoints[-1].eta == DEPARTURE + timedelta(seconds=cum_s[-1])
+
+
+@pytest.mark.parametrize("offset_s", [-1.01, 1.01, math.nan])
+def test_duration_that_disagrees_with_cum_s_is_rejected(offset_s: float) -> None:
+    coords, cum_s = straight_route(100.0, vertices=5)
+    with pytest.raises(ValueError, match="route duration"):
+        sample_route(coords, cum_s, 100.0, cum_s[-1] + offset_s, DEFAULT_INTERVAL_MI, DEPARTURE)
+
+
+def test_empty_cum_s_is_rejected() -> None:
+    with pytest.raises(ValueError, match="route duration"):
+        sample_route([], [], 100.0, 0.0, DEFAULT_INTERVAL_MI, DEPARTURE)

@@ -13,7 +13,7 @@ from truckwx.domain.geometry import (
     point_at_mile,
     scale_to_length,
 )
-from truckwx.domain.thresholds import DESTINATION_MIN_GAP_MI
+from truckwx.domain.thresholds import DESTINATION_MIN_GAP_MI, DURATION_TOLERANCE_S
 
 
 def mile_marks(length_mi: float, interval_mi: float) -> list[float]:
@@ -80,16 +80,19 @@ def sample_route(
     coords: Sequence[LonLat],
     cum_s: Sequence[float],
     length_mi: float,
+    duration_s: float,
     interval_mi: float,
     departure: datetime,
 ) -> SampledRoute:
     """Checkpoints every `interval_mi` along the road, with positions, ETAs and attribution.
 
     `cum_s[i]` is the provider's travel time in seconds from the origin to `coords[i]`: it
-    starts at 0 and its last value is the route duration, so the destination's ETA is
-    `departure + cum_s[-1]`. Callers check `cum_s[-1]` against the provider's duration.
+    starts at 0 and ends within DURATION_TOLERANCE_S of the provider's `duration_s`, so the
+    destination's ETA is the arrival. A route set sent back by the browser is checked here.
     """
     require_aware(departure)
+    if not (cum_s and abs(cum_s[-1] - duration_s) <= DURATION_TOLERANCE_S):
+        raise ValueError("cum_s must end at the route duration")
     scaled = scale_to_length(cumulative_miles(coords), length_mi)
     profile = TimeProfile(scaled.miles, cum_s)
     marks = mile_marks(length_mi, interval_mi)

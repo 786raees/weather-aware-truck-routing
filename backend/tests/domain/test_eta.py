@@ -58,7 +58,7 @@ def test_decreasing_cum_s_fails_route_sampling() -> None:
     coords, cum_s = straight_route(100.0, vertices=5)
     cum_s[3] = cum_s[2] - 1
     with pytest.raises(ValueError, match="non-decreasing"):
-        sample_route(coords, cum_s, 100.0, DEFAULT_INTERVAL_MI, DEPARTURE)
+        sample_route(coords, cum_s, 100.0, cum_s[-1], DEFAULT_INTERVAL_MI, DEPARTURE)
 
 
 def test_eta_is_the_utc_instant_after_departure() -> None:
@@ -104,7 +104,7 @@ def test_etas_are_non_decreasing_utc_and_end_at_arrival(
     cum_s = [0.0]
     for mph in speeds:
         cum_s.append(cum_s[-1] + 10.0 / mph * SECONDS_PER_HOUR)
-    route = sample_route(coords, cum_s, 10.0 * len(speeds), interval_mi, departure)
+    route = sample_route(coords, cum_s, 10.0 * len(speeds), cum_s[-1], interval_mi, departure)
     # Raw returned values: same-tzinfo comparison and subtraction must be safe.
     etas = [c.eta for c in route.checkpoints]
     assert all(eta.tzinfo is UTC for eta in etas)
@@ -123,7 +123,7 @@ def test_naive_datetimes_are_rejected() -> None:
     with pytest.raises(ValueError, match="naive"):
         eta_at(naive, 60.0)
     with pytest.raises(ValueError, match="naive"):
-        sample_route(coords, cum_s, 100.0, DEFAULT_INTERVAL_MI, naive)
+        sample_route(coords, cum_s, 100.0, cum_s[-1], DEFAULT_INTERVAL_MI, naive)
 
 
 CHICAGO = ZoneInfo("America/Chicago")
@@ -161,7 +161,7 @@ def test_eta_counts_elapsed_time_across_a_dst_change(
 def test_route_etas_across_dst_end_at_arrival(zone: ZoneInfo, day: datetime) -> None:
     departure = day.replace(tzinfo=zone)
     coords, cum_s = straight_route(612.0, vertices=200)
-    route = sample_route(coords, cum_s, 612.0, DEFAULT_INTERVAL_MI, departure)
+    route = sample_route(coords, cum_s, 612.0, cum_s[-1], DEFAULT_INTERVAL_MI, departure)
     instants = [c.eta for c in route.checkpoints]
     start_utc = departure.astimezone(UTC)
     assert instants == sorted(instants)
