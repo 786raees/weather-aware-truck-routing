@@ -148,7 +148,8 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
   with the same boundaries.
 - **ETA** = departure + the provider's travel time to that point, interpolated between
   route vertices from the per-point travel times. No assumed average speed is used, and
-  driving is continuous (no breaks or stops).
+  driving is continuous (no breaks or stops). Travel time is added to the UTC instant
+  and shown in the trip's zone, so an ETA across a DST change is still exact.
 - **Forecast hour (ADR-08).** A checkpoint uses the UTC hour slot `[H, H+1)` that contains
   its ETA. Open-Meteo stamps precipitation at `T` as the total over the hour ending at `T`,
   and wind speed at `T` as the instant, so for that slot:
