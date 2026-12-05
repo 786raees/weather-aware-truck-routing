@@ -136,6 +136,12 @@ def test_summarize_rejects_missing_or_mismatched_input() -> None:
         summarize(checkpoints([0, 25]), [risk(L)], 0)
 
 
+@pytest.mark.parametrize("marks", [[0.0], [10.0, 10.0]])
+def test_summarize_rejects_checkpoints_without_miles(marks: list[float]) -> None:
+    with pytest.raises(ValueError, match="positive number of miles"):
+        summarize(checkpoints(marks), [risk(L)] * len(marks), 0)
+
+
 @pytest.mark.parametrize(
     ("miles", "shown"), [(37.54, 37.5), (37.46, 37.5), (37.44, 37.4), (0.04, 0.0)]
 )

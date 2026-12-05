@@ -99,6 +99,9 @@ def summarize(
     if not (math.isfinite(duration_s) and duration_s >= 0):
         raise ValueError("duration_s must be a finite, non-negative number of seconds")
     pairs = list(zip(checkpoints, risks, strict=True))
+    # Every share and average divides by the length; "not > 0" also rejects NaN.
+    if not math.fsum(c.attributed_mi for c in checkpoints) > 0:
+        raise ValueError("the checkpoints must stand for a positive number of miles")
     miles = {
         level: math.fsum(c.attributed_mi for c, r in pairs if r.level is level)
         for level in RiskLevel
