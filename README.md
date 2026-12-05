@@ -129,6 +129,35 @@ missing, so it can never produce a real level. UNKNOWN records its reason
 (`forecast_unavailable` or `beyond_forecast_range`) and is excluded from the average-risk
 score.
 
+## Checkpoints, ETAs and forecast hours
+
+The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`, `eta.py`,
+`forecast.py`):
+
+- **Distance along the road.** Cumulative haversine miles along the route polyline are
+  scaled by `k = provider length / polyline length`, so the last mile marker is exactly the
+  distance the routing provider reports. A `k` outside 1 ± 0.005 is flagged for logging and
+  the route is still used.
+- **Checkpoints** sit at miles `0, N, 2N, …` (N = 10, 25 or 50) and at the destination. A
+  612 mi route at 25 mi gives 26 checkpoints (0, 25 … 600, 612). When the destination is
+  within 0.01 mi of the last N-mile mark it replaces that mark instead of adding a
+  near-duplicate, so the last checkpoint is always the destination.
+- **Mile attribution (A-14).** Each checkpoint represents the road nearest to it: half the
+  gap to the previous checkpoint plus half the gap to the next (half a gap at each end).
+  The attributed miles of a route sum to its length, and the map colours route stretches
+  with the same boundaries.
+- **ETA** = departure + the provider's travel time to that point, interpolated between
+  route vertices from the per-point travel times. No assumed average speed is used, and
+  driving is continuous (no breaks or stops).
+- **Forecast hour (ADR-08).** A checkpoint uses the UTC hour slot `[H, H+1)` that contains
+  its ETA. Open-Meteo stamps precipitation at `T` as the total over the hour ending at `T`,
+  and wind speed at `T` as the instant, so for that slot:
+  rain = `rain[H+1] + showers[H+1]` (liquid only), snow = `snowfall[H+1]`,
+  wind = the larger of `wind[H]` and `wind[H+1]` (a safety tool should not under-read the
+  hour the truck is driving), and gust = `gust[H+1]` (display only). If either slot end is
+  outside the forecast series, the checkpoint is UNKNOWN (`beyond_forecast_range`).
+  A missing or invalid part of a combined value makes that value missing.
+
 ## Decisions
 
 - **Repository layout** (rule.md §4): `backend/` (Django + DRF API), `frontend/` (React +
