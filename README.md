@@ -156,7 +156,10 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
   wind = the larger of `wind[H]` and `wind[H+1]` (a safety tool should not under-read the
   hour the truck is driving), and gust = `gust[H+1]` (display only). If either slot end is
   outside the forecast series, the checkpoint is UNKNOWN (`beyond_forecast_range`).
-  A missing or invalid part of a combined value makes that value missing.
+  If one part of the wind or rain value is missing or invalid, the valid parts give a
+  lower bound: it decides the checkpoint when it alone reaches No Travel (wind 60 mph at
+  one end of the hour, or 1.5 in/hr of rain without showers), and otherwise the value
+  counts as missing, because the missing part could be worse.
 
 ## Decisions
 
