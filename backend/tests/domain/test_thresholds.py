@@ -1,0 +1,12 @@
+"""Pin the PRD and decision constants so a change to one is a deliberate, reviewed edit."""
+
+from truckwx.domain import thresholds
+
+
+def test_decision_constants_match_the_prd() -> None:
+    assert thresholds.CHECKPOINT_INTERVALS_MI == (10, 25, 50)  # FR-04
+    assert thresholds.DEFAULT_INTERVAL_MI == 25  # FR-04
+    assert thresholds.CORRIDOR_HALF_WIDTH_MI == 30  # A-11
+    assert thresholds.LOW_CONFIDENCE_UNKNOWN_SHARE == 0.10  # FR-13
+    assert thresholds.TRUCK_GROSS_LB == 80_000  # C-3
+    assert (thresholds.LOAD_MIN_LB, thresholds.LOAD_MAX_LB) == (0, 80_000)  # FR-03, A-04
