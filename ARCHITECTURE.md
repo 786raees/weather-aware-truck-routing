@@ -920,10 +920,10 @@ CORS_ALLOWED_ORIGINS=                        # empty when same-origin (default d
 TOMTOM_API_KEY=your-tomtom-key              # routing (secret, backend only)
 GEOAPIFY_API_KEY=your-geoapify-key          # autocomplete (secret, backend only)
 OPEN_METEO_API_KEY=                          # optional; empty = free non-commercial endpoint
-TOMTOM_BASE_URL=https://api.tomtom.com
-GEOAPIFY_BASE_URL=https://api.geoapify.com
-OPEN_METEO_BASE_URL=https://api.open-meteo.com
-LOG_LEVEL=INFO
+TOMTOM_BASE_URL=https://api.tomtom.com      # TomTom API base URL; override only for a proxy or tests
+GEOAPIFY_BASE_URL=https://api.geoapify.com  # Geoapify API base URL; override only for a proxy or tests
+OPEN_METEO_BASE_URL=https://api.open-meteo.com  # Open-Meteo API base URL; override only for a proxy or tests
+LOG_LEVEL=INFO                              # root log level: DEBUG, INFO, WARNING or ERROR
 ```
 `frontend/.env.example`:
 ```
