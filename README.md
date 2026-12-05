@@ -273,31 +273,40 @@ The decision logic lives in `backend/truckwx/domain/` (`summary.py`, `recommend.
   miles only (A-15), and is undefined when no mile is known. The summary also gives the
   worst level with the mile and ETA where it first occurs, weather coverage (share of miles
   that are not UNKNOWN), and the No Travel stretches: runs of adjacent No Travel
-  checkpoints with the road they own, the ETAs of their first and last checkpoint, and the
-  variables that caused them.
-- **Ranking (FR-13, rule.md §7).** Routes are sorted by
-  `(No Travel mi, Severe mi, High mi, average risk, travel time, label)`. Miles compare at
+  checkpoints with the road they own (their attribution boundaries), an ETA window from the
+  first to the last checkpoint ETA of the run (not interpolated to the stretch ends), the
+  variables that caused them and whether a load rule did.
+- **Ranking (FR-13, rule.md §7, A-16).** Routes are sorted by
+  `(no forecast, No Travel mi, Severe mi, High mi, average risk, travel time, label)`.
+  Miles compare at
   0.1 mi and average risk at 0.01, the precision they are shown at, so floating-point noise
   cannot decide; travel time compares in seconds, and a full tie keeps A/B/C order.
   The first field on which the winner beats another route is that route's deciding key.
-- **UNKNOWN miles (A-16, ARCHITECTURE R5)** count in no field. A route with no known mile
-  has no average risk and sorts last on that field, so it can never win on average risk.
-  It can still win on an earlier field (for example when every other route has Severe
-  miles), so two safeguards apply: the recommendation is marked **low confidence** when any
-  route has more than 10% UNKNOWN miles, and the explanation always says so when the winner
-  has a larger share of miles without forecast than another route (compared at the whole
-  percent shown, against the best-covered route).
-- **States.** *Recommended* normally. *Least risk* when every route has No Travel miles:
-  the headline becomes "No route is safe to drive at this departure time." *Withheld* when
-  every checkpoint of every route is UNKNOWN: "Weather unavailable — routes shown by
-  travel time only."
+- **UNKNOWN miles (A-16, ARCHITECTURE R5)** count in no mile or average field. A route
+  with no known mile at all leads with the "no forecast" field, so it sorts after every
+  route that has any forecast, even one with No Travel or Severe miles: its zero risky
+  miles are not evidence that it is safe. Its explanation says only that it has no
+  forecast and how its travel time compares, never a weather comparison. A route with some
+  known miles ranks on them, so two safeguards apply: the recommendation is marked **low
+  confidence** when any route has more than 10% UNKNOWN miles (shares are compared at six
+  decimals so floating-point error cannot cross the bound), and the explanation always
+  says so when the winner has a larger share of miles without forecast than the
+  best-covered other route, compared at 0.1%. The sentence uses whole percentages unless
+  they would read the same (10.4% vs 9.6%), when both show one decimal.
+- **States.** *Recommended* normally. *Least risk* when every route has No Travel miles,
+  judged on the same 0.1 mi rounded value that ranks and shows them (a destination
+  checkpoint owning 0.04 mi does not count): the headline becomes "No route is safe to
+  drive at this departure time." *Withheld* when every checkpoint of every route is
+  UNKNOWN: "Weather unavailable — routes shown by travel time only.", in travel-time
+  order.
 - **Explanation (FR-14).** Fixed templates, no generated prose: a headline naming the
   deciding key against the runner-up, one reason per other route in rank order (at most
-  three) with its numbers, where and when its risk first occurs and the time trade-off,
+  three) with its numbers, where and when its risk first occurs and what caused it
+  ("wind with the load rule", "rain and snow"), and the time trade-off,
   then the coverage reason (never dropped by the limit) and the basis ("Based on 25-mi
   checkpoints and a 42,000 lb load."). Numbers are rounded by the same helpers as the
   summary values the route cards show (miles 0.1, average risk 0.01, whole minutes), and
-  times are shown in the trip's time zone.
+  times are shown in the trip's time zone with its abbreviation ("Tue 3:10 PM CST").
 
 ## Decisions
 
