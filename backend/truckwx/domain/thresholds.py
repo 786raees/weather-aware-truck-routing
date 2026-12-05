@@ -1,4 +1,4 @@
-"""Every number from the brief, defined once (rule.md section 7).
+"""Every number from the brief and every fixed project decision, defined once (rule.md §7).
 
 No other backend or frontend file re-types these values. Bands are lower-bound inclusive;
 the brief's "No Travel >" bounds for rain and snow are strict, so the top value stays Severe.
