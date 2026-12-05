@@ -1,15 +1,18 @@
 import math
 from array import array
 from datetime import UTC, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from tests.domain.routes import straight_route
 from truckwx.domain.classify import WeatherSample, classify
+from truckwx.domain.eta import eta_at
 from truckwx.domain.forecast import HourlySeries, SlotWeather, floor_hour_utc, slot_weather
 from truckwx.domain.risk import RiskLevel, UnknownReason
 from truckwx.domain.sampling import sample_route
 from truckwx.domain.thresholds import DEFAULT_INTERVAL_MI
+from truckwx.domain.units import SECONDS_PER_HOUR
 
 SERIES_START = datetime(2026, 12, 7, 0, 0, tzinfo=UTC)
 HOURS = 48
@@ -164,3 +167,21 @@ def test_naive_datetimes_are_rejected() -> None:
         floor_hour_utc(datetime(2026, 12, 7, 14, 20))
     with pytest.raises(ValueError, match="naive"):
         slot_weather(series(), datetime(2026, 12, 7, 14, 20))
+
+
+@pytest.mark.parametrize(
+    ("departure", "slot_utc"),
+    [
+        # 23:00 CST + 6 h across spring forward is 11:00 UTC (06:00 CDT).
+        (datetime(2026, 3, 7, 23, 0, tzinfo=ZoneInfo("America/Chicago")), 11),
+        (datetime(2026, 3, 7, 23, 0, tzinfo=ZoneInfo("America/Denver")), 12),
+    ],
+)
+def test_slot_across_dst_follows_the_utc_instant(departure: datetime, slot_utc: int) -> None:
+    start = datetime(2026, 3, 8, 0, 0, tzinfo=UTC)
+    hourly = [float(h) for h in range(24)]
+    forecast = HourlySeries(int(start.timestamp()), hourly, hourly, hourly, hourly, hourly)
+    result = slot_weather(forecast, eta_at(departure, 6 * SECONDS_PER_HOUR))
+    assert isinstance(result, SlotWeather)
+    assert result.slot_start == start + timedelta(hours=slot_utc)
+    assert result.snow_in_hr == slot_utc + 1

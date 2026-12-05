@@ -8,7 +8,7 @@ import math
 import operator
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from truckwx.domain.geometry import locate
 
@@ -46,6 +46,8 @@ def seconds_at_mile(profile: TimeProfile, mile: float) -> float:
 
 
 def eta_at(departure: datetime, seconds: float) -> datetime:
-    """The instant `seconds` after an aware `departure`."""
+    """The instant `seconds` after an aware `departure`, in the departure's zone."""
     require_aware(departure)
-    return departure + timedelta(seconds=seconds)
+    # Aware + timedelta is wall-clock arithmetic in the same tzinfo, which is off by the DST
+    # shift for a zone like America/Chicago; elapsed time is added in UTC instead.
+    return (departure.astimezone(UTC) + timedelta(seconds=seconds)).astimezone(departure.tzinfo)

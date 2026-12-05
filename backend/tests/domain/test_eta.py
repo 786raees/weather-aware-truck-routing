@@ -1,5 +1,6 @@
 import math
 from datetime import UTC, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import pytest
 from hypothesis import given, settings
@@ -96,3 +97,51 @@ def test_naive_datetimes_are_rejected() -> None:
         eta_at(naive, 60.0)
     with pytest.raises(ValueError, match="naive"):
         sample_route(coords, cum_s, 100.0, DEFAULT_INTERVAL_MI, naive)
+
+
+CHICAGO = ZoneInfo("America/Chicago")
+DENVER = ZoneInfo("America/Denver")
+
+
+@pytest.mark.parametrize(
+    ("departure", "expected_utc", "expected_offset_h"),
+    [
+        # Spring forward: 02:00 local on 2026-03-08 does not exist; 6 h after 23:00 CST is
+        # 11:00 UTC, which reads 06:00 CDT.
+        (datetime(2026, 3, 7, 23, 0, tzinfo=CHICAGO), datetime(2026, 3, 8, 11, 0, tzinfo=UTC), -5),
+        (datetime(2026, 3, 7, 23, 0, tzinfo=DENVER), datetime(2026, 3, 8, 12, 0, tzinfo=UTC), -6),
+        # Fall back: 01:00-02:00 local happens twice on 2026-11-01.
+        (
+            datetime(2026, 10, 31, 23, 0, tzinfo=CHICAGO),
+            datetime(2026, 11, 1, 10, 0, tzinfo=UTC),
+            -6,
+        ),
+        (
+            datetime(2026, 10, 31, 23, 0, tzinfo=DENVER),
+            datetime(2026, 11, 1, 11, 0, tzinfo=UTC),
+            -7,
+        ),
+    ],
+)
+def test_eta_counts_elapsed_time_across_a_dst_change(
+    departure: datetime, expected_utc: datetime, expected_offset_h: int
+) -> None:
+    eta = eta_at(departure, 6 * SECONDS_PER_HOUR)
+    assert eta.astimezone(UTC) == expected_utc
+    assert eta.tzinfo is departure.tzinfo
+    assert eta.utcoffset() == timedelta(hours=expected_offset_h)
+
+
+@pytest.mark.parametrize("zone", [CHICAGO, DENVER])
+@pytest.mark.parametrize("day", [datetime(2026, 3, 7, 20, 0), datetime(2026, 10, 31, 20, 0)])
+def test_route_etas_across_dst_end_at_arrival(zone: ZoneInfo, day: datetime) -> None:
+    departure = day.replace(tzinfo=zone)
+    coords, cum_s = straight_route(612.0, vertices=200)
+    route = sample_route(coords, cum_s, 612.0, DEFAULT_INTERVAL_MI, departure)
+    instants = [c.eta.astimezone(UTC) for c in route.checkpoints]
+    start_utc = departure.astimezone(UTC)
+    assert instants == sorted(instants)
+    for checkpoint, instant in zip(route.checkpoints, instants, strict=True):
+        expected = start_utc + timedelta(seconds=checkpoint.mile / 60.0 * SECONDS_PER_HOUR)
+        assert abs(instant - expected) <= timedelta(seconds=1)
+    assert abs(instants[-1] - (start_utc + timedelta(seconds=cum_s[-1]))) <= timedelta(seconds=1)
