@@ -24,10 +24,15 @@ jobs:
           enable-cache: true
       - run: uv python install 3.12
       - run: uv sync --frozen
-      - run: uv run ruff format --check .
-      - run: uv run ruff check .
+      - run: uv run ruff format --check --config pyproject.toml . ../api
+      - run: uv run ruff check --config pyproject.toml . ../api
       - run: uv run mypy truckwx/domain
       - run: uv run pytest --cov
+      - name: Vercel requirements match the lock
+        # api/requirements.txt is what the Vercel function installs; it must not drift.
+        run: |
+          uv export --frozen --no-dev --no-emit-project -o ../api/requirements.txt
+          git diff --exit-code ../api/requirements.txt
 
   frontend:
     runs-on: ubuntu-latest
