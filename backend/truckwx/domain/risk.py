@@ -47,6 +47,10 @@ class Classification:
     wind_load_escalated: bool
     unknown_reason: UnknownReason | None
 
+    def __post_init__(self) -> None:
+        if (self.level is None) != (self.unknown_reason is not None):
+            raise ValueError("an UNKNOWN classification needs a reason, and only it may have one")
+
     @classmethod
     def unknown(
         cls,

@@ -284,3 +284,24 @@ def test_unescalated_wind_is_not_marked() -> None:
 
     assert result.wind_level is HIGH
     assert result.wind_load_escalated is False
+
+
+@pytest.mark.parametrize(
+    ("level", "reason"),
+    [(None, None), (LOW, UnknownReason.FORECAST_UNAVAILABLE)],
+    ids=["unknown-without-reason", "known-with-reason"],
+)
+def test_classification_rejects_level_and_reason_mismatch(
+    level: RiskLevel | None, reason: UnknownReason | None
+) -> None:
+    with pytest.raises(ValueError, match="UNKNOWN classification needs a reason"):
+        Classification(
+            level=level,
+            wind_level=None,
+            rain_level=None,
+            snow_level=None,
+            drivers=(),
+            load_escalated=False,
+            wind_load_escalated=False,
+            unknown_reason=reason,
+        )
