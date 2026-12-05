@@ -184,10 +184,13 @@ def test_partial_data_below_no_travel_is_unknown() -> None:
     assert (result.rain_level, result.snow_level) == (SEVERE, LOW)
 
 
-def test_missing_wind_hides_a_load_escalation() -> None:
+def test_severe_wind_with_missing_rain_is_unknown() -> None:
+    # Only a known No Travel survives missing data; Severe could still be outranked.
     result = classify(WeatherSample(wind_mph=50, rain_in_hr=None, snow_in_hr=0), 0)
 
     assert result.level is None
+    assert result.unknown_reason is UnknownReason.FORECAST_UNAVAILABLE
+    assert result.wind_level is SEVERE
     assert result.load_escalated is False
 
 
