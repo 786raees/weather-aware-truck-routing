@@ -36,7 +36,10 @@ NO_TRAVEL = RiskLevel.NO_TRAVEL
     ],
 )
 def test_wind_bands_without_load(mph: float, expected: RiskLevel) -> None:
-    assert classify_wind(mph, 0) == (expected, False)
+    level, escalated = classify_wind(mph, 0)
+
+    assert level is expected
+    assert escalated is False
 
 
 @pytest.mark.parametrize(
@@ -99,7 +102,9 @@ def test_variable_classifiers_reject_missing_and_invalid_input(bad: float | None
     ],
 )
 def test_wind_load_rules(mph: float, load_lb: int, expected: RiskLevel, escalated: bool) -> None:
-    assert classify_wind(mph, load_lb) == (expected, escalated)
+    level, wind_escalated = classify_wind(mph, load_lb)
+    assert level is expected
+    assert wind_escalated is escalated
 
     result = classify(WeatherSample(wind_mph=mph, rain_in_hr=0, snow_in_hr=0), load_lb)
     assert result.level is expected
