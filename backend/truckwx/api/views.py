@@ -10,7 +10,7 @@ def _key_status(key: str) -> str:
     return "configured" if key else "missing"
 
 
-@api_view(["GET"])
+@api_view(["GET", "HEAD"])
 def health(request: Request) -> Response:
     """Liveness plus which upstream keys are present (never their values)."""
     return Response(

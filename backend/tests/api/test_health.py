@@ -44,3 +44,10 @@ def test_health_reports_configured_keys(client: Client, settings: Settings) -> N
 @pytest.mark.parametrize("method", ["post", "put", "delete"])
 def test_health_rejects_writes(client: Client, method: str) -> None:
     assert getattr(client, method)("/api/v1/health").status_code == 405
+
+
+def test_health_answers_head_without_body(client: Client) -> None:
+    response = client.head("/api/v1/health")
+
+    assert response.status_code == 200
+    assert response.content == b""
