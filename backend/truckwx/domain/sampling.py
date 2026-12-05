@@ -56,6 +56,8 @@ def attributed_miles(marks: Sequence[float]) -> list[float]:
 
 @dataclass(frozen=True, slots=True)
 class Checkpoint:
+    """One checkpoint; `eta` is a UTC datetime (the API converts it to the trip zone)."""
+
     index: int
     mile: float
     lon: float

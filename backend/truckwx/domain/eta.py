@@ -46,8 +46,11 @@ def seconds_at_mile(profile: TimeProfile, mile: float) -> float:
 
 
 def eta_at(departure: datetime, seconds: float) -> datetime:
-    """The instant `seconds` after an aware `departure`, in the departure's zone."""
+    """The instant `seconds` after an aware `departure`, as a UTC datetime.
+
+    Domain datetimes are UTC: Python adds to, compares and subtracts datetimes that share an
+    IANA tzinfo by wall clock, which is off by an hour across DST. Only the API converts
+    them to the trip zone, when serializing.
+    """
     require_aware(departure)
-    # Aware + timedelta is wall-clock arithmetic in the same tzinfo, which is off by the DST
-    # shift for a zone like America/Chicago; elapsed time is added in UTC instead.
-    return (departure.astimezone(UTC) + timedelta(seconds=seconds)).astimezone(departure.tzinfo)
+    return departure.astimezone(UTC) + timedelta(seconds=seconds)
