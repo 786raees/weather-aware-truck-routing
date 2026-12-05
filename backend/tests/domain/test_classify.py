@@ -2,6 +2,7 @@
 
 import math
 from dataclasses import replace
+from typing import Any
 
 import pytest
 
@@ -214,7 +215,9 @@ def test_default_interval_is_selectable() -> None:
 @pytest.mark.parametrize("bad", INVALID_VALUES, ids=INVALID_IDS)
 @pytest.mark.parametrize("field", ["wind_mph", "rain_in_hr", "snow_in_hr"])
 def test_invalid_value_counts_as_missing(field: str, bad: float) -> None:
-    sample = replace(WeatherSample(wind_mph=10, rain_in_hr=0, snow_in_hr=0), **{field: bad})
+    # Any: the field name is chosen at run time, so mypy cannot match it to one parameter.
+    change: dict[str, Any] = {field: bad}
+    sample = replace(WeatherSample(wind_mph=10, rain_in_hr=0, snow_in_hr=0), **change)
 
     result = classify(sample, 0)
 
