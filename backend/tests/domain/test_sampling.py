@@ -4,39 +4,36 @@ from datetime import UTC, datetime, timedelta
 from itertools import pairwise
 
 import pytest
-from hypothesis import given
+from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from tests.domain.routes import straight_route
 from truckwx.domain.sampling import attributed_miles, mile_marks, sample_route, stretch_bounds
-from truckwx.domain.thresholds import CHECKPOINT_INTERVALS_MI
+from truckwx.domain.thresholds import CHECKPOINT_INTERVALS_MI, DEFAULT_INTERVAL_MI
 
 DEPARTURE = datetime(2026, 12, 7, 14, 0, tzinfo=UTC)
 
 
 @pytest.mark.parametrize(
-    ("interval_mi", "expected"),
-    [
-        (25, [*range(0, 601, 25), 612]),
-        (10, [*range(0, 611, 10), 612]),
-        (50, [*range(0, 601, 50), 612]),
-    ],
+    ("interval_mi", "count"), list(zip(CHECKPOINT_INTERVALS_MI, (63, 26, 14), strict=True))
 )
-def test_612_mile_route_checkpoints(interval_mi: int, expected: list[int]) -> None:
+def test_612_mile_route_checkpoints(interval_mi: int, count: int) -> None:
     coords, cum_s = straight_route(612.0, vertices=200)
     route = sample_route(coords, cum_s, 612.0, interval_mi, DEPARTURE)
+    # 0, N, 2N, ... up to 600 (or 610), then the destination at 612.
+    expected = [*range(0, 612, interval_mi), 612]
     assert [c.mile for c in route.checkpoints] == pytest.approx(expected)
-    assert len(route.checkpoints) == {25: 26, 10: 63, 50: 14}[interval_mi]
+    assert len(route.checkpoints) == count
     assert [c.index for c in route.checkpoints] == list(range(len(expected)))
 
 
 @pytest.mark.parametrize(
     ("length_mi", "expected"),
     [
-        (600.0, [*range(0, 601, 25)]),
+        (600.0, [*range(0, 601, DEFAULT_INTERVAL_MI)]),
         # Within 0.01 mi of the last mark: the destination replaces it, no near-duplicate.
-        (600.005, [*range(0, 576, 25), 600.005]),
-        (600.011, [*range(0, 601, 25), 600.011]),
+        (600.005, [*range(0, 576, DEFAULT_INTERVAL_MI), 600.005]),
+        (600.011, [*range(0, 601, DEFAULT_INTERVAL_MI), 600.011]),
         (8.0, [0, 8.0]),
         (25.0, [0, 25.0]),
     ],
@@ -44,13 +41,20 @@ def test_612_mile_route_checkpoints(interval_mi: int, expected: list[int]) -> No
 def test_mile_marks_end_exactly_at_the_destination(
     length_mi: float, expected: list[float]
 ) -> None:
-    marks = mile_marks(length_mi, 25)
+    marks = mile_marks(length_mi, DEFAULT_INTERVAL_MI)
     assert marks == expected
     assert len(marks) == len(set(marks))
 
 
 @pytest.mark.parametrize(
-    ("length_mi", "interval_mi"), [(0, 25), (-1, 25), (100, 0), (math.nan, 25), (100, math.inf)]
+    ("length_mi", "interval_mi"),
+    [
+        (0, DEFAULT_INTERVAL_MI),
+        (-1, DEFAULT_INTERVAL_MI),
+        (100, 0),
+        (math.nan, DEFAULT_INTERVAL_MI),
+        (100, math.inf),
+    ],
 )
 def test_mile_marks_reject_non_positive_input(length_mi: float, interval_mi: float) -> None:
     with pytest.raises(ValueError, match="positive"):
@@ -64,6 +68,7 @@ def test_attribution_is_half_the_gap_on_each_side() -> None:
     assert attributed_miles(marks) == [12.5, 25.0, 18.5, 6.0]
 
 
+@settings(deadline=None)  # wall-clock deadlines flake on loaded CI runners
 @given(
     length_mi=st.floats(min_value=1, max_value=3500, allow_nan=False),
     interval_mi=st.sampled_from(CHECKPOINT_INTERVALS_MI),
@@ -78,7 +83,7 @@ def test_attribution_sums_to_the_route_length(length_mi: float, interval_mi: int
 
 def test_checkpoints_carry_position_attribution_and_stretch() -> None:
     coords, cum_s = straight_route(612.0, vertices=200)
-    route = sample_route(coords, cum_s, 612.0, 25, DEPARTURE)
+    route = sample_route(coords, cum_s, 612.0, DEFAULT_INTERVAL_MI, DEPARTURE)
     first, second, last = route.checkpoints[0], route.checkpoints[1], route.checkpoints[-1]
     assert (first.lon, first.lat) == pytest.approx(coords[0])
     assert (last.lon, last.lat) == pytest.approx(coords[-1])
@@ -94,7 +99,7 @@ def test_checkpoints_carry_position_attribution_and_stretch() -> None:
 
 def test_provider_length_one_percent_longer_scales_the_mile_markers() -> None:
     coords, cum_s = straight_route(600.0, vertices=300)
-    route = sample_route(coords, cum_s, 606.0, 25, DEPARTURE)
+    route = sample_route(coords, cum_s, 606.0, DEFAULT_INTERVAL_MI, DEPARTURE)
     assert route.checkpoints[-1].mile == 606.0
     assert route.length_scale == pytest.approx(1.01)
     # Logged by the caller and still served.
@@ -108,8 +113,9 @@ def test_provider_length_one_percent_longer_scales_the_mile_markers() -> None:
 def test_sampling_three_long_routes_is_fast() -> None:
     routes = [straight_route(1500.0, vertices=10_000, lon=-100.0 + i) for i in range(3)]
     departure = DEPARTURE + timedelta(hours=1)
+    # Best of 5: the budget is for the code, not for a scheduler hiccup or the coverage tracer.
     best = math.inf
-    for _ in range(3):
+    for _ in range(5):
         started = time.perf_counter()
         for coords, cum_s in routes:
             sample_route(coords, cum_s, 1500.0, 10, departure)

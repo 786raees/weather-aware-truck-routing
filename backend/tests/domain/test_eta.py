@@ -2,13 +2,13 @@ import math
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
-from hypothesis import given
+from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from tests.domain.routes import straight_route
 from truckwx.domain.eta import TimeProfile, eta_at, require_aware, seconds_at_mile
 from truckwx.domain.sampling import sample_route
-from truckwx.domain.thresholds import CHECKPOINT_INTERVALS_MI
+from truckwx.domain.thresholds import CHECKPOINT_INTERVALS_MI, DEFAULT_INTERVAL_MI
 from truckwx.domain.units import SECONDS_PER_HOUR
 
 DEPARTURE = datetime(2026, 12, 7, 14, 0, tzinfo=UTC)
@@ -57,7 +57,7 @@ def test_decreasing_cum_s_fails_route_sampling() -> None:
     coords, cum_s = straight_route(100.0, vertices=5)
     cum_s[3] = cum_s[2] - 1
     with pytest.raises(ValueError, match="non-decreasing"):
-        sample_route(coords, cum_s, 100.0, 25, DEPARTURE)
+        sample_route(coords, cum_s, 100.0, DEFAULT_INTERVAL_MI, DEPARTURE)
 
 
 def test_eta_is_departure_plus_travel_time_in_the_departure_zone() -> None:
@@ -68,6 +68,7 @@ def test_eta_is_departure_plus_travel_time_in_the_departure_zone() -> None:
     assert eta.utcoffset() == timedelta(hours=-6)
 
 
+@settings(deadline=None)  # wall-clock deadlines flake on loaded CI runners
 @given(
     speeds=st.lists(st.floats(min_value=5, max_value=80), min_size=2, max_size=40),
     interval_mi=st.sampled_from(CHECKPOINT_INTERVALS_MI),
@@ -94,4 +95,4 @@ def test_naive_datetimes_are_rejected() -> None:
     with pytest.raises(ValueError, match="naive"):
         eta_at(naive, 60.0)
     with pytest.raises(ValueError, match="naive"):
-        sample_route(coords, cum_s, 100.0, 25, naive)
+        sample_route(coords, cum_s, 100.0, DEFAULT_INTERVAL_MI, naive)
