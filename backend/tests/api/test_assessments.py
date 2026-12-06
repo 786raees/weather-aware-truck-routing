@@ -42,6 +42,7 @@ from tests.domain.explain_text import (
 from tests.services.test_assessment import SlowClock
 from truckwx.api import views
 from truckwx.api.parsers import MAX_BODY_BYTES
+from truckwx.api.throttling import ScoringThrottle
 from truckwx.domain.explain import WITHHELD_HEADLINE
 from truckwx.domain.sampling import mile_marks
 from truckwx.domain.summary import round_minutes
@@ -433,6 +434,23 @@ def test_a_missing_or_invalid_value_is_shown_as_null(
         if variable:
             assert c["levels"][variable] == c["level"] == "UNKNOWN"
             assert c["driver_text"] == "Forecast unavailable"
+
+
+# --- The endpoint shares the scoring limit with /heatmap (NFR-R4).
+
+
+def test_assessments_are_throttled_with_the_scoring_scope(
+    client: Client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        ScoringThrottle, "THROTTLE_RATES", {**ScoringThrottle.THROTTLE_RATES, "scoring": "1/10m"}
+    )
+
+    assert_error(post(client, {}), 400, "invalid_input")  # the first request is let through
+    response = post(client, {})
+
+    error = assert_error(response, 429, "rate_limited")
+    assert response["Retry-After"] == str(error["details"]["retry_after_s"])
 
 
 # --- AC 5 and 6: weather failures make UNKNOWN checkpoints, never a failed request.
