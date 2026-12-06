@@ -2,6 +2,7 @@
 
 import math
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -35,9 +36,13 @@ def slot(
     return SlotWeather(SLOT, wind, gust, rain, snow)
 
 
+def shown(weather: SlotWeather, load: int = LIGHT) -> ShownWeather:
+    return shown_weather(weather, classify(weather.sample(), load), load)
+
+
 def text(wind: float = 10.0, rain: float = 0.0, snow: float = 0.0, load: int = LIGHT) -> str:
     weather = slot(wind, rain, snow)
-    return driver_text(classify(weather.sample(), load), shown_weather(weather, load), load)
+    return driver_text(classify(weather.sample(), load), shown(weather, load), load)
 
 
 def test_wind_with_a_heavy_load_names_the_load_rule() -> None:
@@ -103,11 +108,28 @@ def test_rain_just_above_the_strict_no_travel_bound_rounds_up() -> None:
 
 
 def test_missing_values_are_shown_as_none() -> None:
-    weather = shown_weather(
-        slot(wind=math.nan, rain=math.nan, snow=math.nan, gust=math.nan), LIGHT
-    )
+    weather = shown(slot(wind=math.nan, rain=math.nan, snow=math.nan, gust=math.nan))
     assert weather == NO_WEATHER
 
 
+@pytest.mark.parametrize("bad", [-0.5, math.inf])
+def test_an_invalid_value_is_not_shown_beside_an_unknown_level(bad: float) -> None:
+    weather = slot(wind=30.0, rain=bad, gust=bad)
+    risk = classify(weather.sample(), LIGHT)
+    assert risk.level is None
+    assert shown(weather) == ShownWeather(30.0, None, None, 0.0)
+
+
+def test_a_wind_lower_bound_is_shown_only_when_it_gives_no_travel() -> None:
+    below = replace(slot(wind=30.0), wind_is_lower_bound=True)
+    assert classify(below.sample(), LIGHT).wind_level is None
+    assert shown(below).wind_mph is None
+    gale = replace(slot(wind=60.0), wind_is_lower_bound=True)
+    assert shown(gale).wind_mph == 60.0
+    assert driver_text(classify(gale.sample(), LIGHT), shown(gale), LIGHT) == (
+        "Wind 60 mph → No Travel"
+    )
+
+
 def test_gusts_round_half_up_with_no_band() -> None:
-    assert shown_weather(slot(gust=61.25), LIGHT).gust_mph == 61.3
+    assert shown(slot(gust=61.25)).gust_mph == 61.3

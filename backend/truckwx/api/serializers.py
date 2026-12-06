@@ -271,7 +271,7 @@ def _drivers(risk: Classification, values: dict[Driver, float | None]) -> list[d
 def _checkpoints(route: RouteAssessment, load_lb: int, tz: tzinfo) -> list[dict[str, Any]]:
     out = []
     for c, slot, risk in zip(route.checkpoints, route.weather, route.risks, strict=True):
-        shown = NO_WEATHER if slot is None else shown_weather(slot, load_lb)
+        shown = NO_WEATHER if slot is None else shown_weather(slot, risk, load_lb)
         hour = floor_hour_utc(c.eta)
         out.append(
             {
