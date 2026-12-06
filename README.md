@@ -270,7 +270,13 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
 - **Request.** `GET /v1/geocode/autocomplete` with `limit=5`, `format=json` and
   `filter=countrycode:us|rect:-124.85,24.40,-66.88,49.39` (the lower 48, A-08). The client
   also drops any result that is not in the US or not inside that rectangle: part of Canada
-  lies inside it, and Hawaii and Alaska lie outside.
+  lies inside it, and Hawaii and Alaska lie outside. Whole states and countries
+  (`result_type` `state`/`country`, e.g. "texas") are dropped too: a centroid is no trip end.
+  A malformed result is skipped and logged; only a malformed answer as a whole is a 502.
+- **Labels.** Geoapify's `formatted` can lead with a township or name the enclosing town,
+  so a city, suburb, district or county is labelled `{name}, {state}, USA`
+  ("Chicago, IL, USA") and an address or point of interest
+  `{first address line}, {city}, {state}, USA`.
 - **Timezone.** Each result gets its IANA zone (`America/Chicago`) from `timezonefinder`,
   offline and keyless, with full-resolution zone boundaries; El Paso is `America/Denver`
   and Phoenix `America/Phoenix`. The finder loads its data once per process (about 1 s).
