@@ -76,3 +76,45 @@ def test_day_window_caps_after_9000_calls(frozen: FrozenDateTimeFactory) -> None
 def test_paid_key_has_no_window_caps(frozen: FrozenDateTimeFactory) -> None:
     with override_settings(OPEN_METEO_API_KEY="x"):
         assert reserve(10_000, HEATMAP_THRESHOLD)
+
+
+# --- How long a refused caller waits (the heatmap's Retry-After, ARCHITECTURE §4.1).
+
+
+def test_a_full_minute_waits_for_the_next_minute(frozen: FrozenDateTimeFactory) -> None:
+    spend_minute(450)
+    frozen.tick(18)
+
+    assert quota.wait_s(100, HEATMAP_THRESHOLD) == 42
+
+
+def test_a_full_hour_waits_for_the_next_hour(frozen: FrozenDateTimeFactory) -> None:
+    for _ in range(9):  # 4,320 calls this hour, none in the current minute
+        spend_minute(480)
+        frozen.tick(60)
+    frozen.tick(30)
+
+    assert quota.wait_s(100, HEATMAP_THRESHOLD) == 3600 - 9 * 60 - 30
+
+
+def test_a_full_day_waits_for_the_next_day(frozen: FrozenDateTimeFactory) -> None:
+    for _ in range(2):  # 2 hours x 4,500 calls, then 1,000 more after 18:00
+        for _ in range(9):
+            spend_minute(500)
+            frozen.tick(60)
+        frozen.tick(3600)
+    frozen.move_to("2026-12-06 18:00:00")
+    spend_minute(500)
+
+    assert quota.wait_s(100, HEATMAP_THRESHOLD) == 6 * 3600  # the UTC day ends at 24:00
+
+
+def test_without_a_full_window_the_wait_is_the_rest_of_the_minute(
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    frozen.tick(50)  # an upstream 429 with our own windows nearly empty
+
+    assert quota.wait_s(100, HEATMAP_THRESHOLD) == 10
+    with override_settings(OPEN_METEO_API_KEY="x"):
+        spend_minute(600)
+        assert quota.wait_s(100, HEATMAP_THRESHOLD) == 10
