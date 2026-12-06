@@ -1,0 +1,44 @@
+"""Open-Meteo free-tier call budget (NFR-R5, ARCHITECTURE §2.4).
+
+Each location in a request costs one call. The free tier allows 600 calls a minute, 5,000 an
+hour and 10,000 a day per IP; a chunk is sent only when every window stays under its limit
+times the caller's threshold, so the API is never the one to refuse us.
+"""
+
+import threading
+import time
+from typing import Final
+
+from django.conf import settings
+from django.core.cache import cache
+
+# window name -> (seconds, free-tier calls allowed in it)
+WINDOWS: Final = {"m": (60, 600), "h": (3600, 5_000), "d": (86_400, 10_000)}
+CHECKPOINT_THRESHOLD: Final = 0.9  # 10% safety margin
+HEATMAP_THRESHOLD: Final = 0.7  # the map layer yields to the recommendation's checkpoints
+
+_lock = threading.Lock()  # check-then-add across three counters must be one step
+
+
+def _key(name: str, seconds: int, now: float) -> str:
+    return f"quota:om:{name}:{int(now // seconds)}"
+
+
+def reserve(calls: int, threshold: float) -> bool:
+    """Count `calls` against every window and return True, or count nothing and return False.
+
+    A paid key (`OPEN_METEO_API_KEY`) has no per-window caps, so it always passes.
+    """
+    if settings.OPEN_METEO_API_KEY:
+        return True
+    now = time.time()
+    keys = {
+        _key(name, seconds, now): (seconds, limit) for name, (seconds, limit) in WINDOWS.items()
+    }
+    with _lock:
+        spent = cache.get_many(list(keys))
+        if any(spent.get(key, 0) + calls > limit * threshold for key, (_, limit) in keys.items()):
+            return False
+        for key, (seconds, _) in keys.items():
+            cache.set(key, spent.get(key, 0) + calls, timeout=seconds)
+    return True
