@@ -11,6 +11,7 @@ with the earlier `countrycode:us|rect:…&limit=5`, which only narrowed the same
 | `honolulu.json` | `honolulu` | us, 8 | four Hawaii results and Honolulu, NC: the lower-48 one is kept |
 | `kaneohe.json` | `kaneohe` | us, 8 | Hawaii only: no results |
 | `anchorage.json` | `anchorage` | us, 8 | Alaska dropped, Anchorage, KY kept |
+| `dallas.json`, `boise.json` | the city | us, 8 | a city and the county of the same name (`name` "Dallas", `address_line1` "Dallas County") |
 | `100_main_st.json` | `100 main st` | us, 8 | 8 street addresses (one without a city); 5 distinct ones kept |
 | `dall.json` | `dall` | lower-48, 5 | Dallas, TX first |
 | `chicago.json`, `denver.json`, `phoenix.json`, `el_paso.json` | the city | lower-48, 5 | timezones (Phoenix: no DST; El Paso: Mountain, unlike the rest of Texas) |

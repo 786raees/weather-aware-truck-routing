@@ -172,6 +172,34 @@ def test_a_chicago_suburb_keeps_its_own_name(respx_mock: respx.MockRouter) -> No
     assert search("chicago")[3].label == "Chicago Lawn, IL, USA"
 
 
+@pytest.mark.parametrize(
+    ("query", "city", "county"),
+    [
+        ("dallas", "Dallas, TX, USA", "Dallas County, TX, USA"),
+        ("boise", "Boise, ID, USA", "Boise County, ID, USA"),
+    ],
+)
+def test_a_county_is_labelled_as_a_county_and_its_city_stays_short(
+    respx_mock: respx.MockRouter, query: str, city: str, county: str
+) -> None:
+    recorded(respx_mock, query)  # the city, then the county Geoapify names alike
+
+    places = search(query)
+
+    assert [p.label for p in places[:2]] == [city, county]
+    assert places[1].name == county.split(",")[0]
+
+
+def test_a_county_without_an_address_line_is_named_from_its_name(
+    respx_mock: respx.MockRouter,
+) -> None:
+    body = load("dallas")
+    del body["results"][1]["address_line1"]
+    respx_mock.get(AUTOCOMPLETE_URL).respond(200, json=body)
+
+    assert search("dallas")[1].label == "Dallas County, TX, USA"
+
+
 def test_one_place_listed_twice_is_offered_once(respx_mock: respx.MockRouter) -> None:
     recorded(respx_mock, "brooklyn")  # Brooklyn, OH and Brooklyn, CT each come back twice
 

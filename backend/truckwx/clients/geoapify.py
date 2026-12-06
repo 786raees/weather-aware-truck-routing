@@ -52,6 +52,8 @@ def _title(result: Any) -> str:  # noqa: ANN401 - untrusted JSON
     kind = result.get("result_type")
     if kind in SUB_AREA_TYPES:
         return result.get(kind) or result["address_line1"]
+    if kind == "county":  # `name` is "Dallas" for Dallas County: told apart from the city
+        return result.get("address_line1") or f"{result['name']} County"
     if kind in AREA_TYPES:
         return result.get("name") or result["address_line1"]
     return result["address_line1"]  # street addresses have no `name`
@@ -63,7 +65,8 @@ def _label(result: Any, detailed: bool = False) -> str:  # noqa: ANN401 - untrus
     # ("South Chicago Township, Chicago, IL"; "San Diego, CA" for Tijuana River Valley).
     title, state = _title(result), result.get("state_code")
     if result.get("result_type") in AREA_TYPES:
-        parts = [title, result.get("county") if detailed else None, state]
+        county = result.get("county") if detailed and result["result_type"] != "county" else None
+        parts = [title, county, state]
     else:  # an address or a point of interest: "1600 Pennsylvania Avenue, Orlando, FL"
         street = result.get("street") if detailed else None
         if detailed and (not street or street in title):  # the title already names the street

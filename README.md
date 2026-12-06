@@ -283,10 +283,11 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
   a second credit, only for such queries.
   A malformed result is skipped and logged; only a malformed answer as a whole is a 502.
 - **Labels.** Geoapify's `formatted` can lead with a township or name the enclosing town,
-  so a city, suburb, district or county is labelled `{name}, {state}, USA`
-  ("Chicago, IL, USA") and an address or point of interest
-  `{first address line}, {city}, {state}, USA`. Suburbs and districts use their own name
-  (Geoapify's `name` is the parent city: Brooklyn would read "New York"). A place listed
+  so a city, suburb or district is labelled `{name}, {state}, USA` ("Chicago, IL, USA"), a
+  county `{name} County, {state}, USA` ("Dallas County, TX, USA", next to the city "Dallas,
+  TX, USA"), and an address or point of interest `{first address line}, {city}, {state},
+  USA`. Suburbs and districts use their own name (Geoapify's `name` is the parent city:
+  Brooklyn would read "New York"). A place listed
   twice is offered once; same-named results get the county (towns), the street (points of
   interest) or the postcode (addresses) to tell them apart.
 - **Timezone.** Each result gets its IANA zone (`America/Chicago`) from `timezonefinder`,
