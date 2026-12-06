@@ -145,14 +145,40 @@ def test_a_result_without_a_state_code_still_gets_a_clean_label(
 
 
 @pytest.mark.parametrize(
+    "broken",
+    [
+        {"lat": 32.7, "lon": -96.8, "country_code": "us"},  # no place_id
+        {"lat": "north", "lon": -96.8},
+        {"lon": -96.8},
+        None,
+        "Dallas",
+    ],
+)
+def test_one_malformed_result_is_skipped_and_logged(
+    respx_mock: respx.MockRouter, caplog: pytest.LogCaptureFixture, broken: object
+) -> None:
+    body = load("dall")
+    body["results"].insert(1, broken)
+    respx_mock.get(AUTOCOMPLETE_URL).respond(200, json=body)
+
+    with caplog.at_level(logging.WARNING, logger="truckwx.clients.geoapify"):
+        places = search("dall")
+
+    assert len(places) == 5
+    assert places[0].label == "Dallas, TX, USA"
+    assert "skipped malformed geoapify result 1" in caplog.text
+    assert KEY not in caplog.text
+
+
+@pytest.mark.parametrize(
     "response",
     [
         httpx.Response(401, json={"statusCode": 401, "error": "Unauthorized"}),
         httpx.Response(200, text="<html>"),
         httpx.Response(200, json={"features": []}),
-        httpx.Response(200, json={"results": [{"lat": 32.7, "lon": -96.8, "country_code": "us"}]}),
-        httpx.Response(200, json={"results": [{"lat": "north", "lon": -96.8}]}),
+        httpx.Response(200, json=[]),
         httpx.Response(200, json={"results": None}),
+        httpx.Response(200, json={"results": {"0": {}}}),
     ],
 )
 def test_unexpected_answers_are_bad_responses(

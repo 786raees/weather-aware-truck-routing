@@ -5,6 +5,7 @@ fall outside either (Hawaii, Alaska, Canada inside the rectangle) are dropped he
 so are whole states and countries, which are not a place to drive to.
 """
 
+import logging
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -28,6 +29,7 @@ AREA_TYPES: Final = frozenset({"city", "suburb", "district", "county"})
 # A state's or country's centroid is not a trip end.
 DROPPED_TYPES: Final = frozenset({"state", "country"})
 
+logger = logging.getLogger(__name__)
 _client = http.make_client()
 
 
@@ -76,7 +78,8 @@ def _place(result: Any) -> Place | None:  # noqa: ANN401 - untrusted JSON, check
 def autocomplete(text: str, deadline: Deadline) -> list[Place]:
     """Up to 5 lower-48 places matching `text`, in Geoapify's order.
 
-    Raises the typed errors from `clients/errors.py` or `SearchDeadlineExceeded`.
+    A malformed result is skipped; only a malformed answer as a whole is an error. Raises the
+    typed errors from `clients/errors.py` or `SearchDeadlineExceeded`.
     """
     response = http.request(
         _client,
@@ -86,11 +89,22 @@ def autocomplete(text: str, deadline: Deadline) -> list[Place]:
         deadline=deadline,
         params={"text": text, **PARAMS, "apiKey": settings.GEOAPIFY_API_KEY},
     )
-    # Never the body or URL in the message: the URL carries the key.
+    # Never the body or URL in a message or log line: the URL carries the key.
     if response.status_code != 200:
         raise UpstreamBadResponse(UPSTREAM, f"answered {response.status_code}")
     try:
-        places = (_place(result) for result in response.json()["results"])
-        return [place for place in places if place is not None][:MAX_RESULTS]
-    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        results = response.json()["results"]
+    except (ValueError, KeyError, TypeError) as exc:
         raise UpstreamBadResponse(UPSTREAM, f"malformed autocomplete: {exc!r}") from exc
+    if not isinstance(results, list):
+        raise UpstreamBadResponse(UPSTREAM, f"results is a {type(results).__name__}")
+    places = []
+    for index, result in enumerate(results):
+        try:
+            place = _place(result)
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            logger.warning("skipped malformed geoapify result %d: %r", index, exc)
+            continue
+        if place is not None:
+            places.append(place)
+    return places[:MAX_RESULTS]
