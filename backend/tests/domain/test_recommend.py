@@ -8,7 +8,7 @@ import math
 
 import pytest
 
-from tests.domain.decision import DURATION_S, NT, L, checkpoints, risk, summary
+from tests.domain.decision import DURATION_S, NT, L, M, checkpoints, risk, summary
 from truckwx.domain.recommend import (
     DecidingKey,
     Recommendation,
@@ -114,18 +114,26 @@ def test_severe_rounding_hands_the_decision_to_high_miles() -> None:
     assert result.deciding == (DecidingKey.HIGH,)
 
 
+def moderate_route(middle_mi: float, duration_s: float) -> RouteSummary:
+    """1,000 mi; the first two checkpoints are Moderate, so avg = (middle_mi / 2 + 500) / 1000."""
+    marks = [0, middle_mi, 1000]
+    return summarize(checkpoints(marks), [risk(M), risk(M), risk(L)], duration_s)
+
+
 def test_average_risk_that_rounds_alike_ties() -> None:
     # 0.584 and 0.576 both show as 0.58, so travel time decides for the higher raw average.
-    a = summary(moderate=100, low=500, avg=0.584, duration_s=FAST)
-    b = summary(moderate=100, low=500, avg=0.576, duration_s=SLOW)
+    a = moderate_route(168, FAST)
+    b = moderate_route(152, SLOW)
+    assert a.avg_risk == b.avg_risk == 0.58
     result = recommend([b, a])
     assert result.order == (1, 0)
     assert result.deciding == (DecidingKey.DURATION,)
 
 
 def test_average_risk_compares_at_a_hundredth() -> None:
-    a = summary(moderate=100, low=500, avg=0.574, duration_s=SLOW)
-    b = summary(moderate=100, low=500, avg=0.576, duration_s=FAST)
+    a = moderate_route(148, SLOW)
+    b = moderate_route(152, FAST)
+    assert (a.avg_risk, b.avg_risk) == (0.57, 0.58)
     result = recommend([b, a])
     assert result.order == (1, 0)
     assert result.deciding == (DecidingKey.AVG_RISK,)
@@ -182,7 +190,7 @@ def test_partial_forecast_still_ranks_on_its_known_miles() -> None:
 
 def test_sort_key_puts_no_forecast_first() -> None:
     assert sort_key(summary(unknown=100), 2) == (True, 0, 0, 0, math.inf, DURATION_S, 2)
-    assert sort_key(summary(nt=1.26, severe=2.34, high=3.46, low=10, avg=1.234), 0) == (
+    assert sort_key(summary(nt=1.26, severe=2.34, high=3.46, low=10, avg=1.23), 0) == (
         False,
         1.3,
         2.3,

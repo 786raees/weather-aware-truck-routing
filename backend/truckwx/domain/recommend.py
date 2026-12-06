@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from truckwx.domain.risk import RiskLevel
-from truckwx.domain.summary import RouteSummary, round_half_up, shown_mi
-from truckwx.domain.thresholds import AVG_RISK_DECIMALS, LOW_CONFIDENCE_UNKNOWN_SHARE
+from truckwx.domain.summary import RouteSummary, shown_mi
+from truckwx.domain.thresholds import LOW_CONFIDENCE_UNKNOWN_SHARE
 
 
 class DecidingKey(StrEnum):
@@ -50,17 +50,16 @@ _FIELDS = (
 def sort_key(summary: RouteSummary, label_index: int) -> SortKey:
     """Lower sorts first. UNKNOWN miles count in no field (A-16).
 
+    Expects a summary from `summarize`, whose average risk is already rounded to
+    AVG_RISK_DECIMALS, the precision it is ranked and shown at.
+
     A route with no known mile sorts after every route with any forecast, whatever their
     miles (A-16, R5): its zero No Travel, Severe and High miles say nothing about its risk.
     """
     miles = summary.miles_by_level
     no_forecast = summary.avg_risk is None
     # Any constant works: a no-forecast route only ever meets other no-forecast routes here.
-    avg_key = (
-        math.inf
-        if summary.avg_risk is None
-        else round_half_up(summary.avg_risk, AVG_RISK_DECIMALS)
-    )
+    avg_key = math.inf if summary.avg_risk is None else summary.avg_risk
     return (
         no_forecast,
         shown_mi(miles[RiskLevel.NO_TRAVEL]),
