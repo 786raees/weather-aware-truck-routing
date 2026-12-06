@@ -1239,9 +1239,13 @@ safety tool should not under-read inside the hour the truck is driving.
     first-try offset from 6% to 25% on all eight trips found no value that settles most
     trips: corridors like Seattle → Salt Lake City (I-84) have no distinct via route
     within 1.5x, and at Detroit → Buffalo the midpoint lies in Ontario.
-  - Time budget (this decision), two runs: medians 2.88 s and 2.80 s. Alternatives
-    answered the border trips (TomTom was quick there); the five reference trips were
-    answered at the budget with route A and the via routes back (1–3 routes); no retry.
+  - Time budget (this decision): medians 2.88 s and 2.80 s, then 2.72 s in-process and
+    2.75–2.77 s through a local server once each worker prepared its own routes (samples
+    and simplified line) while the request waited. Alternatives answered the border trips
+    (TomTom was quick there); the five reference trips were answered at the budget with
+    route A and the via routes back (1–3 routes; 3 routes on 3 of 8 trips in the last
+    run); no retry. A via route arriving within about 0.1 s of the budget is not prepared
+    in time and is dropped.
 - *Decision:* start four calls at once: route A alone, route A with two alternatives, and
   a via-point each side at 20% of the distance (clamped 40–200 mi; 20% gave the most
   usable via routes in the sweep). Answer from the alternatives if they are back within

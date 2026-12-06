@@ -415,7 +415,8 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
   1–2.5 s for one through a via-point. Our processing (decoding, overlap checks,
   simplification) of a Denver–Chicago-sized answer takes about 0.3 s on CI; a `perf` test
   holds the best of 10 runs under 1.5 s. Server-side `/routes` p50 over the five reference
-  trips was 2.80–2.88 s in two runs with the 2.7 s budget, against 4.1–5.2 s when the
+  trips was 2.72–2.77 s with the 2.7 s budget (each worker prepares its routes while the
+  request waits, so little is left to do at the budget), against 4.1–5.2 s when the
   search waited for TomTom's alternatives (NFR-P3 asks for 3 s). To measure it, `/routes` sends `Server-Timing: app;dur=<ms>` (server time
   without the network) and `backend/scripts/measure_routes.py` runs the five trips:
   `uv run python scripts/measure_routes.py --base-url https://truckwx.vercel.app` against a
