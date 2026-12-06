@@ -40,6 +40,8 @@ WRITE_TIMEOUT_S: Final = 5.0
 POOL_TIMEOUT_S: Final = 2.0
 BACKOFF_S: Final = 0.4
 MAX_RETRY_AFTER_S: Final = 2
+# Longest upstream `Retry-After` passed on: an hour; anything longer is a broken header.
+RETRY_AFTER_CAP_S: Final = 3600
 LOOKUP_WORKERS: Final = 4
 
 _sleep = time.sleep  # tests replace this so retries do not wait
@@ -152,9 +154,10 @@ def make_client() -> httpx.Client:
 def _retry_after_s(response: httpx.Response) -> int | None:
     # Only the delta-seconds form; an HTTP date is treated as "unknown" and not retried.
     try:
-        return max(0, math.ceil(float(response.headers.get("Retry-After", ""))))
+        wait = math.ceil(float(response.headers.get("Retry-After", "")))
     except (ValueError, OverflowError):  # missing, "nan", "inf"
         return None
+    return min(RETRY_AFTER_CAP_S, max(0, wait))
 
 
 def request(

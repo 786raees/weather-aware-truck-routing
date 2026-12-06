@@ -322,7 +322,7 @@ Every error response has one shape (rule.md §6):
 example `405 method_not_allowed`. Invalid input is `400 invalid_input` with
 `details.fields`; an upstream timeout is `504 upstream_timeout`, an upstream 5xx or bad
 answer `502 upstream_unavailable`, an upstream 429 `503 upstream_quota_exhausted` (each with
-`details.upstream`). Only a bug is a `500 internal_error`: its `details.request_id` is logged
+`details.upstream`; the upstream's wait is passed on, at most 3600 s). Only a bug is a `500 internal_error`: its `details.request_id` is logged
 with the stack trace, which never reaches the client.
 
 Per-client-IP limits (NFR-R4) answer `429 rate_limited` with `details.retry_after_s` and a

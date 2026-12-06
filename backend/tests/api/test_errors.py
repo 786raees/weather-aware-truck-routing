@@ -55,12 +55,13 @@ def test_each_error_row_has_its_status_code_and_details(
     assert error.get("details") == details
 
 
-def test_upstream_rate_limit_passes_its_wait_on() -> None:
-    response = raising(UpstreamRateLimited("geocoding", 30))
+@pytest.mark.parametrize(("asked", "wait"), [(30, 30), (3600, 3600), (99999999999999999999, 3600)])
+def test_upstream_rate_limit_passes_its_wait_on_up_to_an_hour(asked: int, wait: int) -> None:
+    response = raising(UpstreamRateLimited("geocoding", asked))
 
     error = assert_error(response, 503, "upstream_quota_exhausted")
-    assert error["details"] == {"upstream": "geocoding", "retry_after_s": 30}
-    assert response["Retry-After"] == "30"
+    assert error["details"] == {"upstream": "geocoding", "retry_after_s": wait}
+    assert response["Retry-After"] == str(wait)
 
 
 def test_upstream_rate_limit_without_a_wait_still_tells_the_client_when() -> None:

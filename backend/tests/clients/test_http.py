@@ -127,11 +127,16 @@ def test_5xx_then_success_returns_the_success(respx_mock: respx.MockRouter) -> N
     assert send().status_code == 200
 
 
-def test_429_with_long_retry_after_is_not_retried(respx_mock: respx.MockRouter) -> None:
-    route = respx_mock.get(URL).respond(429, headers={"Retry-After": "30"})
+@pytest.mark.parametrize(
+    ("header", "wait"), [("30", 30), ("3600", 3600), ("99999999999999999999", 3600)]
+)
+def test_429_with_long_retry_after_is_not_retried(
+    respx_mock: respx.MockRouter, header: str, wait: int
+) -> None:
+    route = respx_mock.get(URL).respond(429, headers={"Retry-After": header})
     with pytest.raises(UpstreamRateLimited) as raised:
         send()
-    assert raised.value.retry_after_s == 30
+    assert raised.value.retry_after_s == wait  # at most an hour
     assert route.call_count == 1
 
 

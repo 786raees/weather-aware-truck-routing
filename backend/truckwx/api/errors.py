@@ -21,6 +21,7 @@ from truckwx.clients.errors import (
     UpstreamRateLimited,
     UpstreamTimeout,
 )
+from truckwx.clients.http import RETRY_AFTER_CAP_S
 from truckwx.services.deadline import SearchDeadlineExceeded
 
 logger = logging.getLogger(__name__)
@@ -72,10 +73,8 @@ def _upstream_response(exc: UpstreamError) -> Response:
             {"upstream": exc.upstream},
         )
     if isinstance(exc, UpstreamRateLimited):
-        wait = max(
-            MIN_RETRY_AFTER_S,
-            exc.retry_after_s if exc.retry_after_s is not None else DEFAULT_RETRY_AFTER_S,
-        )
+        asked = exc.retry_after_s if exc.retry_after_s is not None else DEFAULT_RETRY_AFTER_S
+        wait = min(RETRY_AFTER_CAP_S, max(MIN_RETRY_AFTER_S, asked))
         return error_response(
             503,
             "upstream_quota_exhausted",
