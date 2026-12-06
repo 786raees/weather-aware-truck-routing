@@ -270,11 +270,13 @@ because they are domain constants:
     (`MIN_SHOWN_MI`), so a nonzero mile amount never shows or compares as zero.
   - `no_forecast` is `avg is None`: a route with no known mile sorts after every route
     with any forecast, whatever their No Travel, Severe or High miles (PRD A-16).
-  - `avg_key` is `round(avg,2)`, or `+inf` when `None`.
+  - `avg_key` is the average risk `summarize` already rounded to 0.01, or `+inf` when
+    `None`.
   - `label_index` keeps A/B/C order on a full tie.
 - States:
   - `withheld` when every checkpoint of every route is UNKNOWN;
-  - `low_confidence` when any route has more than 10% UNKNOWN;
+  - `low_confidence` when any route's shown UNKNOWN percentage (0.1% precision) is above
+    10.0%;
   - `least_risk` when the best-ranked route has No Travel miles (`shown_mi` above 0), which
     changes the label from "Recommended" to "Least risk"; a route with No Travel miles is
     never "Recommended", even when a no-forecast route ranks below it.
@@ -289,6 +291,8 @@ because they are domain constants:
 - Each template takes numbers that are **already rounded to display precision**:
   - miles: 0.1;
   - average risk: 0.01;
+  - UNKNOWN share: the percentage at 0.1% the card shows (0% or 100% only when exact), also
+    used to compare routes and for `low_confidence`;
   - durations: whole minutes, formatted "1 h 05 min";
   - times: formatted in the trip timezone.
 
