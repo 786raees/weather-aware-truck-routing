@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from tests.domain.decision import NT, H, L, M, S, U, checkpoints, levels, risk, route, summary
-from truckwx.domain.explain import MAX_REASONS, WITHHELD_HEADLINE, Explanation, explain
+from truckwx.domain.explain import MAX_REASONS, Explanation, explain
 from truckwx.domain.recommend import DecidingKey, Recommendation, State, recommend
 from truckwx.domain.risk import Classification, Driver, RiskLevel
 from truckwx.domain.sampling import mile_marks
@@ -135,7 +135,7 @@ def test_explanation_matches_its_snapshot(name: str) -> None:
         ("severe", "fewer miles rated Severe than Route A"),
         ("high", "fewer miles rated High than Route A"),
         ("avg_risk", "a lower average risk than Route A"),
-        ("no_forecast", "it has a forecast and Route A has none"),
+        ("no_forecast", "Route B is recommended: it is the only route with a forecast."),
         ("no_forecast_last", "fewer miles rated Severe than Route B"),
         ("duration", "All routes have the same weather risk; Route B is fastest."),
         ("duration_then_severe", "the same weather risk as Route A and is faster"),
@@ -156,8 +156,7 @@ def test_no_weather_claim_about_a_route_without_forecast(name: str) -> None:
         if s.avg_risk is not None:
             continue
         label = f"Route {chr(ord('A') + i)}"
-        if result.headline != WITHHELD_HEADLINE:
-            assert result.headline.endswith(f"{label} has none.") or label not in result.headline
+        assert label not in result.headline
         for reason in result.reasons:
             m = NO_FORECAST_REASON.fullmatch(reason)
             assert label not in reason or (m and f"Route {m['lo']}" == label), reason
@@ -181,6 +180,21 @@ def test_withheld_wording() -> None:
     assert result.headline == "Weather unavailable — routes shown by travel time only."
     assert result.reasons == ()
     assert result.basis == "Based on 25-mi checkpoints and a 42,000 lb load."
+
+
+def test_least_risk_headline_never_names_the_no_forecast_route() -> None:
+    # AC 7: A all UNKNOWN, B 100% No Travel.
+    summaries = [route(levels((U, 21))), route(levels((NT, 21)))]
+    recommendation = recommend(summaries)
+    assert recommendation.state is State.LEAST_RISK
+    result = explain(summaries, recommendation, INTERVAL_MI, LOAD_LB, TZ)
+    assert result.headline == (
+        "No route with a forecast is clear of No Travel conditions at this departure time. "
+        "Route B has the least risk of the routes with a forecast."
+    )
+    assert [r for r in result.reasons if "Route A" in r] == [
+        "Route A has no forecast for any of its miles. Both take 8 h 20 min."
+    ]
 
 
 def test_least_risk_wording_beside_a_no_forecast_route() -> None:

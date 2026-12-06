@@ -125,6 +125,11 @@ class _Text:
         deciding = recommendation.deciding
         if not deciding:
             return f"{lead}{w} {verdict}: it is the only route found."
+        if deciding[0] is DecidingKey.NO_FORECAST:
+            # Every other route has no forecast; only their own reason lines name them (AC 7).
+            if least_risk:
+                return f"{lead}{w} has the least risk of the routes with a forecast."
+            return f"{w} is recommended: it is the only route with a forecast."
         if deciding[0] is DecidingKey.DURATION and set(deciding) <= {
             DecidingKey.DURATION,
             DecidingKey.TIE,
@@ -137,8 +142,6 @@ class _Text:
         other = self._route(runner)
         if key in _MILES_KEYS:
             return f"it has fewer miles rated {LEVEL_NAMES[_MILES_KEYS[key]]} than {other}."
-        if key is DecidingKey.NO_FORECAST:
-            return f"it has a forecast and {other} has none."
         if key is DecidingKey.AVG_RISK:
             return f"it has a lower average risk than {other}."
         if key is DecidingKey.DURATION:
