@@ -63,7 +63,7 @@ def request(
     """Send with timeouts capped to the deadline; return any response below 500 except 429.
 
     Raises the typed errors from `clients/errors.py`, or `SearchDeadlineExceeded` when the
-    deadline is already spent.
+    deadline is spent before or during the call.
     """
     error: UpstreamError
     for attempt in range(2):
@@ -91,4 +91,5 @@ def request(
         if attempt == 1 or wait >= deadline.remaining():
             break
         _sleep(wait)
+    deadline.check()  # a call cut short by the deadline is a spent search, not a failed upstream
     raise error

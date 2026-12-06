@@ -49,6 +49,21 @@ def test_spent_deadline_raises_without_calling(respx_mock: respx.MockRouter) -> 
     assert route.call_count == 0
 
 
+def test_deadline_that_ends_during_the_call_is_a_spent_search(
+    respx_mock: respx.MockRouter,
+) -> None:
+    now = [0.0]
+
+    def slow(request: httpx.Request) -> httpx.Response:
+        now[0] = 1.0  # the call used the whole 1 s that was left
+        raise httpx.ReadTimeout("slow")
+
+    route = respx_mock.get(URL).mock(side_effect=slow)
+    with pytest.raises(SearchDeadlineExceeded):
+        send(Deadline(1, clock=lambda: now[0]))
+    assert route.call_count == 1
+
+
 def test_timeout_then_success_retries_once(
     respx_mock: respx.MockRouter, sleeps: list[float]
 ) -> None:

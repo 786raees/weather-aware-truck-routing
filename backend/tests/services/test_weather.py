@@ -181,6 +181,18 @@ def test_spent_deadline_raises(respx_mock: respx.MockRouter) -> None:
         get_series(distinct_points(3), Deadline(0))
 
 
+def test_deadline_that_ends_during_a_chunk_raises(respx_mock: respx.MockRouter) -> None:
+    now = [0.0]
+
+    def slow(request: httpx.Request) -> httpx.Response:
+        now[0] = 25.0
+        raise httpx.ReadTimeout("slow")
+
+    respx_mock.post(FORECAST_URL).mock(side_effect=slow)
+    with pytest.raises(SearchDeadlineExceeded):
+        get_series(distinct_points(3), Deadline(25, clock=lambda: now[0]))
+
+
 @pytest.mark.perf
 def test_384_cached_points_resolve_quickly(respx_mock: respx.MockRouter) -> None:
     respx_mock.post(FORECAST_URL).mock(side_effect=respond)
