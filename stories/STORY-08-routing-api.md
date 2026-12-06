@@ -2,6 +2,7 @@
 
 | | |
 |---|---|
+| Status | Done — merged to main in 899f08b |
 | Branch | `story/STORY-08-routing-api` |
 | Depends on | STORY-04, STORY-07 |
 | External prerequisites | `TOMTOM_API_KEY` **only for AC 12** (live check). All other work uses hand-built TomTom-schema fixtures (terms forbid committing real results). |
@@ -118,6 +119,30 @@ weather work.
     plus processing. Round 3 run (2026-12-06, in-process, with the three border trips):
     median 2.74 s, max 3.98 s; 3 routes on 5 of 8, the rest 2 with the right notice.
     Record the results table in the PR notes.
+
+- AC 12, deployed run (2026-12-06, https://truckwx.vercel.app after the merge at 899f08b;
+  `backend/scripts/measure_routes.py --base-url`, three runs of the five trips from the
+  developer's machine in Pakistan). **The server-side p50 meets NFR-P3: 2.75 s (< 3 s).** All
+  15 searches returned 200 with 3 routes and no notice. Server is the `Server-Timing` header;
+  wall adds the network from this client (about 0.6-1.1 s).
+
+  | Trip | Run 1 server / wall (s) | Run 2 | Run 3 | KB raw / gzip |
+  |---|---|---|---|---|
+  | Dallas TX -> Denver CO | 2.75 / 3.87 | 2.75 / 3.72 | 2.75 / 3.46 | 57 / 17 |
+  | Chicago IL -> Atlanta GA | 2.74 / 3.73 | 2.74 / 3.64 | 2.74 / 3.71 | 79 / 26 |
+  | Los Angeles CA -> Phoenix AZ | 2.43 / 3.19 | 2.60 / 3.23 | 2.65 / 3.31 | 35 / 12 |
+  | Denver CO -> Chicago IL | 2.77 / 3.46 | 2.77 / 3.43 | 2.77 / 3.46 | 76 / 26 |
+  | Seattle WA -> Salt Lake City UT | 3.81 / 4.78 | 3.69 / 4.36 | 3.67 / 4.35 | 95 / 33 |
+
+  Server p50 2.75 s in each run and over all 15 (range 2.43-3.81 s, under the 4.5 s cap);
+  wall p50 3.64 s. Four trips repeat their server time to within 10 ms across runs
+  (2.74-2.77 s); routing is not cached (NFR-R2), and the cause of the steadiness was not
+  isolated.
+  Cold start: the first request of run 1 (Dallas, a few minutes after the deploy job
+  finished) took 2.75 s server and 3.87 s wall, 0.15-0.4 s more wall than the same trip
+  later; a request after a long idle was not measured, so the cold-start cost beyond that
+  is not known. Seattle -> Salt Lake City is the slowest at 3.7-3.8 s server, but the
+  median is the NFR-P3 measure.
 
 ## Design acceptance
 
