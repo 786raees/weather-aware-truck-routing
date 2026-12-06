@@ -1,3 +1,5 @@
+import logging
+
 import httpx
 import pytest
 import respx
@@ -155,3 +157,12 @@ def test_4xx_is_returned_for_the_client_to_read(respx_mock: respx.MockRouter) ->
     route = respx_mock.get(URL).respond(400, json={"reason": "bad"})
     assert send().status_code == 400
     assert route.call_count == 1
+
+
+def test_request_urls_stay_out_of_info_logs(
+    respx_mock: respx.MockRouter, caplog: pytest.LogCaptureFixture
+) -> None:
+    respx_mock.get(URL).respond(200)
+    with caplog.at_level(logging.DEBUG):
+        send()
+    assert "upstream.test" not in caplog.text

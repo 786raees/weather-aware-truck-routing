@@ -107,4 +107,6 @@ LOGGING = {
     "disable_existing_loggers": False,
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "root": {"handlers": ["console"], "level": LOG_LEVEL},
+    # httpx logs every request URL at INFO, and routing and geocoding keys travel in the query.
+    "loggers": {name: {"level": "WARNING"} for name in ("httpx", "httpcore")},
 }
