@@ -161,15 +161,18 @@ results shows the stale banner and leaves the old routes visible until re-run.
   ≤ 1.5× the fastest route.
 - If the provider returns fewer than 3 distinct alternatives, the backend requests extra
   candidates by forcing a via-point offset to each side of the origin–destination line near
-  the midpoint, then de-duplicates and filters by the rules above (max 5 routing calls per
-  search).
-- If still fewer than 3, show the 1 or 2 found and a notice: "Only 2 distinct routes exist
-  between these places." Never show a duplicate to fill the count.
+  the midpoint, then de-duplicates and filters by the rules above (max 5 routing requests
+  per search, retries included).
+- If still fewer than 3, show the 1 or 2 found with a notice that says why. When every
+  routing call answered: "Only 2 distinct routes exist between these places." When a call
+  was still out at the time limit (ARCHITECTURE ADR-13) or failed, the app cannot know
+  that: "Showing the 2 routes found in time; more may exist." Never show a duplicate to
+  fill the count.
 - Routes are labelled **A, B, C** in ascending travel time; labels are stable when interval or
   weight change. Each route also shows its main road names when the provider supplies them
   ("via I-40 W").
-- No drivable route (e.g., destination on an island) → error state "No drivable route between
-  these places" (FR-23).
+- No drivable route (e.g., destination on an island, or reachable only by ferry) → error
+  state "No drivable route between these places" (FR-23).
 
 **AC:** for the five reference trips in the QA plan (e.g., Dallas → Denver, Chicago → Atlanta,
 Los Angeles → Phoenix), 3 routes show, pairwise overlap < 90%; a mocked provider returning 1
@@ -494,7 +497,7 @@ Mobile checks: Chrome DevTools 4× CPU throttle and a mid-range phone.
 | NFR-R2 | Cache (normalized keys, rule.md §8). TTLs: weather 30 min, geocoding 24 h (or shorter if a provider's terms require). **Routing results are not cached server-side** (TomTom terms forbid shared caching); the browser holds the route set and sends it back for re-scoring. Duplicate points fetched once. |
 | NFR-R3 | Partial weather failure degrades to UNKNOWN, never a failed search (FR-11). |
 | NFR-R4 | Per-IP limit on our API (e.g., 30 searches / 10 min) → `429` with retry-after, to protect free-tier quotas. Upstream quota exhaustion → `503` with a stable code. |
-| NFR-R5 | Free-tier budget per search: ≤ 5 routing calls, weather fetched in batched/concurrent requests; ≥ 25 fully cold reference searches/day on the free tier (weather is billed per location, ARCHITECTURE §4.1); warm or overlapping searches cost 0 weather calls; an optional `OPEN_METEO_API_KEY` lifts the limits. Geocoding allows ≥ 200 searches/day; routing ≥ 160/day on TomTom's free tier (20,000 requests/month at 4 calls a search: about 166), traded for the NFR-P3 latency bound (ARCHITECTURE ADR-13, amended 2026-12-06); a paid TomTom key lifts it without code changes. |
+| NFR-R5 | Free-tier budget per search: ≤ 5 routing requests (retries included), weather fetched in batched/concurrent requests; ≥ 25 fully cold reference searches/day on the free tier (weather is billed per location, ARCHITECTURE §4.1); warm or overlapping searches cost 0 weather calls; an optional `OPEN_METEO_API_KEY` lifts the limits. Geocoding allows ≥ 200 searches/day; routing ≥ 160/day on TomTom's free tier (20,000 requests/month at 4 calls a search: about 166), traded for the NFR-P3 latency bound (ARCHITECTURE ADR-13, amended 2026-12-06); a paid TomTom key lifts it without code changes. |
 | NFR-R6 | Hosted app answers the first request after idle within 10 s (no long free-tier cold start during review). |
 | NFR-R7 | Health endpoint reports backend up and which upstreams are configured. |
 
@@ -555,7 +558,7 @@ CORS limited to the frontend origin. No user data stored beyond caches; no PII i
 | S4 | Results | Verdict, 3 route cards, selected route detail + checkpoint table, map with routes/checkpoints/heatmap, slider, legend. |
 | S5 | No Travel | S4 plus No Travel badges; if all routes: top warning and "Least risk" label (FR-15). |
 | S6 | Partial data | S4 plus banner "Weather missing for N checkpoints (X mi). Shown as UNKNOWN."; low-confidence badge if > 10%. |
-| S7 | Fewer than 3 routes | S4 with "Only N distinct routes exist" notice. |
+| S7 | Fewer than 3 routes | S4 with the FR-06 notice: "Only N distinct routes exist" or "Showing the N routes found in time; more may exist." |
 | S8 | Error | Specific message + retry per FR-24; inputs kept; previous results kept if any. |
 | S9 | Stale | Previous results dimmed, "Inputs changed — Update routes". |
 | S10 | Recorded scenario | S4 with persistent "Recorded weather — not live" label (FR-25). |
@@ -652,7 +655,7 @@ answered otherwise.
 | A-14 | How are miles attributed to checkpoints? | Assumption | **Nearest checkpoint** (half-gap each side); documented in README. |
 | A-15 | Numeric scale for "average risk"? | Assumption | **LOW 0 … NO_TRAVEL 4**, mile-weighted over known miles. |
 | A-16 | How does UNKNOWN affect ranking? | Decided | **Excluded from all keys**; a route with undefined average risk (all UNKNOWN) sorts last; low-confidence flag at > 10% UNKNOWN on any route; recommendation withheld if all UNKNOWN; worse coverage on the winner is always stated in the explanation (FR-14). |
-| A-17 | What if the provider gives < 3 routes? | Assumption | **Via-point candidates, then honest "only N"** (FR-06); never duplicates. |
+| A-17 | What if the provider gives < 3 routes? | Assumption | **Via-point candidates, then an honest notice** (FR-06): "only N exist" only when every routing call answered, otherwise "the N found in time; more may exist"; never duplicates. |
 | A-18 | Truck vs car routing profile? | Decided | **Truck profile with a fixed 80,000 lb gross weight** (a fully loaded tractor-trailer), so the routes are valid for any accepted cargo and never change with load. Load weight affects risk only. Documented in the README (ARCHITECTURE §9 C-3). |
 | A-19 | Is No Travel ranked before Severe? | Decided | Settled in rule.md §7 (yes). |
 | A-20 | What truck dimensions are routes computed for? | Assumption | **A tractor with a 53 ft semitrailer: 72 ft long, 8 ft 6 in wide, 13 ft 6 in high** (21.95 × 2.59 × 4.11 m), fixed like the weight (A-18). Source: FHWA, *Federal Size Regulations for Commercial Motor Vehicles* (FHWA-HOP-04-022), https://ops.fhwa.dot.gov/freight/publications/size_regs_final_rpt/index.htm. Width is the federal 102 in limit on the National Network. There is no federal height limit; most states allow 13 ft 6 in to 14 ft, and we take the lowest, so routes avoid every bridge a legal truck might not clear. Most states allow a 53 ft semitrailer without a permit. There is no federal overall length limit for a tractor-semitrailer, so 72 ft is our estimate: the 53 ft trailer plus about 19 ft for a sleeper tractor and the coupling gap. Each value errs towards the larger truck, so a route that fits it fits a typical rig. |
