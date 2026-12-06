@@ -1,0 +1,286 @@
+{
+ "results": [
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "New York",
+   "county": "Kings County",
+   "city": "New York",
+   "suburb": "Brooklyn",
+   "name": "New York",
+   "other_names": {
+    "name": "Brooklyn",
+    "name:de": "Brooklyn",
+    "name:en": "Brooklyn",
+    "name:he": "\u05d1\u05e8\u05d5\u05e7\u05dc\u05d9\u05df",
+    "name:hr": "Brooklyn",
+    "name:ko": "\ube0c\ub8e8\ud074\ub9b0",
+    "name:ru": "\u0411\u0440\u0443\u043a\u043b\u0438\u043d",
+    "name:sr": "\u0411\u0440\u0443\u043a\u043b\u0438\u043d",
+    "name:kaa": "Bruklin",
+    "name:sr-Latn": "Bruklin",
+    "name:zh-Hans": "\u5e03\u9c81\u514b\u6797\u533a",
+    "name:zh-Hant": "\u5e03\u9b6f\u514b\u6797\u5340",
+    "_place_name:el": "\u039c\u03c0\u03c1\u03bf\u03cd\u03ba\u03bb\u03b9\u03bd",
+    "_place_short_name": "BK"
+   },
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "NY",
+   "iso3166_2": "US-NY",
+   "lon": -73.9497211,
+   "lat": 40.6526006,
+   "population": 2736074,
+   "result_type": "suburb",
+   "formatted": "Brooklyn, New York, NY, United States of America",
+   "address_line1": "Brooklyn",
+   "address_line2": "New York, NY, United States of America",
+   "category": "administrative",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "87G8M332+24",
+   "plus_code_short": "M332+24 New York, Kings County, United States",
+   "rank": {
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "518e34023bc87c52c059cc2c9d6a88534440f00101f90166e2930000000000c002059203084e657720596f726b",
+   "bbox": {
+    "lon1": -74.056688,
+    "lat1": 40.550339,
+    "lon2": -73.832945,
+    "lat2": 40.739434
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Ohio",
+   "county": "Cuyahoga County",
+   "city": "Brooklyn",
+   "postcode": "44144",
+   "name": "Brooklyn",
+   "other_names": {
+    "name": "Brooklyn",
+    "name:en": "Brooklyn",
+    "_place_name:en": "Brooklyn"
+   },
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "OH",
+   "iso3166_2": "US-OH",
+   "lon": -81.7405559,
+   "lat": 41.439754,
+   "population": 11022,
+   "result_type": "city",
+   "county_code": "CUY",
+   "formatted": "Brooklyn, OH 44144, United States of America",
+   "address_line1": "Brooklyn",
+   "address_line2": "Brooklyn, OH 44144, United States of America",
+   "category": "administrative",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "86HWC7Q5+WQ",
+   "plus_code_short": "Q5+WQ, 44144 Brooklyn, United States",
+   "rank": {
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "5108d79244656f54c0598124ecdb49b84440f00101f90168c7020000000000c0020892030842726f6f6b6c796e",
+   "bbox": {
+    "lon1": -81.769655,
+    "lat1": 41.418406,
+    "lon2": -81.7285247,
+    "lat2": 41.4625173
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Ohio",
+   "county": "Cuyahoga County",
+   "city": "Brooklyn",
+   "name": "Brooklyn",
+   "other_names": {
+    "name": "Brooklyn",
+    "name:en": "Brooklyn",
+    "_place_name:en": "Brooklyn"
+   },
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "OH",
+   "iso3166_2": "US-OH",
+   "lon": -81.7405559,
+   "lat": 41.439754,
+   "population": 11001,
+   "result_type": "city",
+   "county_code": "CUY",
+   "formatted": "Brooklyn, OH, United States of America",
+   "address_line1": "Brooklyn, OH",
+   "address_line2": "United States of America",
+   "category": "administrative",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "86HWC7Q5+WQ",
+   "plus_code_short": "Q5+WQ Brooklyn, Cuyahoga County, United States",
+   "rank": {
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "5108d79244656f54c0598124ecdb49b84440f00101f90168c7020000000000c0020892030842726f6f6b6c796e",
+   "bbox": {
+    "lon1": -81.769655,
+    "lat1": 41.418406,
+    "lon2": -81.7285247,
+    "lat2": 41.4625173
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Connecticut",
+   "county": "Northeastern Connecticut Planning Region",
+   "city": "Brooklyn",
+   "name": "Brooklyn",
+   "other_names": {
+    "name": "Brooklyn",
+    "name:en": "Brooklyn",
+    "_place_name:en": "Brooklyn"
+   },
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "CT",
+   "iso3166_2": "US-CT",
+   "lon": -71.9497957,
+   "lat": 41.7881541,
+   "population": 8450,
+   "result_type": "city",
+   "formatted": "Brooklyn, CT, United States of America",
+   "address_line1": "Brooklyn, CT",
+   "address_line2": "United States of America",
+   "category": "administrative",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "87HCQ3Q2+73",
+   "rank": {
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "516958e773c9fc51c059aadac93be2e44440f00101f9016da6a80000000000c0020892030842726f6f6b6c796e",
+   "bbox": {
+    "lon1": -72.0229736,
+    "lat1": 41.7422357,
+    "lon2": -71.8858197,
+    "lat2": 41.8268003
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Connecticut",
+   "county": "Northeastern Connecticut Planning Region",
+   "city": "Brooklyn",
+   "postcode": "06234",
+   "name": "Brooklyn",
+   "other_names": {
+    "name": "Brooklyn",
+    "name:en": "Brooklyn",
+    "_place_name:en": "Brooklyn"
+   },
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "CT",
+   "iso3166_2": "US-CT",
+   "lon": -71.9497957,
+   "lat": 41.7881541,
+   "population": 8450,
+   "result_type": "city",
+   "formatted": "Brooklyn, CT 06234, United States of America",
+   "address_line1": "Brooklyn",
+   "address_line2": "Brooklyn, CT 06234, United States of America",
+   "category": "administrative",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "87HCQ3Q2+73",
+   "rank": {
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "516958e773c9fc51c059aadac93be2e44440f00101f9016da6a80000000000c0020892030842726f6f6b6c796e",
+   "bbox": {
+    "lon1": -72.0229736,
+    "lat1": 41.7422357,
+    "lon2": -71.8858197,
+    "lat2": 41.8268003
+   }
+  }
+ ],
+ "query": {
+  "text": "brooklyn",
+  "parsed": {
+   "district": "brooklyn",
+   "expected_type": "unknown"
+  },
+  "categories": []
+ }
+}

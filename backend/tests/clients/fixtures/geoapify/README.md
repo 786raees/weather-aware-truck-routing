@@ -11,6 +11,7 @@ the request URL (and its `apiKey`) is not part of a response.
 | `honolulu.json` | `honolulu` | `countrycode:us` only | US results outside the lower 48, to prove the client drops them |
 | `toronto.json` | `toronto` | none | Canadian results inside the lower-48 rectangle mixed with Toronto, IA and KS |
 | `boston_tx.json`, `tijuana.json`, `1600_pennsylvania.json` | `boston tx`, `tijuana`, `1600 pennsylvania` | lower-48 | labels: `formatted` names the enclosing town ("Boston, New Boston, TX") or hides the place ("San Diego, CA" for Tijuana River Valley); points of interest; street addresses |
+| `brooklyn.json` | `brooklyn` | lower-48 | a suburb whose `name` is its parent city ("New York"); the same Ohio and Connecticut towns twice at identical coordinates |
 | `new_york.json`, `texas.json` | the state | lower-48 | a whole state comes back as one `result_type: state` result |
 
 Place data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)

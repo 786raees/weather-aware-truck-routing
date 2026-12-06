@@ -24,8 +24,11 @@ PARAMS: Final = {
     "limit": str(MAX_RESULTS),
     "format": "json",
 }
-# Geoapify `result_type`s that name a settlement or area: labelled "{name}, {state}".
-AREA_TYPES: Final = frozenset({"city", "suburb", "district", "county"})
+# Parts of a city: Geoapify's `name` is the parent city ("New York" for Brooklyn), so their
+# own name comes from the field named after the type (`suburb`, `district`).
+SUB_AREA_TYPES: Final = frozenset({"suburb", "district"})
+# Geoapify `result_type`s that name a settlement or area: labelled "{title}, {state}".
+AREA_TYPES: Final = frozenset({"city", "county"}) | SUB_AREA_TYPES
 # A state's or country's centroid is not a trip end.
 DROPPED_TYPES: Final = frozenset({"state", "country"})
 
@@ -43,13 +46,23 @@ class Place:
     lon: float
 
 
+def _title(result: Any) -> str:  # noqa: ANN401 - untrusted JSON
+    """The place's own name: "Brooklyn", "Chicago", "1600 Pennsylvania Avenue"."""
+    kind = result.get("result_type")
+    if kind in SUB_AREA_TYPES:
+        return result.get(kind) or result["address_line1"]
+    if kind in AREA_TYPES:
+        return result.get("name") or result["address_line1"]
+    return result["address_line1"]  # street addresses have no `name`
+
+
 def _label(result: Any) -> str:  # noqa: ANN401 - untrusted JSON
     # `formatted` can lead with a township or hide the place's own name
     # ("South Chicago Township, Chicago, IL"; "San Diego, CA" for Tijuana River Valley).
     if result.get("result_type") in AREA_TYPES:
-        parts = [result.get("name") or result["address_line1"], result.get("state_code")]
+        parts = [_title(result), result.get("state_code")]
     else:  # an address or a point of interest: "1600 Pennsylvania Avenue, Orlando, FL"
-        parts = [result["address_line1"], result.get("city"), result.get("state_code")]
+        parts = [_title(result), result.get("city"), result.get("state_code")]
     kept: list[str] = []
     for part in parts:
         if part and part not in kept:  # "Old Boston, Old Boston, TX" -> "Old Boston, TX"
@@ -68,7 +81,7 @@ def _place(result: Any) -> Place | None:  # noqa: ANN401 - untrusted JSON, check
     return Place(
         id=f"geoapify:{result['place_id']}",
         label=_label(result),
-        name=result.get("name") or result["address_line1"],  # street addresses have no name
+        name=_title(result),
         region=result.get("state_code", ""),
         lat=lat,
         lon=lon,

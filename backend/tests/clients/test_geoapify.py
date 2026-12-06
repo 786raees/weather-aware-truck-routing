@@ -103,6 +103,8 @@ def test_no_more_than_five_places_even_if_more_come_back(respx_mock: respx.MockR
         ("boston tx", ["Boston, TX, USA", "New Boston, TX, USA", "New Boston, TX, USA"]),
         # `formatted` hid the place's own name: "San Diego, CA".
         ("tijuana", ["Tijuana River Valley, CA, USA", "Tijuana River Valley, CA, USA"]),
+        # A suburb's `name` is its parent city ("New York" for Brooklyn).
+        ("brooklyn", ["Brooklyn, NY, USA"]),
         # Addresses keep the street and the city.
         ("1600 pennsylvania", ["1600 Pennsylvania Avenue, Palm Harbor, FL, USA"]),
     ],
@@ -115,6 +117,20 @@ def test_labels_name_the_place_itself(
     got = [p.label for p in search(query)]
 
     assert got[: len(labels)] == labels
+
+
+def test_a_suburb_is_named_after_itself_not_its_city(respx_mock: respx.MockRouter) -> None:
+    recorded(respx_mock, "brooklyn")
+
+    first = search("brooklyn")[0]
+
+    assert (first.name, first.label) == ("Brooklyn", "Brooklyn, NY, USA")
+
+
+def test_a_chicago_suburb_keeps_its_own_name(respx_mock: respx.MockRouter) -> None:
+    recorded(respx_mock, "chicago")  # result 4 is the suburb Chicago Lawn
+
+    assert search("chicago")[3].label == "Chicago Lawn, IL, USA"
 
 
 def test_a_point_of_interest_named_like_its_town_is_not_repeated(
