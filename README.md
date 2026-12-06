@@ -7,8 +7,10 @@ site on one origin.
 
 Live: **https://truckwx.vercel.app** (health: `/api/v1/health`).
 
-Status: scaffolding (STORY-01). The live URL, architecture summary, external APIs and risk
-rules are added by the stories that build them. Design details: [ARCHITECTURE.md](ARCHITECTURE.md);
+Status: the deploy skeleton is live (STORY-02): the SPA shell and `/api/v1/health` run on
+Vercel, and the risk domain is built (STORY-03, STORY-04). Search, map and heatmap are not
+built yet. The architecture summary, external APIs and the rest of the rules are added by
+the stories that build them. Design details: [ARCHITECTURE.md](ARCHITECTURE.md);
 requirements: [PRD.md](PRD.md); project rules: [rule.md](rule.md).
 
 ## Quick start
@@ -87,12 +89,15 @@ project. `VITE_*` values are compiled into the public bundle, so they never hold
 
 The app runs on **Vercel Hobby** (free, no card) as one project at
 https://truckwx.vercel.app. `vercel.json` builds the SPA into static output and runs Django
-as one Python function (`api/index.py`) for every `/api/` path; every other path falls back
-to `index.html`. Same origin, so no CORS. Details: ARCHITECTURE §7.1.
+as one Python function (`api/index.py`) for `/api` and every `/api/` path. Any other path
+that is not a built file falls back to `index.html`, except a missing `/assets/*` file,
+which is a plain 404. Same origin, so no CORS. Details: ARCHITECTURE §7.1.
 
-- **Auto-deploy:** the CI `deploy` job runs on a push to `main` only after the backend,
-  frontend, e2e and rules jobs pass, so a red `main` never deploys. It runs
-  `vercel pull`, `vercel build --prod` and `vercel deploy --prebuilt --prod`, then
+- **Auto-deploy:** the CI `deploy` job runs only after the backend, frontend, e2e and rules
+  jobs pass, so a red `main` never deploys. On every push it runs `vercel pull` and
+  `vercel build --prod` and fails unless the build used Python 3.12 and the function
+  payload is under Vercel's 500 MB Python limit (47.3 MB now). On `main` it then runs
+  `vercel deploy --prebuilt --prod` and
   `node frontend/scripts/smoke-deploy.mjs https://truckwx.vercel.app`. Vercel's Git
   integration is off. Repo secrets: `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`.
 - **Requirements:** a Vercel Hobby account with the GitHub account that authors the commits
@@ -110,10 +115,10 @@ to `index.html`. Same origin, so no CORS. Details: ARCHITECTURE §7.1.
 - **Python dependencies:** the function installs `api/requirements.txt`, exported from the
   lock. After changing backend dependencies, run
   `uv export --frozen --no-dev --no-emit-project -o ../api/requirements.txt` in `backend/`;
-  CI fails if the file drifts.
+  CI fails if the file drifts. Python 3.12 is pinned for Vercel in `api/.python-version`.
 - **Smoke check:** `node frontend/scripts/smoke-deploy.mjs <url>` checks the SPA shell, the
-  SPA fallback, `/api/v1/health`, the JSON 404 for unknown API paths and the immutable,
-  compressed hashed assets.
+  SPA fallback, `/api/v1/health`, the JSON 404 for unknown API paths, the plain 404 for a
+  missing asset and the immutable, compressed hashed assets.
 - **Cold start (NFR-R6):** an idle function starts a fresh instance on the next request.
   Measured 2026-12-06 from Pakistan after 21 min 40 s with no traffic: the first
   `GET /api/v1/health` took 1.46 s, and the next one 0.53 s (target < 10 s).
