@@ -71,6 +71,32 @@ a new load or interval never calls the routing API.
     `/assessments` for Dallas → Denver, 25 mi, cold cache: assessments ≤ 1.5 s p50 over 5 runs
     with fresh departures; changing load returns in ≤ 1 s (NFR-P5).
 
+## Verification
+
+- AC 1: Dallas → Denver cannot be a 612 mi route (the straight line alone is about 663 mi),
+  so the reference fixture's routes are 720.6, 728.8 and 836.0 mi and AC 1 checks their
+  checkpoint counts against `mile_marks`, ETAs, arrival and offsets. The 26-checkpoint case
+  runs on a 612 mi route (`tests/services/test_assessment.py`) and on the 603.2 mi route A of
+  the `partial` fixture (Denver → Kansas City), where AC 5's 3 UNKNOWN of 26 also live.
+- AC 13, local live run (2026-12-06, before review): in-process Django test client on this
+  machine with the real `TOMTOM_API_KEY`, against live TomTom and Open-Meteo,
+  `backend/scripts/measure_assessments.py`, Dallas → Denver at 25 mi, weather cache emptied
+  before each run, fresh departures, runs a minute apart. Server time (`Server-Timing`):
+
+  | Run | /routes | /assessments cold | load change | interval 25 → 10 |
+  |---|---|---|---|---|
+  | 1 | 2.76 s (3 routes) | 1.79 s | 0.03 s | 1.32 s |
+  | 2 | 2.77 s (3 routes) | 1.17 s | 0.03 s | 1.08 s |
+  | 3 | 2.74 s (3 routes) | 1.50 s | 0.03 s | 1.17 s |
+  | 4 | 2.86 s (2 routes) | 1.14 s | 0.02 s | 0.83 s |
+  | 5 | 2.75 s (3 routes) | 1.06 s | 0.03 s | 1.13 s |
+
+  p50: cold `/assessments` 1.17 s (target 1.5 s), load change 0.03 s (target 1 s),
+  interval change 1.13 s (target 3 s), `/routes` + cold `/assessments` 3.99 s (NFR-P4's 6 s
+  also covers `/heatmap`, which runs alongside). No checkpoint was UNKNOWN. The same run on
+  the deployed app waits for the merge: only `main` deploys, and the deployment has no
+  `/routes` before STORY-08 is merged.
+
 ## Design acceptance
 
 n/a: no UI. (The design director reviews `driver_text` and explanation wording in STORY-16.)
