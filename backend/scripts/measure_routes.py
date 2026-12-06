@@ -80,8 +80,8 @@ def server_ms(header: str) -> float | None:
 
 
 def measure(post: Post) -> list[float]:
-    print("| Trip | Status | Routes | Server (s) | Wall (s) | Payload (KB raw / gzip) |")
-    print("|---|---|---|---|---|---|")
+    print("| Trip | Status | Routes | Notice or error | Server (s) | Wall (s) | KB raw / gzip |")
+    print("|---|---|---|---|---|---|---|")
     server_times = []
     for name, ((o_lat, o_lon), (d_lat, d_lon)) in TRIPS.items():
         trip = {
@@ -94,10 +94,13 @@ def measure(post: Post) -> list[float]:
         server = server_ms(timing)
         if server is not None:
             server_times.append(server / 1000)
-        routes = len(json.loads(body).get("routes", [])) if status == 200 else "-"
+        answer = json.loads(body)
+        routes = len(answer.get("routes", [])) if status == 200 else "-"
+        said = answer.get("notice") if status == 200 else answer.get("error")
+        code = said["code"] if said else "-"
         shown = f"{server / 1000:.2f}" if server is not None else "-"
         sizes = f"{len(body) // 1024} / {len(gzip.compress(body)) // 1024}"
-        print(f"| {name} | {status} | {routes} | {shown} | {wall:.2f} | {sizes} |")
+        print(f"| {name} | {status} | {routes} | {code} | {shown} | {wall:.2f} | {sizes} |")
     return server_times
 
 
