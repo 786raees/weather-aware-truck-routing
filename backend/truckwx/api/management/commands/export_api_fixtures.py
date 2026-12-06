@@ -1,8 +1,11 @@
 """Write the frontend's API fixtures from the real pipeline (`--check` compares instead).
 
-Each scenario in `tests/api/scenarios.py` runs `/routes` and then `/assessments` through
-the real views, services and clients, with TomTom and Open-Meteo answered at the httpx
-transport from hand-built routes and edited recorded forecasts, and the clock frozen. The
+Each scenario in `tests/api/scenarios.py` runs `/routes`, then `/assessments` and
+`/heatmap`, through the real views, services and clients, with TomTom and Open-Meteo
+answered at the httpx transport from hand-built routes and edited recorded forecasts, and
+the clock frozen. A heatmap the weather quota refuses (the long trip's checkpoints and
+nodes do not fit one free-tier minute) is asked again after its `Retry-After`, as the
+browser does, so every fixture holds the heatmap the user ends up seeing. The
 frontend tests read the responses from `frontend/src/test/fixtures/api/<name>.json`, so
 they always match what the backend sends. A development tool: it needs the dev
 dependencies (respx) and is run with the test settings:
@@ -29,8 +32,22 @@ UPSTREAMS: Final = {
 }
 
 
-def _post(client: Client, path: str, data: dict[str, Any]) -> Any:  # noqa: ANN401 - JSON
+class _QuotaClock:
+    """`time` for the quota guard: one fixed instant, moved on by hand, so the minute window
+    a fixture is made in cannot change it."""
+
+    def __init__(self, now: float) -> None:
+        self.now = now
+
+    def time(self) -> float:
+        return self.now
+
+
+def _post(client: Client, path: str, data: dict[str, Any], clock: _QuotaClock) -> Any:  # noqa: ANN401 - JSON
     response = client.post(path, data, content_type="application/json")
+    if response.status_code == 503:  # quota: wait as asked, then the browser's one retry
+        clock.now += response.json()["error"]["details"]["retry_after_s"]
+        response = client.post(path, data, content_type="application/json")
     if response.status_code != 200:
         raise CommandError(f"{path} answered {response.status_code}: {response.content[:300]!r}")
     return response.json()
@@ -41,11 +58,13 @@ def render(name: str) -> str:
     # Test helpers and respx are dev dependencies: imported only when the command runs.
     from tests.api.scenarios import NOW, SCENARIOS, mocked_upstreams
     from tests.conftest import JoiningExecutor
-    from truckwx.services import routes
+    from truckwx.services import quota, routes
 
     scenario = SCENARIOS[name]
     cache.clear()  # weather, quota and throttle state: each scenario starts cold
+    clock = _QuotaClock(NOW.timestamp())
     with (
+        mock.patch.object(quota, "time", clock),
         override_settings(**UPSTREAMS),
         mock.patch("django.utils.timezone.now", return_value=NOW),
         # /routes leaves late via-point calls running; they must finish inside the mocks.
@@ -53,11 +72,13 @@ def render(name: str) -> str:
         mocked_upstreams(scenario),
     ):
         client = Client(HTTP_HOST="localhost")
-        found = _post(client, "/api/v1/routes", scenario.routes_request())
+        found = _post(client, "/api/v1/routes", scenario.routes_request(), clock)
+        routes_set = found["routes"]
         assessed = _post(
-            client, "/api/v1/assessments", scenario.assessments_request(found["routes"])
+            client, "/api/v1/assessments", scenario.assessments_request(routes_set), clock
         )
-    fixture = {"routes": found, "assessments": assessed}
+        heatmap = _post(client, "/api/v1/heatmap", scenario.heatmap_request(routes_set), clock)
+    fixture = {"routes": found, "assessments": assessed, "heatmap": heatmap}
     return json.dumps(fixture, ensure_ascii=False, separators=(",", ":")) + "\n"
 
 
