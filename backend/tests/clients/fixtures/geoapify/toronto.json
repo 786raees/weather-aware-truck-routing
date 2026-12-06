@@ -1,0 +1,248 @@
+{
+ "results": [
+  {
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "name": "Toronto",
+   "other_names": {
+    "name:ar": "\u062a\u0648\u0631\u0648\u0646\u062a\u0648",
+    "name:bn": "\u099f\u09cb\u09b0\u09cb\u0982\u099f\u09cb",
+    "name:el": "\u03a4\u03bf\u03c1\u03cc\u03bd\u03c4\u03bf",
+    "name:fa": "\u062a\u0648\u0631\u0646\u062a\u0648",
+    "name:he": "\u05d8\u05d5\u05e8\u05d5\u05e0\u05d8\u05d5",
+    "name:hi": "\u091f\u094a\u0930\u094a\u0902\u091f\u094b",
+    "name:hy": "\u054f\u0578\u0580\u0578\u0576\u057f\u0578",
+    "name:ja": "\u30c8\u30ed\u30f3\u30c8",
+    "name:kn": "\u0c9f\u0cca\u0cb0\u0cca\u0c82\u0c9f\u0ccb",
+    "name:ko": "\ud1a0\ub860\ud1a0",
+    "name:mr": "\u091f\u094a\u0930\u094a\u0902\u091f\u094b",
+    "name:oj": "Gichi Kiiwenging",
+    "name:pa": "\u0a1f\u0a4b\u0a30\u0a3e\u0a02\u0a1f\u0a4b",
+    "name:ps": "\u067c\u0648\u0631\u0646\u067c\u0648",
+    "name:ru": "\u0422\u043e\u0440\u043e\u043d\u0442\u043e",
+    "name:ta": "\u0b9f\u0bca\u0bb0\u0bca\u0ba3\u0bcd\u0b9f\u0bcb",
+    "name:ug": "\u062a\u0648\u0631\u0648\u0646\u062a\u0648",
+    "name:uk": "\u0422\u043e\u0440\u043e\u043d\u0442\u043e",
+    "name:ur": "\u0679\u0648\u0631\u0627\u0646\u0679\u0648",
+    "name:azb": "\u062a\u0648\u0631\u0648\u0646\u062a\u0648",
+    "name:cay": "Tg\u00e1\u01eb:do\u02c0",
+    "name:ckb": "\u062a\u06c6\u0631\u0646\u062a\u06c6",
+    "name:grc": "\u03a4\u03bf\u03c1\u03cc\u03bd\u03c4\u03bf\u03bd",
+    "name:hyw": "\u0539\u0578\u0580\u0578\u0576\u0569\u0585",
+    "name:kmr": "\u062a\u06c6\u0631\u06c6\u0646\u062a\u06c6",
+    "name:moh": "Ater\u00f3n:to",
+    "name:ono": "Tg\u00e1\u0119do\u0294",
+    "name:pnb": "\u0679\u0648\u0631\u0646\u0679\u0648",
+    "name:az-Arab": "\u062a\u0648\u0631\u0648\u0646\u062a\u0648",
+    "name:kk-Arab": "\u062a\u0648\u0631\u0648\u0646\u062a\u0648",
+    "name:zh-Hans": "\u591a\u4f26\u591a",
+    "name:zh-Hant": "\u591a\u502b\u591a",
+    "name:kab-Arab": "\u062a\u0648\u0631\u0648\u0646\u062a\u0648",
+    "official_name": "City of Toronto",
+    "name:ga": "Toront\u00f3",
+    "name:sr": "\u0422\u043e\u0440\u043e\u043d\u0442\u043e",
+    "name:wal": "Torontto",
+    "official_name:ar": "\u0645\u062f\u064a\u0646\u0629 \u062a\u0648\u0631\u0648\u0646\u062a\u0648",
+    "official_name:ku": "Bajar\u00ea Toronto",
+    "official_name:ur": "\u0679\u0648\u0631\u0627\u0646\u0679\u0648 \u06a9\u0627 \u0634\u06c1\u0631",
+    "official_name:ckb": "\u0634\u0627\u0631\u06cc \u062a\u06c6\u0631\u0646\u062a\u06c6",
+    "alt_name:ono": "Th\u00e1\u0119\ua78fdo\u0294"
+   },
+   "country": "Canada",
+   "country_code": "ca",
+   "state": "Ontario",
+   "county": "Golden Horseshoe",
+   "city": "Toronto",
+   "iso3166_2": "CA-ON",
+   "lon": -79.3839347,
+   "lat": 43.6534817,
+   "state_code": "ON",
+   "result_type": "city",
+   "formatted": "Toronto, ON, Canada",
+   "address_line1": "Toronto, ON",
+   "address_line2": "Canada",
+   "category": "administrative",
+   "timezone": {
+    "name": "America/Toronto",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "87M2MJ38+9C",
+   "plus_code_short": "MJ38+9C Toronto, Golden Horseshoe, Canada",
+   "rank": {
+    "importance": 0.775502540536438,
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "512c13d96292d853c0596a04d149a5d34540f00101f90173f2040000000000c00208920307546f726f6e746f",
+   "bbox": {
+    "lon1": -79.6392832,
+    "lat1": 43.5796082,
+    "lon2": -79.1132193,
+    "lat2": 43.8554425
+   }
+  },
+  {
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "name": "Toronto",
+   "country": "United States",
+   "country_code": "us",
+   "state": "Iowa",
+   "county": "Clinton County",
+   "city": "Toronto",
+   "iso3166_2": "US-IA",
+   "lon": -90.8640346,
+   "lat": 41.9048584,
+   "state_code": "IA",
+   "result_type": "city",
+   "county_code": "CLI",
+   "formatted": "Toronto, IA, United States of America",
+   "address_line1": "Toronto, IA",
+   "address_line2": "United States of America",
+   "category": "administrative",
+   "timezone": {
+    "name": "America/Chicago",
+    "offset_STD": "-06:00",
+    "offset_DST": "-05:00",
+    "offset_STD_seconds": -21600,
+    "offset_DST_seconds": -18000,
+    "abbreviation_STD": "CST",
+    "abbreviation_DST": "CDT"
+   },
+   "plus_code": "86HFW43P+W9",
+   "rank": {
+    "importance": 0.46273079324442745,
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "513267c7574cb756c05965c16966d2f34440f00101f9019df5010000000000c00208920307546f726f6e746f",
+   "bbox": {
+    "lon1": -90.8672568,
+    "lat1": 41.8987461,
+    "lon2": -90.8594528,
+    "lat2": 41.9065584
+   }
+  },
+  {
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "name": "Toronto",
+   "country": "United States",
+   "country_code": "us",
+   "state": "Kansas",
+   "county": "Woodson County",
+   "city": "Toronto",
+   "iso3166_2": "US-KS",
+   "lon": -95.9491562,
+   "lat": 37.7989253,
+   "state_code": "KS",
+   "result_type": "city",
+   "county_code": "WO",
+   "formatted": "Toronto, KS, United States of America",
+   "address_line1": "Toronto, KS",
+   "address_line2": "United States of America",
+   "category": "administrative",
+   "timezone": {
+    "name": "America/Chicago",
+    "offset_STD": "-06:00",
+    "offset_DST": "-05:00",
+    "offset_STD_seconds": -21600,
+    "offset_DST_seconds": -18000,
+    "abbreviation_STD": "CST",
+    "abbreviation_DST": "CDT"
+   },
+   "plus_code": "8696Q3X2+H8",
+   "rank": {
+    "importance": 0.4338135699802763,
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51ec72a5f9befc57c05937b9292f43e64240f00101f9018dfa010000000000c00208920307546f726f6e746f",
+   "bbox": {
+    "lon1": -95.956873,
+    "lat1": 37.792721,
+    "lon2": -95.9412801,
+    "lat2": 37.803752
+   }
+  },
+  {
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "name": "Old Toronto",
+   "other_names": {
+    "name:ar": "\u062a\u0648\u0631\u0648\u0646\u062a\u0648 \u0627\u0644\u0642\u062f\u064a\u0645\u0629",
+    "name:el": "\u03a0\u03b1\u03bb\u03b1\u03b9\u03cc \u03a4\u03bf\u03c1\u03cc\u03bd\u03c4\u03bf",
+    "name:he": "\u05d8\u05d5\u05e8\u05d5\u05e0\u05d8\u05d5 \u05d4\u05d9\u05e9\u05e0\u05d4",
+    "name:ur": "\u067e\u0631\u0627\u0646\u0627 \u0679\u0648\u0631\u0627\u0646\u0679\u0648"
+   },
+   "country": "Canada",
+   "country_code": "ca",
+   "state": "Ontario",
+   "county": "Golden Horseshoe",
+   "city": "Toronto",
+   "iso3166_2": "CA-ON",
+   "lon": -79.3801339,
+   "lat": 43.672763,
+   "state_code": "ON",
+   "result_type": "amenity",
+   "formatted": "Old Toronto, Toronto, ON, Canada",
+   "address_line1": "Old Toronto",
+   "address_line2": "Toronto, ON, Canada",
+   "timezone": {
+    "name": "America/Toronto",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "87M2MJF9+4W",
+   "plus_code_short": "MJF9+4W Toronto, Golden Horseshoe, Canada",
+   "rank": {
+    "importance": 0.4220295981021329,
+    "confidence": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "517626231d54d853c059bc7a15191dd64540f00101f901259d2d0000000000c0020192030b4f6c6420546f726f6e746f",
+   "bbox": {
+    "lon1": -79.492821,
+    "lat1": 43.6092404,
+    "lon2": -79.2785104,
+    "lat2": 43.7360196
+   }
+  }
+ ],
+ "query": {
+  "text": "toronto",
+  "parsed": {
+   "city": "toronto",
+   "expected_type": "unknown"
+  },
+  "categories": []
+ }
+}

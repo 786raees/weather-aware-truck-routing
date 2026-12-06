@@ -1,0 +1,233 @@
+{
+ "results": [
+  {
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "name": "Honolulu",
+   "other_names": {
+    "name:ar": "\u0647\u0648\u0646\u0648\u0644\u0648\u0644\u0648",
+    "name:el": "\u03a7\u03bf\u03bd\u03bf\u03bb\u03bf\u03c5\u03bb\u03bf\u03cd",
+    "name:fa": "\u0647\u0648\u0646\u0648\u0644\u0648\u0644\u0648",
+    "name:ko": "\ud638\ub180\ub8f0\ub8e8",
+    "name:ks": "\u06c1\u0648\u0646\u0648\u0644\u0648\u0644\u0648",
+    "name:mi": "Honoruru",
+    "name:ta": "\u0bb9\u0bca\u0ba9\u0bb2\u0bc1\u0bb2\u0bc1",
+    "name:ur": "\u06c1\u0648\u0646\u0648\u0644\u0648\u0644\u0648",
+    "name:zh": "\u6a80\u9999\u5c71",
+    "name:azb": "\u0647\u0648\u0646\u0648\u0644\u0648\u0644\u0648",
+    "name:ckb": "\u0647\u06c6\u0646\u06c6\u0644\u0648\u0644\u0648",
+    "name:gsw": "Honol\u00fcl\u00fc",
+    "name:pnb": "\u06c1\u0648\u0646\u0648\u0644\u0648\u0644\u0648",
+    "alt_name:es": "Honolul\u00fa",
+    "name:zh-Hans": "\u6a80\u9999\u5c71",
+    "name:zh-Hant": "\u6a80\u9999\u5c71",
+    "name:am": "\u1206\u1296\u1209\u1209",
+    "name:be": "\u0413\u0430\u043d\u0430\u043b\u0443\u043b\u0443",
+    "name:bg": "\u0425\u043e\u043d\u043e\u043b\u0443\u043b\u0443",
+    "name:bn": "\u09b9\u09a8\u09c1\u09b2\u09c1\u09b2\u09c1",
+    "name:bo": "\u0f67\u0f7c\u0f0b\u0f53\u0f7c\u0f0b\u0f63\u0f74\u0f0b\u0f63\u0f74\u0f0d",
+    "name:eo": "Honoluluo",
+    "name:ga": "Honol\u00fal\u00fa",
+    "name:he": "\u05d4\u05d5\u05e0\u05d5\u05dc\u05d5\u05dc\u05d5",
+    "name:hi": "\u0939\u094b\u0928\u094b\u0932\u0942\u0932\u0942",
+    "name:ht": "Onloulou",
+    "name:hy": "\u0540\u0578\u0576\u0578\u056c\u0578\u0582\u056c\u0578\u0582",
+    "name:ja": "\u30db\u30ce\u30eb\u30eb",
+    "name:ka": "\u10f0\u10dd\u10dc\u10dd\u10da\u10e3\u10da\u10e3",
+    "name:kn": "\u0cb9\u0cca\u0ca8\u0cca\u0cb2\u0cc1\u0cb2\u0cc1",
+    "name:mk": "\u0425\u043e\u043d\u043e\u043b\u0443\u043b\u0443",
+    "name:ml": "\u0d39\u0d4b\u0d23\u0d4b\u0d32\u0d41\u0d32\u0d41",
+    "name:mn": "\u0425\u043e\u043d\u043e\u043b\u0443\u043b\u0443",
+    "name:mr": "\u0939\u094b\u0928\u094b\u0932\u0941\u0932\u0941",
+    "name:my": "\u101f\u102d\u102f\u1014\u102d\u102f\u101c\u1030\u101c\u1030\u1019\u103c\u102d\u102f\u1037",
+    "name:ne": "\u0939\u094b\u0928\u094b\u0932\u0941\u0932\u0941",
+    "name:or": "\u0b39\u0b28\u0b32\u0b41\u0b32\u0b41",
+    "name:os": "\u0413\u043e\u043d\u043e\u043b\u0443\u043b\u0443",
+    "name:pi": "\u0939\u094b\u0928\u093e\u0932\u0941\u0932\u0941",
+    "name:ps": "\u0647\u0648\u0646\u0648\u0644\u0648\u0644\u0648",
+    "name:ru": "\u0413\u043e\u043d\u043e\u043b\u0443\u043b\u0443",
+    "name:sa": "\u0939\u093e\u0928\u0932\u0942\u0932\u0942",
+    "name:sd": "\u0647\u0648\u0646\u0648\u0644\u0648\u0644\u0648",
+    "name:si": "\u0dc4\u0ddc\u0db1\u0ddc\u0dbd\u0dd4\u0dbd\u0dd4, \u0dc4\u0dc0\u0dcf\u0dba\u0dd2",
+    "name:sr": "\u0425\u043e\u043d\u043e\u043b\u0443\u043b\u0443",
+    "name:tg": "\u04b2\u0443\u043d\u0443\u043b\u0443\u043b\u0443",
+    "name:th": "\u0e42\u0e2e\u0e42\u0e19\u0e25\u0e39\u0e25\u0e39",
+    "name:tt": "\u0413\u043e\u043d\u043e\u043b\u0443\u043b\u0443",
+    "name:uk": "\u0413\u043e\u043d\u043e\u043b\u0443\u043b\u0443",
+    "name:uz": "Gonolulu",
+    "name:yi": "\u05d4\u05d0\u05e0\u05d0\u05dc\u05d5\u05dc\u05d5",
+    "name:zh-Hant-HK": "\u6a80\u9999\u5c71",
+    "name:zh-Hant-TW": "\u6a80\u9999\u5c71",
+    "alt_name:zh-Hans": "\u706b\u5974\u9c81\u9c81",
+    "alt_name:zh-Hant": "\u706b\u5974\u9b6f\u9b6f",
+    "name:az-Arab": "\u0647\u0648\u0646\u0648\u0644\u0648\u0644\u0648"
+   },
+   "country": "United States",
+   "country_code": "us",
+   "state": "Hawaii",
+   "county": "Honolulu County",
+   "city": "Honolulu",
+   "iso3166_2": "US-HI",
+   "lon": -157.855676,
+   "lat": 21.304547,
+   "state_code": "HI",
+   "result_type": "city",
+   "formatted": "Honolulu, HI, United States of America",
+   "address_line1": "Honolulu, HI",
+   "address_line2": "United States of America",
+   "category": "populated_place",
+   "timezone": {
+    "name": "Pacific/Honolulu",
+    "offset_STD": "-10:00",
+    "offset_DST": "-10:00",
+    "offset_STD_seconds": -36000,
+    "offset_DST_seconds": -36000,
+    "abbreviation_STD": "HST",
+    "abbreviation_DST": "HST"
+   },
+   "plus_code": "73H4843V+RP",
+   "plus_code_short": "3V+RP Honolulu, Honolulu County, United States",
+   "rank": {
+    "importance": 0.6733709368178348,
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "511b7fa2b261bb63c0594c18cdcaf64d3540f00101f901bfd1010000000000c00208920308486f6e6f6c756c75",
+   "bbox": {
+    "lon1": -157.9503569,
+    "lat1": 21.2548159,
+    "lon2": -157.6486277,
+    "lat2": 21.4021936
+   }
+  },
+  {
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "name": "East Honolulu",
+   "other_names": {
+    "name:zh": "\u6771\u6a80\u9999\u5c71",
+    "name:zh-Hans": "\u4e1c\u6a80\u9999\u5c71",
+    "name:zh-Hant": "\u6771\u6a80\u9999\u5c71"
+   },
+   "country": "United States",
+   "country_code": "us",
+   "state": "Hawaii",
+   "county": "Honolulu County",
+   "city": "East Honolulu",
+   "postcode": "96825",
+   "iso3166_2": "US-HI",
+   "lon": -157.7173915,
+   "lat": 21.2891309,
+   "state_code": "HI",
+   "result_type": "city",
+   "formatted": "East Honolulu, HI, United States of America",
+   "address_line1": "East Honolulu",
+   "address_line2": "East Honolulu, HI, United States of America",
+   "category": "populated_place",
+   "timezone": {
+    "name": "Pacific/Honolulu",
+    "offset_STD": "-10:00",
+    "offset_DST": "-10:00",
+    "offset_STD_seconds": -36000,
+    "offset_DST_seconds": -36000,
+    "abbreviation_STD": "HST",
+    "abbreviation_DST": "HST"
+   },
+   "plus_code": "73H477QM+M2",
+   "plus_code_short": "+M2 East Honolulu, Honolulu County, United States",
+   "rank": {
+    "importance": 0.3694915076724792,
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51b5dd04dff4b663c05957c38f7b044a3540f00103f901bd02a12e02000000c0020892030d4561737420486f6e6f6c756c75",
+   "bbox": {
+    "lon1": -157.8773915,
+    "lat1": 21.1291309,
+    "lon2": -157.5573915,
+    "lat2": 21.4491309
+   }
+  },
+  {
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "name": "Kaneohe",
+   "other_names": {
+    "name": "K\u0101ne\u02bbohe",
+    "name:ce": "\u041a\u0430\u043d\u0435\u043e\u0433\u0435",
+    "name:fa": "\u06a9\u0627\u0646\u06cc\u0648\u0647\u06cc",
+    "name:he": "\u05e7\u05d0\u05e0\u05d0\u05d5\u05d4\u05d4",
+    "name:ja": "\u30ab\u30cd\u30aa\u30d8",
+    "name:ko": "\uce74\ub124\uc624\ud5e4",
+    "name:mg": "Honolulu",
+    "name:sr": "\u041a\u0430\u043d\u0435\u043e\u0445\u0435",
+    "name:tt": "\u041a\u0430\u043d\u0435\u043e\u0433\u0435",
+    "name:uk": "\u041a\u0430\u043d\u0435\u043e\u0433\u0435",
+    "name:ur": "\u06a9\u0646\u06cc\u0648\u06c1",
+    "name:zh": "\u5361\u5167\u5967\u8d6b",
+    "name:haw": "K\u0101ne\u02bbohe"
+   },
+   "country": "United States",
+   "country_code": "us",
+   "state": "Hawaii",
+   "county": "Honolulu County",
+   "city": "Kaneohe",
+   "postcode": "96744",
+   "iso3166_2": "US-HI",
+   "lon": -157.804184,
+   "lat": 21.418555,
+   "state_code": "HI",
+   "result_type": "city",
+   "formatted": "Kaneohe, HI, United States of America",
+   "address_line1": "Kaneohe",
+   "address_line2": "Kaneohe, HI, United States of America",
+   "category": "populated_place",
+   "timezone": {
+    "name": "Pacific/Honolulu",
+    "offset_STD": "-10:00",
+    "offset_DST": "-10:00",
+    "offset_STD_seconds": -36000,
+    "offset_DST_seconds": -36000,
+    "abbreviation_STD": "HST",
+    "abbreviation_DST": "HST"
+   },
+   "plus_code": "73H4C59W+C8",
+   "plus_code_short": "C59W+C8 Kaneohe, Honolulu County, United States",
+   "rank": {
+    "importance": 0.4335521303750159,
+    "confidence": 0.5,
+    "confidence_city_level": 0.5,
+    "match_type": "full_match"
+   },
+   "place_id": "51ed7e15e0bbb963c059c993a46b266b3540f00103f901e3dafe0800000000c002089203074b616e656f6865",
+   "bbox": {
+    "lon1": -157.964184,
+    "lat1": 21.258555,
+    "lon2": -157.644184,
+    "lat2": 21.578555
+   }
+  }
+ ],
+ "query": {
+  "text": "honolulu",
+  "parsed": {
+   "city": "honolulu",
+   "expected_type": "unknown"
+  },
+  "categories": []
+ }
+}

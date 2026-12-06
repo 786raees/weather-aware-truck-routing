@@ -1,0 +1,339 @@
+{
+ "results": [
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Colorado",
+   "city": "Denver",
+   "name": "Denver",
+   "other_names": {
+    "name": "Denver",
+    "name:ar": "\u062f\u0646\u0641\u0631",
+    "name:bn": "\u09a1\u09c7\u09a8\u09ad\u09be\u09b0",
+    "name:el": "\u039d\u03c4\u03ad\u03bd\u03b2\u03b5\u03c1",
+    "name:en": "Denver",
+    "name:eo": "Denvero",
+    "name:es": "Denver",
+    "name:fa": "\u062f\u0646\u0648\u0631",
+    "name:hi": "\u0921\u0945\u0928\u0935\u0930",
+    "name:ja": "\u30c7\u30f3\u30d0\u30fc",
+    "name:ko": "\ub374\ubc84",
+    "name:mr": "\u0921\u0947\u0928\u094d\u0935\u094d\u0939\u0930",
+    "name:oc": "Denver",
+    "name:pl": "Denver",
+    "name:ps": "\u0689\u0646\u0648\u0631",
+    "name:ru": "\u0414\u0435\u043d\u0432\u0435\u0440",
+    "name:ta": "\u0b9f\u0bc6\u0ba9\u0bcd\u0bb5\u0bb0\u0bcd",
+    "name:te": "\u0c21\u0c46\u0c28\u0c4d\u0c35\u0c30\u0c4d",
+    "name:uk": "\u0414\u0435\u043d\u0432\u0435\u0440",
+    "name:ur": "\u0688\u06cc\u0646\u0648\u0631",
+    "name:zh": "\u4e39\u4f5b\u53bf / \u4e39\u4f5b\u90e1",
+    "name:dak": "\u1e22eska O\u1e6du\u019ewe",
+    "name:lkt": "\u021eesk\u00e1-Ot\u021f\u00fa\u014bwahe",
+    "name:zh-Hans": "\u4e39\u4f5b\u53bf",
+    "name:zh-Hant": "\u4e39\u4f5b\u90e1",
+    "official_name": "City and County of Denver",
+    "_place_name:am": "\u12f0\u1295\u1268\u122d",
+    "_place_name:be": "\u0414\u044d\u043d\u0432\u0435\u0440",
+    "_place_name:bg": "\u0414\u0435\u043d\u0432\u044a\u0440",
+    "_place_name:bi": "Denver",
+    "_place_name:ce": "\u0414\u0435\u043d\u0432\u0435\u0440",
+    "_place_name:cy": "Denver",
+    "_place_name:ga": "Denver",
+    "_place_name:he": "\u05d3\u05e0\u05d5\u05d5\u05e8",
+    "_place_name:ht": "Denver",
+    "_place_name:hu": "Denver",
+    "_place_name:hy": "\u0534\u0565\u0576\u057e\u0565\u0580",
+    "_place_name:ia": "Denver",
+    "_place_name:id": "Denver",
+    "_place_name:ka": "\u10d3\u10d4\u10dc\u10d5\u10d4\u10e0\u10d8",
+    "_place_name:kk": "\u0414\u0435\u043d\u0432\u0435\u0440",
+    "_place_name:kw": "Denver",
+    "_place_name:ky": "\u0414\u044d\u043d\u0432\u0435\u0440",
+    "_place_name:la": "Denverium",
+    "_place_name:lo": "\u0ec0\u0e94\u0e99\u0ec0\u0ea7\u0eb5",
+    "_place_name:lt": "Denveris",
+    "_place_name:lv": "Denvera",
+    "_place_name:mk": "\u0414\u0435\u043d\u0432\u0435\u0440",
+    "_place_name:ml": "\u0d21\u0d46\u0d7b\u0d35\u0d7c",
+    "_place_name:mn": "\u0414\u0435\u043d\u0432\u0435\u0440",
+    "_place_name:nv": "K\u02bc\u012f\u012fshzh\u00edn\u00ed\u0144l\u012f\u0301",
+    "_place_name:os": "\u0414\u0435\u043d\u0432\u0435\u0440",
+    "_place_name:pa": "\u0a21\u0a48\u0a28\u0a35\u0a30",
+    "_place_name:pi": "\u0921\u0947\u0928\u094d\u092d\u0930",
+    "_place_name:qu": "Denver",
+    "_place_name:sa": "\u0921\u0947\u0928\u094d\u0935\u0930\u094d",
+    "_place_name:sd": "\u068a\u064a\u0646\u0648\u0631",
+    "_place_name:sl": "Denver",
+    "_place_name:sr": "\u0414\u0435\u043d\u0432\u0435\u0440",
+    "_place_name:sw": "Denver",
+    "_place_name:th": "\u0e40\u0e14\u0e19\u0e40\u0e27\u0e2d\u0e23\u0e4c",
+    "_place_name:tt": "\u0414\u0435\u043d\u0432\u0435\u0440",
+    "_place_name:tw": "Denwer",
+    "_place_name:ug": "D\u00e9nw\u00e9r",
+    "_place_name:vo": "Denver",
+    "_place_name:yi": "\u05d3\u05e2\u05e0\u05d5\u05d5\u05e2\u05e8",
+    "_place_name:zh": "\u4e39\u4f5b",
+    "_place_name:ckb": "\u062f\u06ce\u0646\u06a4\u06d5\u0631",
+    "official_name:es": "Ciudad y Condado de Denver",
+    "_place_name:zh-Hans": "\u4e39\u4f5b",
+    "_place_name:zh-Hant": "\u4e39\u4f5b"
+   },
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "CO",
+   "iso3166_2": "US-CO",
+   "lon": -104.984862,
+   "lat": 39.7392364,
+   "population": 715522,
+   "result_type": "city",
+   "formatted": "Denver, CO, United States of America",
+   "address_line1": "Denver, CO",
+   "address_line2": "United States of America",
+   "category": "administrative",
+   "timezone": {
+    "name": "America/Denver",
+    "offset_STD": "-07:00",
+    "offset_DST": "-06:00",
+    "offset_STD_seconds": -25200,
+    "offset_DST_seconds": -21600,
+    "abbreviation_STD": "MST",
+    "abbreviation_DST": "MDT"
+   },
+   "plus_code": "85FQP2Q8+M3",
+   "plus_code_short": "+M3 Denver, Colorado, United States",
+   "rank": {
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51af44a0fa073f5ac059a301614c9fde4340f00101f9010b89150000000000c0020892030644656e766572",
+   "bbox": {
+    "lon1": -105.1098845,
+    "lat1": 39.6143008,
+    "lon2": -104.5996997,
+    "lat2": 39.9142087
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Texas",
+   "county": "Yoakum County",
+   "city": "Denver City",
+   "name": "Denver City",
+   "other_names": {
+    "name": "Denver City",
+    "name:en": "Denver City",
+    "_place_name:en": "Denver City"
+   },
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "TX",
+   "iso3166_2": "US-TX",
+   "lon": -102.8293851,
+   "lat": 32.9679571,
+   "population": 4479,
+   "result_type": "city",
+   "formatted": "Denver City, TX, United States of America",
+   "address_line1": "Denver City, TX",
+   "address_line2": "United States of America",
+   "category": "administrative",
+   "timezone": {
+    "name": "America/Chicago",
+    "offset_STD": "-06:00",
+    "offset_DST": "-05:00",
+    "offset_STD_seconds": -21600,
+    "offset_DST_seconds": -18000,
+    "abbreviation_STD": "CST",
+    "abbreviation_DST": "CDT"
+   },
+   "plus_code": "854VX59C+56",
+   "plus_code_short": "9C+56 Denver City, Yoakum County, United States",
+   "rank": {
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "518a123ea514b559c0592b37ac04e67b4040f00101f90183f07a0000000000c0020892030b44656e7665722043697479",
+   "bbox": {
+    "lon1": -102.854631,
+    "lat1": 32.956367,
+    "lon2": -102.81749,
+    "lat2": 32.982421
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Pennsylvania",
+   "county": "Lancaster County",
+   "city": "Denver",
+   "name": "Denver",
+   "other_names": {
+    "name": "Denver",
+    "name:en": "Denver",
+    "_place_name:en": "Denver"
+   },
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "PA",
+   "iso3166_2": "US-PA",
+   "lon": -76.1371684,
+   "lat": 40.2331483,
+   "population": 3655,
+   "result_type": "city",
+   "formatted": "Denver, PA, United States of America",
+   "address_line1": "Denver, PA",
+   "address_line2": "United States of America",
+   "category": "administrative",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "87G56VM7+74",
+   "plus_code_short": "+74 Denver, Lancaster County, United States",
+   "rank": {
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51db02f85dc70853c0591bcfb1cdd71d4440f00101f90133dd020000000000c0020892030644656e766572",
+   "bbox": {
+    "lon1": -76.1586381,
+    "lat1": 40.2211372,
+    "lon2": -76.124903,
+    "lat2": 40.2468297
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Iowa",
+   "county": "Bremer County",
+   "city": "Denver",
+   "name": "Denver",
+   "other_names": {
+    "name": "Denver",
+    "name:en": "Denver",
+    "_place_name:en": "Denver"
+   },
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "IA",
+   "iso3166_2": "US-IA",
+   "lon": -92.3372158,
+   "lat": 42.6713752,
+   "population": 1919,
+   "result_type": "city",
+   "formatted": "Denver, IA, United States of America",
+   "address_line1": "Denver, IA",
+   "address_line2": "United States of America",
+   "category": "administrative",
+   "timezone": {
+    "name": "America/Chicago",
+    "offset_STD": "-06:00",
+    "offset_DST": "-05:00",
+    "offset_STD_seconds": -21600,
+    "offset_DST_seconds": -18000,
+    "abbreviation_STD": "CST",
+    "abbreviation_DST": "CDT"
+   },
+   "plus_code": "86J9MMC7+H4",
+   "plus_code_short": "+H4 Denver, Bremer County, United States",
+   "rank": {
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51722c94f1941557c05938ac5f9fef554540f00101f90100f6010000000000c0020892030644656e766572",
+   "bbox": {
+    "lon1": -92.3471364,
+    "lat1": 42.6567999,
+    "lon2": -92.317541,
+    "lat2": 42.6803073
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Indiana",
+   "county": "Miami County",
+   "city": "Denver",
+   "name": "Denver",
+   "other_names": {
+    "name": "Denver",
+    "name:en": "Denver",
+    "_place_name:en": "Denver"
+   },
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "IN",
+   "iso3166_2": "US-IN",
+   "lon": -86.0775009,
+   "lat": 40.8638698,
+   "population": 518,
+   "result_type": "city",
+   "county_code": "MIA",
+   "formatted": "Denver, IN, United States of America",
+   "address_line1": "Denver, IN",
+   "address_line2": "United States of America",
+   "category": "administrative",
+   "timezone": {
+    "name": "America/Indiana/Indianapolis",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "86GMVW7C+GX",
+   "rank": {
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "5147ba55c6f58455c05944801d49936e4440f00101f9010711dc0000000000c0020892030644656e766572",
+   "bbox": {
+    "lon1": -86.0843217,
+    "lat1": 40.8587,
+    "lon2": -86.0718823,
+    "lat2": 40.8692313
+   }
+  }
+ ],
+ "query": {
+  "text": "denver",
+  "parsed": {
+   "city": "denver",
+   "expected_type": "unknown"
+  },
+  "categories": []
+ }
+}

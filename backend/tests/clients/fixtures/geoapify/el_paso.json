@@ -1,0 +1,285 @@
+{
+ "results": [
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Texas",
+   "county": "El Paso County",
+   "city": "El Paso",
+   "name": "El Paso",
+   "other_names": {
+    "name": "El Paso",
+    "name:el": "\u0395\u03bb \u03a0\u03ac\u03c3\u03bf",
+    "name:en": "El Paso",
+    "_place_name:bn": "\u098f\u09b2 \u09aa\u09be\u09b8\u09cb",
+    "_place_name:en": "El Paso",
+    "_place_name:es": "El Paso",
+    "_place_name:ko": "\uc5d8\ud30c\uc18c",
+    "_place_name:ru": "\u042d\u043b\u044c-\u041f\u0430\u0441\u043e",
+    "_place_name:sr": "\u0415\u043b \u041f\u0430\u0441\u043e",
+    "_place_name:uk": "\u0415\u043b\u044c-\u041f\u0430\u0441\u043e",
+    "_place_name:zh": "\u57c3\u5c14\u5e15\u7d22",
+    "_place_old_name": "Rancho de San Jos\u00e9 de la Concordia",
+    "_place_name:zh-Hans": "\u57c3\u5c14\u5e15\u7d22"
+   },
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "TX",
+   "iso3166_2": "US-TX",
+   "lon": -106.4870476,
+   "lat": 31.7601001,
+   "population": 678815,
+   "result_type": "city",
+   "formatted": "El Paso, TX, United States of America",
+   "address_line1": "El Paso, TX",
+   "address_line2": "United States of America",
+   "category": "administrative",
+   "timezone": {
+    "name": "America/Denver",
+    "offset_STD": "-07:00",
+    "offset_DST": "-06:00",
+    "offset_STD_seconds": -25200,
+    "offset_DST_seconds": -21600,
+    "abbreviation_STD": "MST",
+    "abbreviation_DST": "MDT"
+   },
+   "plus_code": "853MQG67+25",
+   "plus_code_short": "67+25 El Paso, El Paso County, United States",
+   "rank": {
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "511966b2c92b9f5ac059b32f8feb95c23f40f00101f901ffbc010000000000c00208920307456c205061736f",
+   "bbox": {
+    "lon1": -106.6357546,
+    "lat1": 31.6222532,
+    "lon2": -106.1991528,
+    "lat2": 32.001484
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Wisconsin",
+   "county": "Pierce County",
+   "city": "Town of El Paso",
+   "name": "Town of El Paso",
+   "other_names": {
+    "name": "Town of El Paso",
+    "name:en": "Town of El Paso",
+    "short_name": "El Paso",
+    "_place_name": "El Paso",
+    "_place_name:en": "El Paso"
+   },
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "WI",
+   "iso3166_2": "US-WI",
+   "lon": -92.3440753,
+   "lat": 44.7696888,
+   "population": 753,
+   "result_type": "city",
+   "formatted": "El Paso, WI, United States of America",
+   "address_line1": "El Paso, WI",
+   "address_line2": "United States of America",
+   "category": "administrative",
+   "timezone": {
+    "name": "America/Chicago",
+    "offset_STD": "-06:00",
+    "offset_DST": "-05:00",
+    "offset_STD_seconds": -21600,
+    "offset_DST_seconds": -18000,
+    "abbreviation_STD": "CST",
+    "abbreviation_DST": "CDT"
+   },
+   "plus_code": "86P9QM94+V9",
+   "rank": {
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "5121376854051657c0597a0ca02985624640f00101f901f13fb80000000000c0020892030f546f776e206f6620456c205061736f",
+   "bbox": {
+    "lon1": -92.3757955,
+    "lat1": 44.6853561,
+    "lon2": -92.2566656,
+    "lat2": 44.775424
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Illinois",
+   "county": "Woodford County",
+   "city": "El Paso",
+   "postcode": "61738",
+   "name": "El Paso",
+   "other_names": {
+    "name": "El Paso",
+    "name:en": "El Paso",
+    "_place_name:en": "El Paso"
+   },
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "IL",
+   "iso3166_2": "US-IL",
+   "lon": -89.0164626,
+   "lat": 40.7392018,
+   "population": 3541,
+   "result_type": "city",
+   "formatted": "El Paso, IL, United States of America",
+   "address_line1": "El Paso",
+   "address_line2": "El Paso, IL, United States of America",
+   "category": "administrative",
+   "timezone": {
+    "name": "America/Chicago",
+    "offset_STD": "-06:00",
+    "offset_DST": "-05:00",
+    "offset_STD_seconds": -21600,
+    "offset_DST_seconds": -18000,
+    "abbreviation_STD": "CST",
+    "abbreviation_DST": "CDT"
+   },
+   "plus_code": "86GGPXQM+MC",
+   "plus_code_short": "+MC, 61738 El Paso, United States",
+   "rank": {
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51db2626b90d4156c0597912222a9e5e4440f00101f90105ec010000000000c00208920307456c205061736f",
+   "bbox": {
+    "lon1": -89.0442311,
+    "lat1": 40.7296326,
+    "lon2": -88.972536,
+    "lat2": 40.7585386
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Arkansas",
+   "county": "White County",
+   "city": "El Paso",
+   "postcode": "72045",
+   "name": "El Paso",
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "AR",
+   "iso3166_2": "US-AR",
+   "lon": -92.0954252,
+   "lat": 35.1261966,
+   "result_type": "city",
+   "formatted": "El Paso, AR, United States of America",
+   "address_line1": "El Paso",
+   "address_line2": "El Paso, AR, United States of America",
+   "category": "populated_place",
+   "timezone": {
+    "name": "America/Chicago",
+    "offset_STD": "-06:00",
+    "offset_DST": "-05:00",
+    "offset_STD_seconds": -21600,
+    "offset_DST_seconds": -18000,
+    "abbreviation_STD": "CST",
+    "abbreviation_DST": "CDT"
+   },
+   "plus_code": "86794WG3+FR",
+   "rank": {
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51b64d4c721b0657c059e6eece3527904140f00103f90161400d0900000000c00208920307456c205061736f",
+   "bbox": {
+    "lon1": -92.0954252,
+    "lat1": 35.1261966,
+    "lon2": -92.0954252,
+    "lat2": 35.1261966
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "California",
+   "county": "San Luis Obispo County",
+   "city": "Paso Robles",
+   "name": "Paso Robles",
+   "other_names": {
+    "name": "Paso Robles",
+    "name:en": "Paso Robles",
+    "alt_name": "El Paso de Robles",
+    "alt_name:en": "El Paso de Robles",
+    "official_name": "City of El Paso de Robles",
+    "_place_name:ru": "\u041f\u0430\u0441\u043e-\u0420\u043e\u0431\u043b\u0435\u0441",
+    "_place_name:obi": "elewexe",
+    "official_name:en": "City of El Paso de Robles",
+    "name:pronunciation": "\u02ccp\u00e6s\u0259 \u02c8ro\u028ab\u028alz",
+    "name:en:pronunciation": "\u02ccp\u00e6s\u0259 \u02c8ro\u028ab\u028alz"
+   },
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "CA",
+   "iso3166_2": "US-CA",
+   "lon": -120.6901319,
+   "lat": 35.6262618,
+   "population": 29793,
+   "result_type": "city",
+   "formatted": "Paso Robles, CA, United States of America",
+   "address_line1": "Paso Robles, CA",
+   "address_line2": "United States of America",
+   "category": "administrative",
+   "timezone": {
+    "name": "America/Los_Angeles",
+    "offset_STD": "-08:00",
+    "offset_DST": "-07:00",
+    "offset_STD_seconds": -28800,
+    "offset_DST_seconds": -25200,
+    "abbreviation_STD": "PST",
+    "abbreviation_DST": "PDT"
+   },
+   "plus_code": "847XJ8G5+GW",
+   "plus_code_short": "G5+GW Paso Robles, San Luis Obispo County, United States",
+   "rank": {
+    "confidence": 0,
+    "confidence_city_level": 0,
+    "match_type": "full_match"
+   },
+   "place_id": "51491bfd1e2b2c5ec059f7ddbe5829d04140f00101f90113b6010000000000c0020892030b5061736f20526f626c6573",
+   "bbox": {
+    "lon1": -120.7076039,
+    "lat1": 35.5767154,
+    "lon2": -120.5294537,
+    "lat2": 35.6922701
+   }
+  }
+ ],
+ "query": {
+  "text": "el paso",
+  "parsed": {
+   "city": "el paso",
+   "expected_type": "unknown"
+  },
+  "categories": []
+ }
+}
