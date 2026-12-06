@@ -53,7 +53,9 @@ weather work.
    via-point routes are used; distinct results → 3 routes; if both via routes overlap > 90%
    with the first → one wider retry per side, then `notice.code == "fewer_routes"` and the
    message "Only 1 distinct route exists between these places." (singular/plural
-   correct); never a duplicate route.
+   correct); never a duplicate route. A via-point failure fails the search only when its
+   side's latest try failed and routes are missing (review round 1, QA F2): left 503 then
+   left retry OK, right duplicates → 200 with 2 routes and "Only 2 distinct routes…".
 4. A candidate with duration 1.6× the fastest is dropped; one at 1.5× is kept.
 5. Overlap: two fixtures sharing 91% of length → one dropped; 89% → both kept.
 6. Total TomTom calls per request ≤ 5 in every fixture path (counted; speculative via-point

@@ -328,6 +328,34 @@ def test_a_failed_via_call_is_ignored_when_a_retry_fills_the_gap(
     assert "left_retry" in fake.asked
 
 
+def test_a_side_whose_retry_answered_is_not_failing(tomtom: Any) -> None:  # noqa: ANN401
+    # The left side failed once, then its retry found a route; the right side only finds
+    # duplicates. Two routes really are all there is, so this is no error.
+    fake = tomtom(
+        ONE,
+        left=httpx.Response(503),
+        right=DUP,
+        left_retry=WEST_VIA,
+        right_retry=DUP,
+    )
+
+    result = find()
+
+    assert sorted(set(fake.asked)) == ["left", "left_retry", "main", "right", "right_retry"]
+    assert len(result["routes"]) == 2
+    assert result["notice"] == {
+        "code": "fewer_routes",
+        "message": "Only 2 distinct routes exist between these places.",
+    }
+
+
+def test_a_side_whose_retry_found_no_route_is_not_failing(tomtom: Any) -> None:  # noqa: ANN401
+    no_route = httpx.Response(400, json=NO_ROUTE_BODY)
+    tomtom(ONE, left=httpx.ReadTimeout("slow"), right=DUP, left_retry=no_route, right_retry=DUP)
+
+    assert len(find()["routes"]) == 1
+
+
 def test_a_failed_via_call_is_raised_when_routes_are_missing(tomtom: Any) -> None:  # noqa: ANN401
     timeout = httpx.ReadTimeout("slow")
     tomtom(ONE, left=timeout, right=DUP, left_retry=timeout, right_retry=DUP)

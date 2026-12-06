@@ -355,9 +355,11 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
   retried once at 25% of the distance (at least 80 mi, at most 300 mi: twice the first
   try's bounds, so the retry is always at least twice as far out), both sides in parallel.
   That is at most 5 TomTom calls per search. A via call that fails (timeout, 5xx, 429)
-  only fails the search if its route was needed. If fewer than 3 remain, the response
-  carries `notice: {"code": "fewer_routes", "message": "Only 2 distinct routes exist
-  between these places."}`; a duplicate is never shown to fill the count.
+  only fails the search if its route was needed and that side's retry failed too: a retry
+  that answers (with a route or an honest "no route") clears the side's earlier failure.
+  If fewer than 3 remain, the response carries `notice: {"code": "fewer_routes",
+  "message": "Only 2 distinct routes exist between these places."}`; a duplicate is never
+  shown to fill the count.
 - **Payload.** Each route is simplified with Ramer-Douglas-Peucker at 30 m, keeping each
   kept vertex's time; coordinates are `[lon, lat]` at 5 decimals. On the five reference
   trips a route had 280 (374 mi) to 1,423 (1,020 mi) vertices, and a three-route response

@@ -212,15 +212,20 @@ def _gather(
     futures: dict[int, Future[RouteCandidate | None]],
     tier: int,
     pool: list[_Candidate],
-    errors: list[Exception],
+    errors: dict[int, Exception],
 ) -> dict[int, _Candidate | None]:
-    """Wait for one via-point call per side; add each route found to `pool`."""
+    """Wait for one via-point call per side; add each route found to `pool`.
+
+    `errors` keeps each side's latest failure: a side whose later try answered (with a
+    route or an honest "no route") is no longer failing.
+    """
     found: dict[int, _Candidate | None] = {}
     for side, future in futures.items():
         try:
             route = future.result()
+            errors.pop(side, None)
         except (UpstreamError, SearchDeadlineExceeded) as exc:
-            errors.append(exc)
+            errors[side] = exc
             route = None
         found[side] = None if route is None else _Candidate(route, tier)
         if (candidate := found[side]) is not None:
@@ -251,7 +256,7 @@ def find_routes(origin: LonLat, destination: LonLat, deadline: Deadline) -> dict
         pool = [_Candidate(route, MAIN) for route in main.result()]
         memo: dict[tuple[int, int], bool] = {}
         kept = select(pool, memo)
-        errors: list[Exception] = []
+        errors: dict[int, Exception] = {}
         if len(kept) < MAX_ROUTES:
             found = _gather(vias, VIA, pool, errors)
             kept = select(pool, memo)
@@ -265,8 +270,10 @@ def find_routes(origin: LonLat, destination: LonLat, deadline: Deadline) -> dict
                 }
                 _gather(retries, RETRY, pool, errors)
                 kept = select(pool, memo)
+        # Every side still failing was needed: a side is only retried, and kept failing,
+        # while routes are missing.
         if len(kept) < MAX_ROUTES and errors:
-            raise errors[0]
+            raise next(iter(errors.values()))
     finally:
         # Unneeded speculative calls are left to finish on their own and their results
         # dropped; nothing waits for them.
