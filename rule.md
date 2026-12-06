@@ -256,8 +256,9 @@ README.md         setup, env vars, architecture summary, decisions
   endpoints have request/response tests including validation and upstream-error cases.
 - Frontend: Vitest + Testing Library for components and hooks (loading/empty/error states
   included); pure utilities have unit tests.
-- Before every commit: `pytest`, `ruff check`, `ruff format --check`, frontend tests,
-  `eslint`, `prettier --check` and `tsc --noEmit` all pass.
+- Before every commit: `pytest`, `pytest -m perf` (timing budgets, left out of the default
+  run), `ruff check`, `ruff format --check`, frontend tests, `eslint`, `prettier --check`
+  and `tsc --noEmit` all pass.
 - No skipped, `xfail`, `.only` or `.skip` tests. No tests that depend on the network,
   the current time (inject or freeze it) or test order.
 
