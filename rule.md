@@ -81,7 +81,11 @@ frontend/         React + TypeScript + Vite single-page app (build/check scripts
                   frontend/scripts/)
 .githooks/        tracked git hooks (commit-msg)
 .github/          CI workflows
-Dockerfile        multi-stage image for the single deployed service
+api/              Vercel Python entry (index.py imports backend/), its pinned
+                  requirements.txt and .python-version
+vercel.json       Vercel build, function and routing config (the deployed app)
+.vercelignore     files kept out of Vercel uploads (local .env files, build output)
+Dockerfile        multi-stage image of the whole app, for local runs or any container host
 rule.md           this file
 PRD.md            product requirements
 ARCHITECTURE.md   architecture and decisions
