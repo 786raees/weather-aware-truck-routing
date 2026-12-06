@@ -1,7 +1,8 @@
 import math
+import threading
 import time
 from collections.abc import Callable, Iterable, Iterator
-from concurrent.futures import FIRST_COMPLETED, Future
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor
 from typing import Any
 
 import httpx
@@ -520,6 +521,47 @@ def test_alternatives_failing_in_the_grace_wait_end_it(tomtom: Any) -> None:  # 
         "message": "Showing the 1 route found in time; more may exist.",
     }
     assert fake.time.now == 3.5
+
+
+def test_on_real_threads_the_answer_does_not_wait_for_a_late_call(
+    respx_mock: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Real threads and clock: conftest's executor joins on shutdown, this test must not.
+    monkeypatch.setattr(routes, "ThreadPoolExecutor", ThreadPoolExecutor)
+    monkeypatch.setattr(routes, "ROUTES_BUDGET_S", 0.3)
+    fake = FakeTomTom(THREE, main=ONE, left=EAST_VIA, right=WEST_VIA)
+    delays = {"alts": 1.0, "right": 0.6}
+
+    def slow(request: httpx.Request) -> httpx.Response:
+        response = fake(request)
+        name = next(name for name, asked in fake.requests.items() if asked is request)
+        time.sleep(delays.get(name, 0.0))
+        return response
+
+    respx_mock.get(url__regex=URL_PATTERN).mock(side_effect=slow)
+    alts_prepared: list[int] = []
+    alts_done = threading.Event()
+    ready = routes._ready
+
+    def spy(found: list[RouteCandidate], tier: int, answered: threading.Event) -> Any:  # noqa: ANN401
+        candidates = ready(found, tier, answered)
+        if len(found) == 3:  # only the alternatives call answers with three routes
+            alts_prepared.append(len(candidates))
+            alts_done.set()
+        return candidates
+
+    monkeypatch.setattr(routes, "_ready", spy)
+
+    start = time.monotonic()
+    result = find()
+    elapsed = time.monotonic() - start
+
+    # Answered at the 0.3 s budget with route A and the left via route, not at 1.0 s.
+    assert durations(result) == [30_000, 33_000]
+    assert result["notice"] == IN_TIME_2
+    assert elapsed < 0.9
+    assert alts_done.wait(5)
+    assert alts_prepared == [0]  # the late alternatives were not prepared
 
 
 def test_two_routes_at_the_budget_get_no_grace(tomtom: Any) -> None:  # noqa: ANN401
