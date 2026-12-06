@@ -1004,8 +1004,10 @@ uv run ruff format --check --config pyproject.toml . ../api
 uv run ruff check --config pyproject.toml . ../api
 uv run mypy truckwx/domain
 uv run pytest --cov
+uv run pytest -m perf
 ```
-Branch coverage is enforced at 100% on `truckwx/domain`.
+Branch coverage is enforced at 100% on `truckwx/domain`. Timing-budget tests carry the
+`perf` marker, are left out of the default run and run in their own step.
 
 **Job `frontend`** (Node 22, `npm ci`):
 ```
