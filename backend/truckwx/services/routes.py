@@ -17,7 +17,7 @@ from time import monotonic
 from typing import Any, Final
 
 from truckwx.clients import tomtom
-from truckwx.clients.errors import NoRouteFound, UpstreamError
+from truckwx.clients.errors import NoRouteFound, UpstreamError, UpstreamTimeout
 from truckwx.clients.tomtom import RouteCandidate
 from truckwx.domain.geometry import EARTH_RADIUS_MI, LonLat, haversine_mi, simplify
 from truckwx.domain.units import METERS_PER_MILE
@@ -33,7 +33,8 @@ OVERLAP_STEP_MI: Final = 0.1  # routes are compared at points this far apart
 # is left for our own processing and the response.
 ROUTES_BUDGET_S: Final = 2.7
 # One route is no comparison: with fewer than MIN_ROUTES at the budget, calls still in flight
-# are waited for until there are, the alternatives answer, or this cap is reached.
+# are waited for until there are, the alternatives answer, or this cap is reached. The cap is
+# also the hard limit for the whole search: whatever is back by then is the answer.
 MIN_ROUTES: Final = 2
 ROUTES_GRACE_CAP_S: Final = 4.5
 MAX_CALLS: Final = 5  # TomTom calls per search (NFR-R5)
@@ -158,7 +159,7 @@ def select(pool: list[_Candidate], memo: dict[tuple[int, int], bool]) -> list[_C
 
     `memo` keeps pair results across calls, as via-point routes join the pool.
     """
-    fastest = min(c.route.duration_s for c in pool)
+    fastest = min((c.route.duration_s for c in pool), default=0.0)
     kept: list[_Candidate] = []
     for candidate in sorted(pool, key=lambda c: (c.tier, c.route.duration_s)):
         if len(kept) == MAX_ROUTES:
@@ -276,12 +277,16 @@ def _succeeded(call: Future[Any]) -> bool:
 
 
 def _main_routes(
-    fast: Future[list[_Candidate]], alts: Future[list[_Candidate]], budget_end: float
-) -> Future[list[_Candidate]]:
+    fast: Future[list[_Candidate]],
+    alts: Future[list[_Candidate]],
+    budget_end: float,
+    grace_end: float,
+) -> Future[list[_Candidate]] | None:
     """The alternatives call if back within the budget, else route A's call.
 
-    With neither back by the budget, whichever main call answers first is used, whenever it
-    does (each call is capped by the request deadline). Both failing raises route A's error.
+    With neither back by the budget, whichever main call answers first is used, up to the
+    grace cap; None when neither has answered by then. Both failing returns route A's call,
+    whose result() raises its error.
     """
     wait([alts], timeout=_left(budget_end))
     if _succeeded(alts):
@@ -294,7 +299,9 @@ def _main_routes(
         pending = [call for call in (fast, alts) if not call.done()]
         if not pending:
             return fast  # both failed: its result() raises route A's error
-        wait(pending, return_when=FIRST_COMPLETED)
+        if _left(grace_end) <= 0:
+            return None
+        wait(pending, timeout=_left(grace_end), return_when=FIRST_COMPLETED)
 
 
 def find_routes(origin: LonLat, destination: LonLat, deadline: Deadline) -> dict[str, Any]:
@@ -322,8 +329,9 @@ def find_routes(origin: LonLat, destination: LonLat, deadline: Deadline) -> dict
             executor.submit(_via_route, origin, destination, first_mi, side, VIA, deadline): side
             for side in SIDES
         }
-        main = _main_routes(fast, alts, budget_end)
-        pool = list(main.result())
+        main = _main_routes(fast, alts, budget_end, grace_end)
+        # With no main route by the grace cap, the via routes already back are the answer.
+        pool = list(main.result()) if main else []
         memo: dict[tuple[int, int], bool] = {}
         kept = select(pool, memo)
         errors: dict[int, Exception] = {}
@@ -367,6 +375,8 @@ def find_routes(origin: LonLat, destination: LonLat, deadline: Deadline) -> dict
         # are missing. A via call not back by the budget is no error, only late.
         if len(kept) < MAX_ROUTES and errors:
             raise next(iter(errors.values()))
+        if not kept:  # no main route and no via route by the grace cap
+            raise UpstreamTimeout(tomtom.UPSTREAM, "no route came back by the grace cap")
     finally:
         # Late calls are left to finish on their own and their answers dropped.
         executor.shutdown(wait=False, cancel_futures=True)

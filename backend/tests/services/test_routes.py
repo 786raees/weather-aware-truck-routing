@@ -426,6 +426,28 @@ def test_alternatives_in_the_grace_period_are_the_answer(tomtom: Any) -> None:  
     assert fake.time.now == 3.8
 
 
+def test_with_no_main_route_by_the_cap_the_via_routes_are_the_answer(
+    tomtom: Any,  # noqa: ANN401
+) -> None:
+    fake = tomtom(THREE, left=WEST_VIA, right=EAST_VIA)
+    fake.time.at.update(main=8.0, alts=9.0, left=1.0, right=1.0)
+
+    result = find()
+
+    assert durations(result) == [33_000, 36_000]  # the two via routes
+    assert fake.time.now == routes.ROUTES_GRACE_CAP_S == 4.5
+
+
+def test_with_no_route_at_all_by_the_cap_routing_timed_out(tomtom: Any) -> None:  # noqa: ANN401
+    fake = tomtom(THREE, left=WEST_VIA, right=EAST_VIA)
+    fake.time.at.update(main=8.0, alts=9.0, left=6.0, right=6.0)
+
+    with pytest.raises(UpstreamTimeout) as info:
+        find()
+    assert info.value.upstream == "routing"
+    assert fake.time.now == 4.5
+
+
 def test_two_routes_at_the_budget_get_no_grace(tomtom: Any) -> None:  # noqa: ANN401
     fake = tomtom(THREE, left=EAST_VIA, right=WEST_VIA)
     fake.time.at.update(alts=3.0, main=0.5, left=1.0, right=3.0)

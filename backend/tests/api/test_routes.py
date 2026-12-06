@@ -1,5 +1,7 @@
 import logging
+import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import httpx
@@ -22,6 +24,7 @@ from tests.clients.tomtom_data import (
     route,
 )
 from tests.domain.routes import MILES_PER_DEGREE_LAT
+from tests.drip_server import HEADERS_FOREVER, drip_server
 from truckwx.services import routes
 
 URL = "/api/v1/routes"
@@ -237,6 +240,22 @@ def test_routing_timeout_says_the_route_service_is_unavailable(
     error = assert_error(post(client, trip()), 504, "upstream_timeout")
 
     assert error["message"] == "Route service is unavailable. Try again."  # FR-24 wording
+
+
+def test_a_route_service_that_never_answers_is_a_routing_timeout_at_the_cap(
+    client: Client, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The calls still dripping are left behind, as in production, not joined.
+    monkeypatch.setattr(routes, "ThreadPoolExecutor", ThreadPoolExecutor)
+    with drip_server(*HEADERS_FOREVER) as url:
+        settings.TOMTOM_BASE_URL = url
+        start = time.monotonic()
+        response = post(client, trip())
+        elapsed = time.monotonic() - start
+
+    error = assert_error(response, 504, "upstream_timeout")
+    assert error["details"] == {"upstream": "routing"}
+    assert routes.ROUTES_GRACE_CAP_S <= elapsed < 6  # never the 25 s search deadline
 
 
 def test_upstream_rate_limit_tells_the_client_when_to_retry(
