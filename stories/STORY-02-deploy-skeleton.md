@@ -56,6 +56,18 @@ and `/api/v1/health`.
 8. README contains the live URL, the deploy steps, the manual `vercel deploy --prod` fallback
    and the Vercel Hobby requirement.
 
+## Verification
+
+- AC 5, red CI: on the throwaway branch `chore/deploy-probe` (deleted after) the rules job
+  was failed on purpose, and the deploy job was skipped:
+  [run 47582447701](https://github.com/786raees/weather-aware-truck-routing/actions/runs/47582447701).
+- AC 5, green CI: on the same branch, with all four check jobs green, the deploy job ran,
+  built and reached `vercel deploy`, which Vercel blocked with `TEAM_ACCESS_REQUIRED`
+  because GitHub `786raees` was not yet a Login Connection on the Vercel account:
+  [run 47582152854](https://github.com/786raees/weather-aware-truck-routing/actions/runs/47582152854).
+  The account is now linked. The first post-merge green deploy run on `main` is added here
+  at merge time.
+
 ## Design acceptance
 
 n/a: no UI.
