@@ -1,4 +1,5 @@
 import logging
+import time
 
 import httpx
 import pytest
@@ -14,6 +15,7 @@ from tests.clients.tomtom_data import (
     body,
     route,
 )
+from tests.drip_server import BODY_FOREVER, HEADERS_FOREVER, drip_server
 from truckwx.clients import tomtom
 from truckwx.clients.errors import (
     NoRouteFound,
@@ -24,7 +26,7 @@ from truckwx.clients.errors import (
 )
 from truckwx.clients.tomtom import RouteCandidate
 from truckwx.domain.units import METERS_PER_MILE
-from truckwx.services.deadline import Deadline
+from truckwx.services.deadline import Deadline, SearchDeadlineExceeded
 
 DALLAS = (-96.7969, 32.7763)
 DENVER = (-104.9849, 39.7392)
@@ -289,6 +291,32 @@ def test_rate_limits_are_typed_with_the_wait(respx_mock: respx.MockRouter) -> No
     with pytest.raises(UpstreamRateLimited) as info:
         calculate()
     assert info.value.retry_after_s == 30
+
+
+def test_a_huge_retry_after_is_capped_at_an_hour(respx_mock: respx.MockRouter) -> None:
+    respx_mock.get(url__regex=URL_PATTERN).respond(429, headers={"Retry-After": "99999999"})
+
+    with pytest.raises(UpstreamRateLimited) as info:
+        calculate()
+    assert info.value.retry_after_s == 3600  # the shared client's cap (http.py)
+
+
+@pytest.mark.parametrize(
+    "server", [HEADERS_FOREVER, BODY_FOREVER], ids=["dripping-headers", "dripping-body"]
+)
+def test_a_dripping_route_server_is_cut_off_at_the_deadline(
+    settings: Settings, server: tuple[bytes, bytes]
+) -> None:
+    # The routing client is the shared bounded one: a byte at a time cannot outlast the
+    # deadline, as it would with httpx's per-read timeouts.
+    with drip_server(*server) as url:
+        settings.TOMTOM_BASE_URL = url
+        start = time.monotonic()
+        with pytest.raises(SearchDeadlineExceeded):
+            tomtom.calculate([DALLAS, DENVER], 2, Deadline(1.0))
+        elapsed = time.monotonic() - start
+
+    assert 1.0 <= elapsed < 1.5
 
 
 def test_the_key_never_reaches_a_log_line_even_at_debug(
