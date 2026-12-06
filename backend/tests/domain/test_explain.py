@@ -520,3 +520,18 @@ def test_coverage_compares_shares_of_routes_of_different_lengths() -> None:
     assert recommendation.order == (1, 0, 2)
     result = explain([a, b, c], recommendation, INTERVAL_MI, LOAD_LB, TZ)
     assert result.reasons[-1] == "Route B has 5% of miles without forecast (Route A: 2%)."
+
+
+@pytest.mark.parametrize(("runner_up_unknown", "third_unknown"), [(2, 2), (2.04, 2)])
+def test_coverage_names_the_higher_ranked_route_on_a_shown_tie(
+    runner_up_unknown: float, third_unknown: float
+) -> None:
+    # 100 mi routes ranked B, C, A. C and A show the same 2.0%: an exact tie, or a tie at the
+    # shown tenth where A's raw share is lower. Either way the sentence names C.
+    a = summary(severe=1, low=99 - third_unknown, unknown=third_unknown)
+    b = summary(low=95, unknown=5)
+    c = summary(high=1, low=99 - runner_up_unknown, unknown=runner_up_unknown)
+    recommendation = recommend([a, b, c])
+    assert recommendation.order == (1, 2, 0)
+    result = explain([a, b, c], recommendation, INTERVAL_MI, LOAD_LB, TZ)
+    assert result.reasons[-1] == "Route B has 5% of miles without forecast (Route C: 2%)."
