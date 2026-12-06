@@ -97,24 +97,6 @@ def point_at_mile(coords: Sequence[LonLat], miles: Sequence[float], mile: float)
     return lon0 + f * (lon1 - lon0), lat0 + f * (lat1 - lat0)
 
 
-def _offset_mi(origin: LonLat, cos_lat: float, point: LonLat) -> tuple[float, float]:
-    # shortcut: equirectangular miles with the origin's cos(lat), so the error grows with the
-    # latitude span of a kept segment (small at the 30 m tolerance, where kept segments are
-    # short); use a projected CRS if long segments must be measured exactly.
-    return (
-        EARTH_RADIUS_MI * math.radians(point[0] - origin[0]) * cos_lat,
-        EARTH_RADIUS_MI * math.radians(point[1] - origin[1]),
-    )
-
-
-def _distance_to_segment(p: tuple[float, float], b: tuple[float, float]) -> float:
-    """Distance from `p` to the segment from the frame origin to `b`."""
-    length_sq = b[0] * b[0] + b[1] * b[1]
-    t = 0.0 if length_sq == 0 else (p[0] * b[0] + p[1] * b[1]) / length_sq
-    t = min(1.0, max(0.0, t))
-    return math.hypot(p[0] - t * b[0], p[1] - t * b[1])
-
-
 def simplify(
     coords: Sequence[LonLat], cum_s: Sequence[float], tolerance_mi: float
 ) -> tuple[list[LonLat], list[float]]:
@@ -127,21 +109,35 @@ def simplify(
     # A negative tolerance never ends the split loop; NaN or inf would drop vertices silently.
     if not (math.isfinite(tolerance_mi) and tolerance_mi >= 0):
         raise ValueError("tolerance must be a finite, non-negative distance")
+    # Miles east and north of (0, 0) before the cos(lat) of each segment's start is applied.
+    # The distance maths is inlined in the loop below: it runs for every vertex of every
+    # route on each /routes call (NFR-P3), and function calls per vertex tripled its cost.
+    xs = [EARTH_RADIUS_MI * math.radians(lon) for lon, _ in coords]
+    ys = [EARTH_RADIUS_MI * math.radians(lat) for _, lat in coords]
+    tolerance_sq = tolerance_mi * tolerance_mi
     keep = [False] * len(coords)
     keep[0] = keep[-1] = True
     # An explicit stack instead of recursion: a 10k-vertex route can nest deeply.
     stack = [(0, len(coords) - 1)]
     while stack:
         start, end = stack.pop()
-        origin = coords[start]
-        cos_lat = math.cos(math.radians(origin[1]))
-        b = _offset_mi(origin, cos_lat, coords[end])
-        farthest, distance = start, 0.0
+        # shortcut: equirectangular miles with the segment start's cos(lat), so the error
+        # grows with the latitude span of a kept segment (small at the 30 m tolerance, where
+        # kept segments are short); use a projected CRS if long segments must be exact.
+        cos_lat = math.cos(math.radians(coords[start][1]))
+        x0, y0 = xs[start], ys[start]
+        bx, by = (xs[end] - x0) * cos_lat, ys[end] - y0
+        length_sq = bx * bx + by * by
+        farthest, distance_sq = start, 0.0
         for i in range(start + 1, end):
-            d = _distance_to_segment(_offset_mi(origin, cos_lat, coords[i]), b)
-            if d > distance:
-                farthest, distance = i, d
-        if distance > tolerance_mi:
+            px, py = (xs[i] - x0) * cos_lat, ys[i] - y0
+            # Distance to the segment, not the infinite line: t is clamped to [0, 1].
+            t = 0.0 if length_sq == 0 else min(1.0, max(0.0, (px * bx + py * by) / length_sq))
+            dx, dy = px - t * bx, py - t * by
+            d_sq = dx * dx + dy * dy
+            if d_sq > distance_sq:
+                farthest, distance_sq = i, d_sq
+        if distance_sq > tolerance_sq:
             keep[farthest] = True
             stack += [(start, farthest), (farthest, end)]
     kept = [i for i, k in enumerate(keep) if k]
