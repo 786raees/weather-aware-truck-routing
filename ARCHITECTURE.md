@@ -338,7 +338,7 @@ Typed exceptions come from `clients/errors.py`. Nothing outside `clients/` impor
 
 | Client | Call | Unit handling (client layer only) |
 |---|---|---|
-| `tomtom.py` | `GET /routing/1/calculateRoute/{o}:{d}/json` with `travelMode=truck`, `vehicleCommercial=true`, `vehicleWeight={TRUCK_GROSS_KG}`, `vehicleLength/Width/Height` (53 ft trailer combo constants), `maxAlternatives=2`, `traffic=false`, `routeRepresentation=polyline`, `extendedRouteRepresentation=travelTime`, `sectionType=importantRoadStretch`, `computeTravelTimeFor=none`. Via-point fallback: `{o}:{via}:{d}` with `maxAlternatives=0`. | m → mi and kg ↔ lb through `domain/units.py` constants. Output: `RouteCandidate(coords, cum_s, length_mi, duration_s, roads)`. |
+| `tomtom.py` | `GET /routing/1/calculateRoute/{o}:{d}/json` with `travelMode=truck`, `vehicleCommercial=true`, `vehicleWeight={TRUCK_GROSS_KG}`, `vehicleLength/Width/Height` (53 ft trailer combo constants), `maxAlternatives=2`, `traffic=false`, `routeRepresentation=polyline`, `extendedRouteRepresentation=travelTime`, `sectionType=importantRoadStretch` and `sectionType=country`, `avoid=borderCrossings`, `computeTravelTimeFor=none`. Via-point fallback: `{o}:{via}:{d}` with `maxAlternatives=0`, same parameters. | m → mi and kg ↔ lb through `domain/units.py` constants. Drops any route with a non-US or no `COUNTRY` section, or a vertex outside the lower-48 rectangle; none left → `NoRouteFound`. Output: `RouteCandidate(coords, cum_s, length_mi, duration_s, roads)`. |
 | `geoapify.py` | `GET /v1/geocode/autocomplete?text=…&filter=countrycode:us&limit=8&format=json` | None. The client keeps at most 5 results inside the lower-48 rectangle `-124.85,24.40,-66.88,49.39` (A-08). The rectangle is not sent upstream: as a `rect:` filter it made Geoapify take 8–10 s on street addresses against about 1 s without it (measured 2026-12-06). |
 | `open_meteo.py` | `POST /v1/forecast` (form-encoded, verified working) with `latitude=…&longitude=…` lists of ≤ 100 points, `hourly=wind_speed_10m,wind_gusts_10m,rain,showers,snowfall`, `wind_speed_unit=mph`, `precipitation_unit=inch`, `timeformat=unixtime`, `timezone=GMT`, `forecast_days=8`. The host and `apikey` switch to `customer-api.open-meteo.com` when `OPEN_METEO_API_KEY` is set. | Units requested in mph and in/hr, so the factor is 1. The client asserts the response's `hourly_units` (`mph`, `inch`) and raises `UpstreamBadResponse` on a mismatch. |
 
@@ -401,6 +401,12 @@ cell is used. Lattice nodes are already at 0.5° steps.
    - the main call with `maxAlternatives=2`;
    - one call per side through a via-point at the O–D midpoint, offset perpendicular by
      ±12% of the O–D distance (clamped to 40–150 mi), with `maxAlternatives=0`.
+   - US only (A-08): `avoid=borderCrossings` keeps the main call in the US, but a
+     via-point across the border forces a crossing. So `tomtom.py` drops any route with a
+     non-US country section, with no country section, or with a vertex outside the
+     lower-48 rectangle. A via try whose route is dropped counts as a failed try (it is
+     retried like a via-point with no route); a main call with no route left is
+     `NoRouteFound` → 422 `no_route`.
 2. Drop candidates slower than 1.5 × the fastest.
 3. Drop near-duplicates. Overlap is the share of a route's length within 0.1 mi of the
    other (both resampled every 0.1 mi; a grid of 0.1 mi cells answers "is it near"). Two
@@ -414,8 +420,10 @@ cell is used. Lattice nodes are already at 0.5° steps.
      always at least twice as far out), both sides in parallel.
    - That is at most 5 TomTom calls per search (NFR-R5). The shared client may still
      retry one call once on a timeout, 5xx or 429 (rule.md §8).
-   - A failed via call is only an error when its route was needed: if the result is
-     still short, the request fails with that call's error rather than claim "only N
+   - A failed via call is only an error when its route was needed. Each side keeps only
+     its latest attempt's error: a retry that answers (with a route or an honest "no
+     route") clears the side's earlier failure. If the result is still short and a side's
+     latest attempt failed, the request fails with that error rather than claim "only N
      routes exist".
 5. Label the survivors **A, B, C by ascending duration**. `roads` = the two longest
    `importantRoadStretch` road numbers ("I-40 W").
