@@ -221,6 +221,16 @@ class Scenario:
             "destination": {"lat": d_lat, "lon": d_lon},
         }
 
+    def heatmap_request(self, routes: list[dict[str, Any]], **changes: Any) -> dict[str, Any]:  # noqa: ANN401
+        return {
+            "routes": routes,
+            "departure_at": self.departure_at,
+            "timezone": self.timezone,
+            "load_lb": self.load_lb,
+            "scenario": None,
+            **changes,
+        }
+
     def assessments_request(self, routes: list[dict[str, Any]], **changes: Any) -> dict[str, Any]:  # noqa: ANN401
         return {
             "routes": routes,
@@ -368,6 +378,10 @@ OKLAHOMA_RAIN: Final = Zone(35.5, 36.0, -97.6, -97.3, rain_in_hr=0.3)  # High on
 KANSAS_WIND: Final = Zone(38.8, 39.4, -101.0, -98.0, wind_mph=28.0)  # Moderate on C
 PLAINS_WIND: Final = Zone(37.4, 38.5, -103.0, -102.4, wind_mph=30.0)  # Moderate on A
 BOISE_CITY_GAP: Final = Zone(37.0, 37.2, -102.6, -102.5, missing=True)  # one UNKNOWN on A
+# 47.2 mph at one heatmap lattice node north-east of Amarillo, off every route: Severe, and
+# No Travel with the 42,000 lb load (FR-19 AC). The box holds that node and no checkpoint.
+GUSTY_NODE: Final = (35.5, -101.5)
+CANADIAN_RIVER_WIND: Final = Zone(35.49, 35.51, -101.51, -101.49, wind_mph=47.2)
 REFERENCE_ZONES: Final = (
     AMARILLO_WIND,
     RATON_SNOW,
@@ -375,6 +389,7 @@ REFERENCE_ZONES: Final = (
     KANSAS_WIND,
     PLAINS_WIND,
     BOISE_CITY_GAP,
+    CANADIAN_RIVER_WIND,
 )
 # Every route ends on the Denver approach: 58 mph there is No Travel for any load.
 DENVER_GALE: Final = Zone(39.25, 39.8, -105.1, -103.4, wind_mph=58.0)

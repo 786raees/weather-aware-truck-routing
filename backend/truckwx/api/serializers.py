@@ -1,3 +1,4 @@
+import base64
 import itertools
 import math
 from datetime import datetime, timedelta, tzinfo
@@ -5,6 +6,8 @@ from functools import cache
 from typing import Any, Final
 from zoneinfo import available_timezones
 
+import numpy.typing as npt
+import shapely
 from django.utils import timezone
 from rest_framework import serializers
 
@@ -19,12 +22,15 @@ from truckwx.domain.summary import round_mi, shown_mi
 from truckwx.domain.thresholds import (
     CHECKPOINT_INTERVALS_MI,
     DURATION_TOLERANCE_S,
+    LATTICE_ORIGIN_LAT,
+    LATTICE_ORIGIN_LON,
     LOAD_MAX_LB,
     LOAD_MIN_LB,
     PERCENT_DECIMALS,
 )
 from truckwx.domain.units import SECONDS_PER_HOUR
 from truckwx.services.assessment import Assessment, RouteAssessment
+from truckwx.services.heatmap import Heatmap
 
 SAME_PLACE_MI: Final = 1.0  # closer than this, there is nothing to route (FR-01)
 ROUTE_IDS: Final = ("A", "B", "C")
@@ -197,8 +203,8 @@ class _JsonInt(serializers.IntegerField):
         return super().to_internal_value(data)
 
 
-class AssessmentRequest(RouteSetSerializer):
-    """`POST /assessments` (ARCHITECTURE §3.4): the route set plus what to score it for."""
+class _TripRequest(RouteSetSerializer):
+    """The route set plus the trip it is scored for, as `/assessments` and `/heatmap` take it."""
 
     departure_at = _Departure()
     timezone = serializers.CharField()
@@ -211,7 +217,6 @@ class AssessmentRequest(RouteSetSerializer):
             "max_value": f"Must be {LOAD_MIN_LB} to {LOAD_MAX_LB:,} lb.",
         },
     )
-    interval_mi = _JsonInt(error_messages={"invalid": "Must be a whole number of miles."})
     # The recorded scenario arrives with STORY-19; until then only live weather exists.
     scenario = serializers.ChoiceField(choices=[], allow_null=True, required=False, default=None)
 
@@ -232,6 +237,16 @@ class AssessmentRequest(RouteSetSerializer):
                 "Must be an IANA America/ time zone, e.g. America/Chicago."
             )
         return value
+
+
+class HeatmapRequest(_TripRequest):
+    """`POST /heatmap` (ARCHITECTURE §3.5): only the routes' coordinates are used."""
+
+
+class AssessmentRequest(_TripRequest):
+    """`POST /assessments` (ARCHITECTURE §3.4): the trip plus the checkpoint spacing."""
+
+    interval_mi = _JsonInt(error_messages={"invalid": "Must be a whole number of miles."})
 
     def validate_interval_mi(self, value: int) -> int:
         if value not in CHECKPOINT_INTERVALS_MI:
@@ -413,5 +428,48 @@ def assessment_body(assessment: Assessment, request: dict[str, Any], tz: tzinfo)
             "unknown_checkpoints": len(unknown),
             "unknown_mi": shown_mi(sum(route.summary.unknown_mi for route in routes)),
         },
+        "attribution": WEATHER_ATTRIBUTION,
+    }
+
+
+# --- The `/heatmap` response (ARCHITECTURE §3.5): typed arrays as little-endian base64.
+
+
+def _packed(array: npt.NDArray[Any], dtype: str) -> str:
+    # tobytes() writes the array's logical [layer][hour][node] order whatever its strides.
+    return base64.b64encode(array.astype(dtype).tobytes()).decode("ascii")
+
+
+def _ring(ring: shapely.LinearRing) -> list[list[float]]:
+    return [[round(lon, COORD_DECIMALS), round(lat, COORD_DECIMALS)] for lon, lat in ring.coords]
+
+
+def heatmap_body(heatmap: Heatmap, tz: tzinfo) -> dict[str, Any]:
+    """The `/heatmap` body; `slot_start`s in the trip's zone."""
+    return {
+        "lattice": {
+            "lat0": LATTICE_ORIGIN_LAT,
+            "lon0": LATTICE_ORIGIN_LON,
+            "step_deg": heatmap.step_deg,
+            "i_min": heatmap.i_min,
+            "j_min": heatmap.j_min,
+            "rows": heatmap.rows,
+            "cols": heatmap.cols,
+        },
+        "nodes": _packed(heatmap.nodes, "<u2"),
+        "hours": [
+            {"offset_h": offset, "slot_start": _instant(start, tz)}
+            for offset, start in enumerate(heatmap.slot_starts)
+        ],
+        "levels": _packed(heatmap.levels, "u1"),
+        "values": _packed(heatmap.values, "<i2"),
+        "corridor": {
+            "type": "MultiPolygon",
+            "coordinates": [
+                [_ring(polygon.exterior), *map(_ring, polygon.interiors)]
+                for polygon in heatmap.corridor.geoms
+            ],
+        },
+        "coverage": {"nodes": len(heatmap.nodes), "unknown_nodes": heatmap.unknown_nodes},
         "attribution": WEATHER_ATTRIBUTION,
     }
