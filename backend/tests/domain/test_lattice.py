@@ -19,6 +19,12 @@ def test_node_position_steps_half_a_degree() -> None:
     assert node_position(2, 3) == (25.0, -123.5)
 
 
+def test_a_coarser_lattice_keeps_every_other_node() -> None:
+    assert node_position(3, 5, 1.0) == node_position(6, 10) == (27.0, -120.0)
+    assert nearest_node(27.4, -120.4, 1.0) == (3, 5)
+    assert nearest_node(27.5, -119.5, 1.0) == (4, 6)  # halfway still goes north and east
+
+
 def test_a_point_halfway_between_nodes_goes_north_and_east() -> None:
     assert nearest_node(24.25, -124.75) == (1, 1)
 
