@@ -48,9 +48,14 @@ def _usable(value: float | None) -> float | None:
     return value if value is not None and math.isfinite(value) and value >= 0 else None
 
 
+# Indexed by level value: a tuple lookup instead of an enum call, since the heatmap calls each
+# classifier about 12,000 times a request.
+_LEVELS = tuple(RiskLevel)
+
+
 def _band(value: float, floors: tuple[float, ...]) -> RiskLevel:
     # The number of band floors at or below the value is the level (lower bound inclusive).
-    return RiskLevel(bisect_right(floors, value))
+    return _LEVELS[bisect_right(floors, value)]
 
 
 def classify_wind(mph: float | None, load_lb: int) -> tuple[RiskLevel | None, bool]:
