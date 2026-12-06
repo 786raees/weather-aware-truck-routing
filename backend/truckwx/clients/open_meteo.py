@@ -51,19 +51,28 @@ def _base_url() -> str:
     return PAID_BASE_URL if settings.OPEN_METEO_API_KEY else settings.OPEN_METEO_BASE_URL
 
 
+FLOAT32_MAX: Final = (2 - 2**-23) * 2**127  # largest value a float32 series can hold
+
+
+def _number(value: object) -> float:
+    # None, non-numbers, negatives, non-finite values and values too big to store are missing.
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return math.nan
+    try:
+        number = float(value)
+    except OverflowError:  # an integer of hundreds of digits
+        return math.nan
+    return number if 0 <= number <= FLOAT32_MAX else math.nan
+
+
 def _clean(values: Sequence[Any]) -> array[float]:
-    # None (no forecast), non-numbers, non-finite or negative values become NaN: "missing".
-    return array(
-        "f",
-        (
-            v if type(v) in (int, float) and math.isfinite(v) and v >= 0 else math.nan
-            for v in values
-        ),
-    )
+    return array("f", map(_number, values))
 
 
 def _series(location: Any) -> HourlySeries:  # noqa: ANN401 - untrusted JSON, checked here
     units = location["hourly_units"]
+    if not isinstance(units, dict):
+        raise UpstreamBadResponse(UPSTREAM, f"hourly_units is {units!r}")
     for field, accepted in HOURLY_UNITS.items():
         if units.get(field) not in accepted:
             raise UpstreamBadResponse(UPSTREAM, f"{field} in {units.get(field)!r}")

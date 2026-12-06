@@ -80,7 +80,7 @@ def test_plain_mph_label_is_accepted(respx_mock: respx.MockRouter) -> None:
     assert len(fetch()) == 3
 
 
-@pytest.mark.parametrize("bad", [None, -0.1, "1.2", True])
+@pytest.mark.parametrize("bad", [None, -0.1, "1.2", True, 10**309, 1e39])
 @pytest.mark.parametrize(
     ("field", "attr"),
     [
@@ -153,6 +153,17 @@ def test_malformed_forecast_is_a_bad_response(
     corrupt(body)
     respx_mock.post(FORECAST_URL).respond(200, json=body)
     with pytest.raises(UpstreamBadResponse):
+        fetch()
+
+
+@pytest.mark.parametrize("units", [None, "mph", ["mph"], 1])
+def test_units_block_that_is_not_an_object_is_a_bad_response(
+    respx_mock: respx.MockRouter, units: object
+) -> None:
+    body = locations(3)
+    body[2]["hourly_units"] = units
+    respx_mock.post(FORECAST_URL).respond(200, json=body)
+    with pytest.raises(UpstreamBadResponse, match="hourly_units"):
         fetch()
 
 
