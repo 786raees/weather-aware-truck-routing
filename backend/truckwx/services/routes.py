@@ -4,9 +4,13 @@ Candidates slower than 1.5x the fastest, or sharing more than 90% of their lengt
 kept route, are dropped. TomTom takes 2.3-6.6 s to compute alternatives but about 1 s for
 one route, so the search runs on a time budget (ADR-13). Four calls start at once: the best
 route alone (route A), the best route with two alternatives, and a via-point route left and
-right of the midpoint. Alternatives back within the budget are preferred, topped up from the
-via routes; otherwise the answer at the budget is A plus the distinct via routes already
-back. Late answers are dropped, never waited for. Nothing here is cached (ADR-04).
+right of the midpoint. Alternatives back within the 2.7 s budget are preferred, topped up
+from the via routes; otherwise the answer at the budget is A plus the distinct via routes
+already back. With fewer than 2 routes then, the calls in flight are waited for until there
+are 2, the alternatives answer, or the 4.5 s cap. The cap ends every search: with no main
+route by then the via routes back are the answer, and with no route at all it is a routing
+timeout. At most 5 TomTom HTTP requests go out per search, retries included. Late answers
+are dropped, not prepared and not waited for. Nothing here is cached (ADR-04).
 """
 
 import math
@@ -336,10 +340,10 @@ def _main_routes(
 def find_routes(origin: LonLat, destination: LonLat, deadline: Deadline) -> dict[str, Any]:
     """The `/routes` body: routes A, B, C by ascending duration, plus a notice when < 3.
 
-    Raises `NoRouteFound` when TomTom finds none, the other typed errors from
-    `clients/errors.py`, or `SearchDeadlineExceeded`. A via-point call that fails is only
-    an error when its route was needed: then the honest answer is the failure, not "only N
-    routes exist".
+    Raises `NoRouteFound` when TomTom finds none, `UpstreamTimeout` when no route is back by
+    the 4.5 s cap, the other typed errors from `clients/errors.py`, or
+    `SearchDeadlineExceeded`. A via-point call that fails is only an error when its route
+    was needed: then the honest answer is the failure, not "only N routes exist".
     """
     started = monotonic()
     budget_end = started + ROUTES_BUDGET_S
