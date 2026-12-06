@@ -56,6 +56,19 @@ Provide the shared API plumbing (error handler, throttles, deadline wiring) and
     `curl '<url>/api/v1/places?q=dall'` returns Dallas, TX with `America/Chicago` in
     < 500 ms p50 over 10 calls with distinct queries (NFR-P9).
 
+## Verification
+
+- AC 11, local live run (2026-12-06, before review round 1): Django `runserver` on this
+  machine with the real `GEOAPIFY_API_KEY`, against the live Geoapify API.
+  `GET /api/v1/places?q=dall` → 200, first result "Dallas, TX, USA", `America/Chicago`.
+  Ten distinct uncached queries (denver, phoenix, el paso, chicago, memphis, atlanta,
+  portland, seattle, boise, amarillo): all 200, p50 ≈ 445 ms (330–754 ms). A repeated
+  (cached) `dall` answered in 8.6 ms. The key appeared in no response and no server log
+  line.
+- AC 11, deployed run: pending. Production deploys only from `main`, and previews carry no
+  API keys by design, so the p50 over 10 distinct queries and the cold start with the
+  `timezonefinder` import are measured on https://truckwx.vercel.app as part of the merge.
+
 ## Design acceptance
 
 n/a: no UI.
