@@ -437,6 +437,7 @@ help. API error shape per rule.md §6.
 | Case | User sees |
 |---|---|
 | Invalid input | Inline field errors (FR-01–FR-03) |
+| Request too large (body over 2 MB; the app's own route sets are at most about 1.1 MB, so only a modified client sees it) | "The request body is larger than 2 MB." |
 | Geocoder down | Inline under the field, retry |
 | No drivable route | "No drivable route between these places." |
 | Routing provider failure / timeout | "Route service is unavailable. Try again." + retry |

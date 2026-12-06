@@ -452,6 +452,7 @@ Every non-2xx response has the shape
 | Serializer validation | 400 | `invalid_input` | `{"fields": {"load_lb": ["Must be 0–80,000 lb."]}}` |
 | Departure outside now−15 min … now+48 h | 400 | `invalid_input` | field error on `departure_at` |
 | Origin ≈ destination (< 1 mi) | 400 | `same_place` | — |
+| JSON body over 2 MB (checked from `Content-Length` before parsing; a full route set is about 1.1 MB) | 413 | `body_too_large` | — |
 | TomTom: no route | 422 | `no_route` | — |
 | Upstream timeout | 504 | `upstream_timeout` | `{"upstream": "routing"}` |
 | Upstream 5xx / bad response | 502 | `upstream_unavailable` | `{"upstream": "geocoding"}` |
