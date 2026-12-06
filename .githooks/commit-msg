@@ -1,5 +1,5 @@
 #!/bin/sh
-# Enforces rule.md sections 1 (header format) and 2 (no Claude/AI attribution).
+# Enforces rule.md sections 1 (header format, scopes) and 2 (no Claude/AI attribution).
 msg_file="$1"
 body=$(grep -v '^#' "$msg_file")   # git strips comment lines anyway
 header=$(printf '%s\n' "$body" | sed -n '/[^[:space:]]/{p;q;}')
@@ -19,4 +19,12 @@ printf '%s\n' "$header" | grep -qE '^(fixup|squash|amend)! ' && exit 0
 printf '%s\n' "$header" | grep -qE '^(feat|fix|docs|test|refactor|chore|style|perf|build|ci|revert)(\([a-z0-9-]+\))?!?: [^ ].*[^.]$' \
   || fail "header must be Conventional Commits 'type(scope): subject' without trailing period: '$header'"
 [ "${#header}" -le 72 ] || fail "header is ${#header} chars; max 72."
+
+# The allowed scopes are read from rule.md section 1, their one source of truth.
+scopes=$(sed -n '/Scope is lower-case/,/^- Subject:/p' "$(dirname "$0")/../rule.md" | grep -oE '`[a-z0-9-]+`' | tr -d '`')
+[ -n "$scopes" ] || fail 'could not read the allowed scopes from rule.md section 1.'
+scope=$(printf '%s\n' "$header" | sed -nE 's/^[a-z]+\(([a-z0-9-]+)\)!?: .*/\1/p')
+if [ -n "$scope" ] && ! printf '%s\n' "$scopes" | grep -qx "$scope"; then
+  fail "scope '$scope' is not in rule.md section 1: $(echo $scopes)"
+fi
 exit 0
