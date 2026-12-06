@@ -25,8 +25,10 @@ weather work.
   duration_s, roads)`; no-route body → `NoRouteFound`.
 - `services/routes.py`: drop > 1.5× fastest; overlap filter (> 90% within 0.1 mi → drop);
   via-point fallback (midpoint ±12% of O–D distance, clamped 40–150 mi, one retry at ±25% per
-  side, ≤ 5 TomTom calls total); A/B/C by ascending duration; two longest road numbers; RDP
-  simplify at 30 m keeping `cum_s`; `notice` `fewer_routes` when < 3.
+  side clamped 80–300 mi, ≤ 5 TomTom calls total), with both first via-point calls started
+  alongside the main call (speculative, ARCHITECTURE ADR-13; amended 2026-12-06 for
+  NFR-P3); A/B/C by ascending duration; two longest road numbers; RDP simplify at 30 m
+  keeping `cum_s`; `notice` `fewer_routes` when < 3.
 - `POST /api/v1/routes` serializer (origin/destination lat/lon within lower-48 rectangle,
   label), `same_place` when < 1 mi apart, `profile` and `attribution` fields. **No server-side
   routing cache.**
@@ -46,19 +48,23 @@ weather work.
 2. Fixture with 3 distinct routes → 200 with routes `A`, `B`, `C` sorted by `duration_s`,
    `coordinates` `[lon, lat]` at 5 dp, `cum_s` same length and non-decreasing, `roads` like
    `["US-287 N", "I-25 N"]`, `notice: null`, `profile.gross_weight_lb == 80000`.
-3. Fixture returning 1 route → two via-point calls made; distinct results → 3 routes; if both
-   via routes overlap > 90% with the first → `notice.code == "fewer_routes"` and the message
-   "Only 1 distinct route exists between these places." (singular/plural correct); never a
-   duplicate route.
+3. The main call and both first via-point calls are in flight together; the main call's
+   routes are preferred and via routes only fill a gap. Fixture returning 1 route → the two
+   via-point routes are used; distinct results → 3 routes; if both via routes overlap > 90%
+   with the first → one wider retry per side, then `notice.code == "fewer_routes"` and the
+   message "Only 1 distinct route exists between these places." (singular/plural
+   correct); never a duplicate route.
 4. A candidate with duration 1.6× the fastest is dropped; one at 1.5× is kept.
 5. Overlap: two fixtures sharing 91% of length → one dropped; 89% → both kept.
-6. Total TomTom calls per request ≤ 5 in every fixture path (counted).
+6. Total TomTom calls per request ≤ 5 in every fixture path (counted; speculative via-point
+   calls count even when their answer is dropped).
 7. Same place: origin and destination 0.5 mi apart → 400 `same_place`; 1.5 mi → proceeds.
 8. Origin outside the lower-48 rectangle → 400 `invalid_input` with field error.
 9. TomTom no-route body → 422 `no_route` with message "No drivable route between these
    places."; timeout → 504 `upstream_timeout` (`upstream: routing`); 5xx → 502; 429 → 503
    with `Retry-After`.
-10. Two identical requests make two TomTom calls (no routing cache; NFR-R2, rule.md §8).
+10. Two identical requests make the same TomTom calls twice (main + two via-point calls
+    each; no routing cache; NFR-R2, rule.md §8).
 11. RDP simplification of a 1,000 mi fixture keeps ≤ 4,000 vertices per route, keeps the first
     and last vertex, and the simplified `cum_s` still ends at `duration_s`.
 12. **Live (once `TOMTOM_API_KEY` exists; manual, results not committed):** for Dallas TX →
