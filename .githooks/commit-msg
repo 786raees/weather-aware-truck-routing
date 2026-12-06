@@ -19,6 +19,11 @@ printf '%s\n' "$header" | grep -qE '^(fixup|squash|amend)! ' && exit 0
 printf '%s\n' "$header" | grep -qE '^(feat|fix|docs|test|refactor|chore|style|perf|build|ci|revert)(\([a-z0-9-]+\))?!?: [^ ].*[^.]$' \
   || fail "header must be Conventional Commits 'type(scope): subject' without trailing period: '$header'"
 [ "${#header}" -le 72 ] || fail "header is ${#header} chars; max 72."
+# Body lines wrap at 72 too. Characters, not bytes: UTF-8 continuation bytes are not counted.
+long=$(printf '%s\n' "$body" | LC_ALL=C awk '
+  !seen && /[^[:space:]]/ { seen = 1; next }
+  { s = $0; gsub(/[\200-\277]/, "", s); if (length(s) > 72) { print length(s) ": " $0; exit } }')
+[ -z "$long" ] || fail "body line is ${long%%:*} chars; max 72 (rule.md section 1): '${long#*: }'"
 
 # The allowed scopes are read from rule.md section 1, their one source of truth.
 scopes=$(sed -n '/Scope is lower-case/,/^- Subject:/p' "$(dirname "$0")/../rule.md" | grep -oE '`[a-z0-9-]+`' | tr -d '`')
