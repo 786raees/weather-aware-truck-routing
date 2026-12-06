@@ -21,8 +21,10 @@ Provide the shared API plumbing (error handler, throttles, deadline wiring) and
   for every row of ARCHITECTURE §2.5; request id on 500s; never a 500 for upstream failures.
 - `api/throttling.py`: `WindowRateThrottle` scopes `routes` 30/10 min, `assessments+heatmap`
   240/10 min, `places` 300/10 min, keyed by client IP with `NUM_PROXIES=1`.
-- `clients/geoapify.py` (filter `countrycode:us|rect:-124.85,24.40,-66.88,49.39`, `limit=5`;
-  results outside the rectangle dropped).
+- `clients/geoapify.py` (filter `countrycode:us`, `limit=8`; at most 5 results kept, those
+  outside the lower-48 rectangle `-124.85,24.40,-66.88,49.39` dropped in the client. The
+  rectangle is not sent as a filter: measured 2026-12-06, it made Geoapify take 8–10 s on
+  street addresses, about 1 s without it).
 - `services/places.py`: normalise query, cache `geo:v1:{sha1}` 24 h, `timezonefinder`
   (`in_memory=True`, created once) adds `timezone`.
 - `GET /api/v1/places?q=` per ARCHITECTURE §3.2.

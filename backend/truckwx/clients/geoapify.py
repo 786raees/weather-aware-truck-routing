@@ -1,8 +1,8 @@
 """Geoapify place autocomplete, limited to the contiguous United States (A-08, ARCHITECTURE §2.3).
 
-The request filter keeps Geoapify to the US and the lower-48 rectangle; results that still
-fall outside either (Hawaii, Alaska, Canada inside the rectangle) are dropped here too, and
-so are whole states and countries, which are not a place to drive to.
+The request keeps Geoapify to the US; the lower-48 rectangle is applied here, not upstream
+(see PARAMS), together with dropping whole states and countries, which are not a place to
+drive to.
 """
 
 import logging
@@ -18,13 +18,13 @@ from truckwx.services.deadline import PLACES_ATTEMPT_TIMEOUT_S, Deadline
 
 UPSTREAM: Final = "geocoding"
 MAX_RESULTS: Final = 5
-# Lower-48 bounding box: west, south, east, north (degrees).
+# Asked for upstream: room for the Alaska, Hawaii and duplicate results dropped here.
+CANDIDATES: Final = 8
+# Lower-48 bounding box: west, south, east, north (degrees). Checked here, not sent as a
+# filter: with `rect:` Geoapify took 8-10 s on street addresses ("100 main st"), against
+# about 1 s with the country filter alone (measured 2026-12-06).
 WEST, SOUTH, EAST, NORTH = -124.85, 24.40, -66.88, 49.39
-PARAMS: Final = {
-    "filter": f"countrycode:us|rect:{WEST},{SOUTH},{EAST},{NORTH}",
-    "limit": str(MAX_RESULTS),
-    "format": "json",
-}
+PARAMS: Final = {"filter": "countrycode:us", "limit": str(CANDIDATES), "format": "json"}
 # Parts of a city: Geoapify's `name` is the parent city ("New York" for Brooklyn), so their
 # own name comes from the field named after the type (`suburb`, `district`).
 SUB_AREA_TYPES: Final = frozenset({"suburb", "district"})
@@ -71,7 +71,8 @@ def _label(result: Any, detailed: bool = False) -> str:  # noqa: ANN401 - untrus
             postcode = result.get("postcode")
             if postcode:
                 state = f"{state} {postcode}" if state else postcode
-        parts = [title, street, result.get("city"), state]
+        locality = result.get("city") or result.get("county")  # rural addresses have no city
+        parts = [title, street, locality, state]
     kept: list[str] = []
     for part in parts:
         if part and part not in kept:  # "Old Boston, Old Boston, TX" -> "Old Boston, TX"
@@ -120,17 +121,11 @@ def _fetch(text: str, deadline: Deadline, **extra: str) -> list[Any]:
     return results
 
 
-def autocomplete(text: str, deadline: Deadline) -> list[Place]:
-    """Up to 5 lower-48 places matching `text`, in Geoapify's order.
+def _places(results: list[Any]) -> list[Place]:
+    """Up to 5 distinct lower-48 places from raw results, in Geoapify's order.
 
-    A malformed result is skipped; only a malformed answer as a whole is an error. Raises the
-    typed errors from `clients/errors.py` or `SearchDeadlineExceeded`.
+    A malformed result is skipped and logged.
     """
-    results = _fetch(text, deadline)
-    if any(isinstance(r, dict) and r.get("result_type") in DROPPED_TYPES for r in results):
-        # "new york" or "texas" comes back as the state alone; ask for the places so named
-        # (New York City, Texas City). Costs one more credit, only for such queries.
-        results += _fetch(text, deadline, type="city")
     unique: dict[tuple[str, float, float], tuple[Any, Place]] = {}
     for index, result in enumerate(results):
         try:
@@ -151,3 +146,20 @@ def autocomplete(text: str, deadline: Deadline) -> list[Place]:
         replace(place, label=detail) if left[place.label] > 1 else place
         for detail, place in distinct.items()
     ][:MAX_RESULTS]
+
+
+def autocomplete(text: str, deadline: Deadline) -> list[Place]:
+    """Up to 5 lower-48 places matching `text`, in Geoapify's order.
+
+    A malformed result is skipped; only a malformed answer as a whole is an error. Raises the
+    typed errors from `clients/errors.py` or `SearchDeadlineExceeded`.
+    """
+    results = _fetch(text, deadline)
+    places = _places(results)
+    if len(places) < MAX_RESULTS and any(
+        isinstance(r, dict) and r.get("result_type") in DROPPED_TYPES for r in results
+    ):
+        # "nevada" comes back as the state alone; ask for the places so named (Nevada City).
+        # Costs one more credit, only when the state crowded out the places.
+        places = _places(results + _fetch(text, deadline, type="city"))
+    return places

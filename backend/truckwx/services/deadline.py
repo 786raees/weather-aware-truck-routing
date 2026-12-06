@@ -8,7 +8,9 @@ SEARCH_DEADLINE_S: Final = 25.0
 # Place search is a single autocomplete call that the user is waiting on while typing: a hung
 # upstream must come back as a geocoding timeout well before the search deadline.
 PLACES_DEADLINE_S: Final = 10.0
-PLACES_ATTEMPT_TIMEOUT_S: Final = 4.0  # two attempts plus backoff fit inside the budget
+# Geoapify's slowest measured answer, a bare street address ("1600 pennsylvania"), took
+# 6.6-7.6 s (2026-12-06); a shorter cap turned it into a 504 every time.
+PLACES_ATTEMPT_TIMEOUT_S: Final = 8.0
 
 
 class SearchDeadlineExceeded(Exception):

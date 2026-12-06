@@ -81,9 +81,9 @@ def test_query_length_bounds_are_accepted(
 def test_only_places_outside_the_lower_48_gives_an_empty_list(
     client: Client, respx_mock: respx.MockRouter
 ) -> None:
-    recorded(respx_mock, "honolulu")
+    recorded(respx_mock, "kaneohe")
 
-    response = client.get(URL, {"q": "honolulu"})
+    response = client.get(URL, {"q": "kaneohe"})
 
     assert response.status_code == 200
     assert response.json() == {"results": []}

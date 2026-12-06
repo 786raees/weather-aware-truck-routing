@@ -112,6 +112,75 @@
     "license": "Open Database License",
     "url": "https://www.openstreetmap.org/copyright"
    },
+   "name": "Honolulu",
+   "other_names": {
+    "name": "Honolulu County",
+    "name:ar": "\u0645\u0642\u0627\u0637\u0639\u0629 \u0647\u0648\u0646\u0648\u0644\u0648\u0644\u0648",
+    "name:en": "Honolulu County",
+    "name:es": "Condado de Honolulu",
+    "name:fa": "\u0634\u0647\u0631\u0633\u062a\u0627\u0646 \u0647\u0648\u0646\u0648\u0644\u0648\u0644\u0648",
+    "name:fr": "Comt\u00e9 de Honolulu",
+    "name:hy": "\u0540\u0578\u0576\u0578\u056c\u0578\u0582\u056c\u0578\u0582 \u0577\u0580\u057b\u0561\u0576",
+    "name:ja": "\u30db\u30ce\u30eb\u30eb\u90e1",
+    "name:ko": "\ud638\ub180\ub8f0\ub8e8\uad70",
+    "name:ks": "\u06c1\u0648\u0646\u0648\u0644\u0648\u0644\u0648 \u06a9\u0627\u0624\u0646\u0679\u06cc",
+    "name:pt": "Condado de Honolulu",
+    "name:ru": "\u043e\u043a\u0440\u0443\u0433 \u0413\u043e\u043d\u043e\u043b\u0443\u043b\u0443",
+    "name:ur": "\u06c1\u0648\u0646\u0648\u0644\u0648\u0644\u0648 \u06a9\u0627\u0624\u0646\u0679\u06cc",
+    "name:azb": "\u0647\u0648\u0646\u0648\u0644\u0648\u0644\u0648 \u0628\u0624\u0644\u06af\u0647\u200c\u0633\u06cc",
+    "name:haw": "Kalana Honolulu",
+    "name:pnb": "\u06c1\u0648\u0646\u0648\u0644\u0648\u0644\u0648 \u06a9\u0627\u0624\u0646\u0679\u06cc",
+    "alt_name:es": "Condado de Honolul\u00fa",
+    "name:az-Arab": "\u0647\u0648\u0646\u0648\u0644\u0648\u0644\u0648 \u0628\u0624\u0644\u06af\u0647\u200c\u0633\u06cc",
+    "name:zh-Hans": "\u6a80\u9999\u5c71\u5e02\u53bf",
+    "name:zh-Hant": "\u6a80\u9999\u5c71\u5e02\u7e23",
+    "official_name": "City and County of Honolulu",
+    "_place_name:ko": "\ud638\ub180\ub8f0\ub8e8",
+    "_place_name:ru": "\u0413\u043e\u043d\u043e\u043b\u0443\u043b\u0443"
+   },
+   "country": "United States",
+   "country_code": "us",
+   "state": "Hawaii",
+   "county": "Honolulu",
+   "iso3166_2": "US-HI",
+   "lon": -157.960511,
+   "lat": 21.468151,
+   "state_code": "HI",
+   "result_type": "county",
+   "formatted": "Honolulu County, Honolulu, HI, United States of America",
+   "address_line1": "Honolulu County",
+   "address_line2": "Honolulu, HI, United States of America",
+   "category": "administrative",
+   "timezone": {
+    "name": "Pacific/Honolulu",
+    "offset_STD": "-10:00",
+    "offset_DST": "-10:00",
+    "offset_STD_seconds": -36000,
+    "offset_DST_seconds": -36000,
+    "abbreviation_STD": "HST",
+    "abbreviation_DST": "HST"
+   },
+   "plus_code": "73H4F29Q+7Q",
+   "rank": {
+    "importance": 0.5054717226040252,
+    "confidence": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51588e9081bcbe63c059f69672bed8773540f00101f90154ed3a0000000000c00209920308486f6e6f6c756c75",
+   "bbox": {
+    "lon1": -178.443593,
+    "lat1": 21.199238,
+    "lon2": -157.597288,
+    "lat2": 28.517269
+   }
+  },
+  {
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
    "name": "East Honolulu",
    "other_names": {
     "name:zh": "\u6771\u6a80\u9999\u5c71",
@@ -156,6 +225,56 @@
     "lat1": 21.1291309,
     "lon2": -157.5573915,
     "lat2": 21.4491309
+   }
+  },
+  {
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "name": "Honolulu",
+   "other_names": {
+    "name:ta": "\u0bb9\u0bca\u0ba9\u0bb2\u0bc1\u0bb2\u0bc1"
+   },
+   "country": "United States",
+   "country_code": "us",
+   "state": "North Carolina",
+   "county": "Craven County",
+   "city": "Honolulu",
+   "iso3166_2": "US-NC",
+   "lon": -77.2816255,
+   "lat": 35.3629403,
+   "state_code": "NC",
+   "suburb": "Honolulu",
+   "result_type": "city",
+   "formatted": "Honolulu, Honolulu, NC, United States of America",
+   "address_line1": "Honolulu",
+   "address_line2": "Honolulu, NC, United States of America",
+   "category": "populated_place",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "87749P79+58",
+   "rank": {
+    "importance": 0.13336833524071104,
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "510f0ef626065253c0594173e7d374ae4140f00103f9016e63740900000000c00208920308486f6e6f6c756c75",
+   "bbox": {
+    "lon1": -77.3016255,
+    "lat1": 35.3429403,
+    "lon2": -77.2616255,
+    "lat2": 35.3829403
    }
   },
   {

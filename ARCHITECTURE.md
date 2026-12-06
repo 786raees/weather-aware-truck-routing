@@ -326,7 +326,7 @@ Typed exceptions come from `clients/errors.py`. Nothing outside `clients/` impor
 | Client | Call | Unit handling (client layer only) |
 |---|---|---|
 | `tomtom.py` | `GET /routing/1/calculateRoute/{o}:{d}/json` with `travelMode=truck`, `vehicleCommercial=true`, `vehicleWeight={TRUCK_GROSS_KG}`, `vehicleLength/Width/Height` (53 ft trailer combo constants), `maxAlternatives=2`, `traffic=false`, `routeRepresentation=polyline`, `extendedRouteRepresentation=travelTime`, `sectionType=importantRoadStretch`, `computeTravelTimeFor=none`. Via-point fallback: `{o}:{via}:{d}` with `maxAlternatives=0`. | m → mi and kg ↔ lb through `domain/units.py` constants. Output: `RouteCandidate(coords, cum_s, length_mi, duration_s, roads)`. |
-| `geoapify.py` | `GET /v1/geocode/autocomplete?text=…&filter=countrycode:us\|rect:-124.85,24.40,-66.88,49.39&limit=5&format=json` | None. Results outside the lower-48 rectangle are dropped (A-08). |
+| `geoapify.py` | `GET /v1/geocode/autocomplete?text=…&filter=countrycode:us&limit=8&format=json` | None. The client keeps at most 5 results inside the lower-48 rectangle `-124.85,24.40,-66.88,49.39` (A-08). The rectangle is not sent upstream: as a `rect:` filter it made Geoapify take 8–10 s on street addresses against about 1 s without it (measured 2026-12-06). |
 | `open_meteo.py` | `POST /v1/forecast` (form-encoded, verified working) with `latitude=…&longitude=…` lists of ≤ 100 points, `hourly=wind_speed_10m,wind_gusts_10m,rain,showers,snowfall`, `wind_speed_unit=mph`, `precipitation_unit=inch`, `timeformat=unixtime`, `timezone=GMT`, `forecast_days=8`. The host and `apikey` switch to `customer-api.open-meteo.com` when `OPEN_METEO_API_KEY` is set. | Units requested in mph and in/hr, so the factor is 1. The client asserts the response's `hourly_units` (`mph`, `inch`) and raises `UpstreamBadResponse` on a mismatch. |
 
 **The cost of an Open-Meteo request is set by its location count** (verified: each
@@ -411,9 +411,10 @@ cell is used. Lattice nodes are already at 0.5° steps.
 Every client timeout is capped to the time remaining, and on expiry the request raises
 `SearchDeadlineExceeded` → `504`. Gunicorn's `--timeout 30` sits behind it as a backstop.
 Place search has its own, shorter budget because the user is typing while it runs:
-`Deadline(10 s)` and at most 4 s per attempt phase (`PLACES_DEADLINE_S` and
-`PLACES_ATTEMPT_TIMEOUT_S` in `services/deadline.py`). Two attempts and the backoff fit
-inside it, and a hung Geoapify answers `504 upstream_timeout` with
+`Deadline(10 s)` and at most 8 s per attempt phase (`PLACES_DEADLINE_S` and
+`PLACES_ATTEMPT_TIMEOUT_S` in `services/deadline.py`). The cap covers Geoapify's slowest
+measured answer (a bare street address, 6.6–7.6 s); a quick failure still gets its retry,
+and a hung Geoapify answers `504 upstream_timeout` with
 `{"upstream": "geocoding"}`; the place service maps a spent places deadline to the same
 error, since the geocoding call is all it covers.
 

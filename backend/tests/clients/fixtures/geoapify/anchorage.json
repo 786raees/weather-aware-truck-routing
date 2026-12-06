@@ -1,0 +1,150 @@
+{
+ "results": [
+  {
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "name": "Anchorage",
+   "other_names": {
+    "name:ar": "\u0623\u0646\u0643\u0648\u0631\u064a\u062c",
+    "name:he": "\u05d0\u05e0\u05e7\u05d5\u05e8\u05d2'",
+    "name:ko": "\uc575\ucee4\ub9ac\uc9c0",
+    "name:lt": "Ankorid\u017eas",
+    "name:ru": "\u0410\u043d\u043a\u043e\u0440\u0438\u0434\u0436",
+    "name:sr": "\u0415\u043d\u043a\u043e\u0440\u0438\u045f",
+    "name:tt": "\u04d8\u04a3\u043a\u043e\u0440\u0438\u0497",
+    "name:uk": "\u0410\u043d\u043a\u043e\u0440\u0438\u0434\u0436",
+    "name:zh": "\u5b89\u514b\u96f7\u5947;\u5b89\u514b\u62c9\u6cbb",
+    "name:gsw": "\u00c0nker\u00ecdsch",
+    "name:tfn": "Dgheyaytnu",
+    "name:zh-Hans": "\u5b89\u514b\u96f7\u5947",
+    "name:zh-Hant": "\u5b89\u514b\u62c9\u6cbb",
+    "official_name": "Municipality of Anchorage",
+    "name:am": "\u12a0\u1295\u12a8\u1228\u1305",
+    "name:az": "Ankoric",
+    "name:be": "\u0410\u043d\u043a\u0430\u0440\u044b\u0434\u0436",
+    "name:bg": "\u0410\u043d\u043a\u044a\u0440\u0438\u0434\u0436",
+    "name:bn": "\u0985\u09cd\u09af\u09be\u0982\u0995\u09be\u09b0\u09bf\u099c",
+    "name:ce": "\u0410\u043d\u043a\u043e\u0440\u0438\u0434\u0436",
+    "name:cv": "\u0410\u043d\u043a\u043e\u0440\u0438\u0434\u0436",
+    "name:el": "\u0386\u03bd\u03ba\u03bf\u03c1\u03b5\u03ca\u03c4\u03b6",
+    "name:fa": "\u0627\u0646\u06a9\u0648\u0631\u06cc\u062c",
+    "name:hi": "\u090f\u0902\u0915\u094b\u0930\u0947\u091c",
+    "name:hy": "\u0531\u0576\u0584\u0578\u0580\u056b\u057b",
+    "name:ik": "Kisa\u0121vik",
+    "name:ja": "\u30a2\u30f3\u30ab\u30ec\u30c3\u30b8",
+    "name:ka": "\u10d0\u10dc\u10d9\u10dd\u10e0\u10d8\u10ef\u10d8",
+    "name:kk": "\u0410\u043d\u043a\u043e\u0440\u0438\u0434\u0436",
+    "name:la": "Ancoraria",
+    "name:lv": "Ankorid\u017ea",
+    "name:mk": "\u0415\u043d\u043a\u043e\u0440\u0438\u045f",
+    "name:ml": "\u0d06\u0d19\u0d4d\u0d15\u0d31\u0d47\u0d1c\u0d4d",
+    "name:mn": "\u0410\u043d\u043a\u043e\u0440\u0438\u0436",
+    "name:mr": "\u0905\u0901\u0915\u0930\u0947\u091c",
+    "name:os": "\u0410\u043d\u043a\u043e\u0440\u0438\u0434\u0436",
+    "name:sd": "\u0627\u064a\u0646\u06aa\u0648\u0631\u064a\u062c",
+    "name:ta": "\u0b8f\u0b99\u0bcd\u0b95\u0bb0\u0bc6\u0b9c\u0bcd",
+    "name:th": "\u0e41\u0e2d\u0e07\u0e04\u0e2d\u0e23\u0e34\u0e08",
+    "name:ur": "\u0627\u06cc\u0646\u06a9\u0631\u0627\u06cc\u062c",
+    "name:uz": "Ankorij",
+    "name:zh-Hant-CN": "\u5b89\u514b\u96f7\u5947"
+   },
+   "country": "United States",
+   "country_code": "us",
+   "state": "Alaska",
+   "city": "Anchorage",
+   "iso3166_2": "US-AK",
+   "lon": -149.894852,
+   "lat": 61.2163129,
+   "state_code": "AK",
+   "result_type": "city",
+   "formatted": "Anchorage, AK, United States of America",
+   "address_line1": "Anchorage, AK",
+   "address_line2": "United States of America",
+   "category": "administrative",
+   "timezone": {
+    "name": "America/Anchorage",
+    "offset_STD": "-09:00",
+    "offset_DST": "-08:00",
+    "offset_STD_seconds": -32400,
+    "offset_DST_seconds": -28800,
+    "abbreviation_STD": "AKST",
+    "abbreviation_DST": "AKDT"
+   },
+   "plus_code": "93HG6484+G3",
+   "plus_code_short": "84+G3 Anchorage, Alaska, United States",
+   "rank": {
+    "importance": 0.6164701216865982,
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "515358a9a0a2bc62c059f9991f24b09b4e40f00101f901cbc0270000000000c00208920309416e63686f72616765",
+   "bbox": {
+    "lon1": -150.420615,
+    "lat1": 60.733007,
+    "lon2": -148.462396,
+    "lat2": 61.483938
+   }
+  },
+  {
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "name": "Anchorage",
+   "country": "United States",
+   "country_code": "us",
+   "state": "Kentucky",
+   "county": "Jefferson County",
+   "city": "Anchorage",
+   "iso3166_2": "US-KY",
+   "lon": -85.5330114,
+   "lat": 38.2665993,
+   "state_code": "KY",
+   "result_type": "city",
+   "county_code": "JEF",
+   "formatted": "Anchorage, KY, United States of America",
+   "address_line1": "Anchorage, KY",
+   "address_line2": "United States of America",
+   "category": "administrative",
+   "timezone": {
+    "name": "America/Kentucky/Louisville",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "86CP7F88+JQ",
+   "plus_code_short": "+JQ Anchorage, Jefferson County, United States",
+   "rank": {
+    "importance": 0.4609162208087983,
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "514bd9d8db1c6255c059795105ed1f224340f00101f9015bfd010000000000c00208920309416e63686f72616765",
+   "bbox": {
+    "lon1": -85.555663,
+    "lat1": 38.251781,
+    "lon2": -85.518152,
+    "lat2": 38.286755
+   }
+  }
+ ],
+ "query": {
+  "text": "anchorage",
+  "parsed": {
+   "city": "anchorage",
+   "expected_type": "unknown"
+  },
+  "categories": []
+ }
+}

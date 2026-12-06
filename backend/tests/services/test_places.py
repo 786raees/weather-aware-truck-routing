@@ -101,10 +101,10 @@ def test_same_normalised_query_calls_upstream_once(respx_mock: respx.MockRouter)
 
 
 def test_an_empty_answer_is_cached_too(respx_mock: respx.MockRouter) -> None:
-    route = recorded(respx_mock, "honolulu")
+    route = recorded(respx_mock, "kaneohe")
 
-    assert search("honolulu") == []
-    assert search("honolulu") == []
+    assert search("kaneohe") == []
+    assert search("kaneohe") == []
     assert route.call_count == 1
 
 
@@ -170,6 +170,22 @@ def test_a_hung_upstream_is_a_geocoding_timeout_inside_the_places_budget(
     assert info.value.upstream == "geocoding"
     assert route.call_count == 2  # the one retry still fits
     assert hung.now <= PLACES_DEADLINE_S
+
+
+def test_a_slow_street_address_answer_still_arrives(respx_mock: respx.MockRouter) -> None:
+    now = [0.0]
+
+    def slow(request: httpx.Request) -> httpx.Response:
+        now[0] += 7.6  # Geoapify's slowest measured answer, "1600 pennsylvania"
+        return httpx.Response(200, json=load("1600 pennsylvania"))
+
+    route = respx_mock.get(AUTOCOMPLETE_URL).mock(side_effect=slow)
+
+    results = places.search("1600 pennsylvania", Deadline(PLACES_DEADLINE_S, clock=lambda: now[0]))
+
+    assert results[0]["label"] == "1600 Pennsylvania Avenue, Palm Harbor, FL, USA"
+    assert route.call_count == 1
+    assert now[0] <= PLACES_DEADLINE_S
 
 
 def test_a_spent_places_deadline_is_a_geocoding_timeout_too(

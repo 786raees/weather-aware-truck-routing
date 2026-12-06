@@ -26,7 +26,7 @@ def recorded(respx_mock: respx.MockRouter, text: str) -> respx.Route:
     return respx_mock.get(AUTOCOMPLETE_URL).respond(200, json=load(text))
 
 
-def test_request_asks_for_five_lower_48_results(respx_mock: respx.MockRouter) -> None:
+def test_request_asks_for_eight_us_candidates(respx_mock: respx.MockRouter) -> None:
     route = recorded(respx_mock, "dall")
 
     search("dall")
@@ -34,8 +34,8 @@ def test_request_asks_for_five_lower_48_results(respx_mock: respx.MockRouter) ->
     assert route.call_count == 1
     assert dict(route.calls.last.request.url.params) == {
         "text": "dall",
-        "filter": "countrycode:us|rect:-124.85,24.4,-66.88,49.39",
-        "limit": "5",
+        "filter": "countrycode:us",  # the lower-48 box is checked here: upstream it is slow
+        "limit": "8",
         "format": "json",
         "apiKey": KEY,
     }
@@ -64,9 +64,48 @@ def test_recorded_dall_answer_becomes_places(respx_mock: respx.MockRouter) -> No
 
 
 def test_us_places_outside_the_lower_48_are_dropped(respx_mock: respx.MockRouter) -> None:
-    recorded(respx_mock, "honolulu")  # three Hawaii results
+    recorded(respx_mock, "kaneohe")  # one Hawaii result
 
-    assert search("honolulu") == []
+    assert search("kaneohe") == []
+
+
+def test_lower_48_places_are_picked_out_of_the_candidates(respx_mock: respx.MockRouter) -> None:
+    recorded(respx_mock, "honolulu")  # four Hawaii results and Honolulu, North Carolina
+
+    assert [p.label for p in search("honolulu")] == ["Honolulu, NC, USA"]
+
+
+def test_alaska_is_dropped_and_the_rest_kept(respx_mock: respx.MockRouter) -> None:
+    recorded(respx_mock, "anchorage")
+
+    assert [p.label for p in search("anchorage")] == ["Anchorage, KY, USA"]
+
+
+def test_eight_candidates_give_at_most_five_distinct_places(
+    respx_mock: respx.MockRouter,
+) -> None:
+    recorded(respx_mock, "100 main st")  # 8 addresses, three of them in Jacksonville, FL
+
+    labels = [p.label for p in search("100 main st")]
+
+    assert labels == [
+        "100 Main Street, Mayo, FL, USA",
+        "100 Main Street, Seville, GA, USA",
+        "100 Main Street, Morven, GA, USA",
+        "100 Main Street, Jacksonville, FL 32233, USA",
+        "100 Main Street, Colquitt County, GA, USA",
+    ]
+
+
+def test_no_second_call_when_the_state_left_room_for_five_places(
+    respx_mock: respx.MockRouter,
+) -> None:
+    body = load("dall")
+    body["results"].append(load("texas")["results"][0])  # the state of Texas as well
+    route = respx_mock.get(AUTOCOMPLETE_URL).respond(200, json=body)
+
+    assert len(search("dall")) == 5
+    assert route.call_count == 1
 
 
 def test_places_in_other_countries_are_dropped(respx_mock: respx.MockRouter) -> None:

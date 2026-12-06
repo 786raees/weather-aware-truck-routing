@@ -1,0 +1,415 @@
+{
+ "results": [
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Florida",
+   "county": "Lafayette County",
+   "city": "Mayo",
+   "street": "Main Street",
+   "other_names": {
+    "ref": "US 27",
+    "name": "Main Street",
+    "name:en": "Main Street"
+   },
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "FL",
+   "iso3166_2": "US-FL",
+   "lon": -83.17451,
+   "lat": 30.05306,
+   "housenumber": "100",
+   "result_type": "building",
+   "postcode": "32066",
+   "formatted": "100 Main Street, Mayo, FL 32066, United States of America",
+   "address_line1": "100 Main Street",
+   "address_line2": "Mayo, FL 32066, United States of America",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "862R3R3G+65",
+   "plus_code_short": "+65, 32066 Mayo, United States",
+   "rank": {
+    "confidence": 1,
+    "confidence_street_level": 1,
+    "confidence_building_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51ccb4fd2b2bcb54c059cbb91457950d3e40c00203",
+   "bbox": {
+    "lon1": -83.1803738,
+    "lat1": 30.0530223,
+    "lon2": -83.1768866,
+    "lat2": 30.053422
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Georgia",
+   "county": "Wilcox County",
+   "city": "Seville",
+   "street": "Main Street",
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "GA",
+   "iso3166_2": "US-GA",
+   "lon": -83.601445,
+   "lat": 31.96125,
+   "housenumber": "100",
+   "result_type": "building",
+   "postcode": "31084",
+   "formatted": "100 Main Street, Seville, GA 31084, United States of America",
+   "address_line1": "100 Main Street",
+   "address_line2": "Seville, GA 31084, United States of America",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "863RX96X+GC",
+   "rank": {
+    "confidence": 1,
+    "confidence_street_level": 1,
+    "confidence_building_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51ef552b137ee654c059ae47e17a14f63f40c00203",
+   "bbox": {
+    "lon1": -83.6018052,
+    "lat1": 31.9612712,
+    "lon2": -83.6014954,
+    "lat2": 31.9630268
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Georgia",
+   "county": "Brooks County",
+   "city": "Morven",
+   "street": "Main Street",
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "GA",
+   "iso3166_2": "US-GA",
+   "lon": -83.499378,
+   "lat": 30.942344,
+   "housenumber": "100",
+   "result_type": "building",
+   "postcode": "31638",
+   "formatted": "100 Main Street, Morven, GA 31638, United States of America",
+   "address_line1": "100 Main Street",
+   "address_line2": "Morven, GA 31638, United States of America",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "862RWGR2+W6",
+   "rank": {
+    "confidence": 1,
+    "confidence_street_level": 1,
+    "confidence_building_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51e19524cff5df54c059f294d5743df13e40c00203",
+   "bbox": {
+    "lon1": -83.502323,
+    "lat1": 30.942383,
+    "lon2": -83.5004229,
+    "lat2": 30.9424104
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Florida",
+   "county": "Duval County",
+   "city": "Jacksonville",
+   "town": "Atlantic Beach",
+   "street": "Main Street",
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "FL",
+   "iso3166_2": "US-FL",
+   "lon": -81.421523,
+   "lat": 30.325452,
+   "housenumber": "100",
+   "result_type": "building",
+   "postcode": "32233",
+   "formatted": "100 Main Street, Jacksonville, FL 32233, United States of America",
+   "address_line1": "100 Main Street",
+   "address_line2": "Jacksonville, FL 32233, United States of America",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "862W8HGH+59",
+   "plus_code_short": "8HGH+59, 32233 Jacksonville, United States",
+   "rank": {
+    "confidence": 1,
+    "confidence_street_level": 1,
+    "confidence_building_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51c1e09a3bfa5a54c059f46a80d250533e40c00203",
+   "bbox": {
+    "lon1": -81.4217623,
+    "lat1": 30.3361307,
+    "lon2": -81.4217057,
+    "lat2": 30.3403883
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Georgia",
+   "county": "Colquitt County",
+   "street": "Main Street",
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "GA",
+   "iso3166_2": "US-GA",
+   "lon": -83.642826,
+   "lat": 31.304618,
+   "housenumber": "100",
+   "result_type": "building",
+   "postcode": "31771",
+   "formatted": "100 Main Street, Colquitt County, GA 31771, United States of America",
+   "address_line1": "100 Main Street",
+   "address_line2": "Colquitt County, GA 31771, United States of America",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "863R8934+RV",
+   "rank": {
+    "confidence": 1,
+    "confidence_street_level": 1,
+    "confidence_building_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "512fc1a90f24e954c059dfc5fb71fb4d3f40c00203",
+   "bbox": {
+    "lon1": -83.646336,
+    "lat1": 31.304618,
+    "lon2": -83.642826,
+    "lat2": 31.305526
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Georgia",
+   "county": "Atkinson County",
+   "city": "Willacoochee",
+   "street": "Main Street",
+   "other_names": {
+    "ref": "US 82;GA 520",
+    "name": "Main Street",
+    "name:en": "Main Street"
+   },
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "GA",
+   "iso3166_2": "US-GA",
+   "lon": -83.04481,
+   "lat": 31.3401974,
+   "housenumber": "100",
+   "result_type": "building",
+   "postcode": "31650",
+   "formatted": "100 Main Street, Willacoochee, GA 31650, United States of America",
+   "address_line1": "100 Main Street",
+   "address_line2": "Willacoochee, GA 31650, United States of America",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "863R8XR4+33",
+   "plus_code_short": "R4+33 Willacoochee, Atkinson County, United States",
+   "rank": {
+    "confidence": 0.75,
+    "confidence_street_level": 1,
+    "confidence_building_level": 0.75,
+    "match_type": "full_match"
+   },
+   "place_id": "512922c32adec254c0592a2f432d17573f40c00203",
+   "bbox": {
+    "lon1": -83.0323198,
+    "lat1": 31.3359181,
+    "lon2": -83.0295249,
+    "lat2": 31.3366
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Florida",
+   "county": "Duval County",
+   "city": "Jacksonville",
+   "postcode": "32202",
+   "suburb": "South Jacksonville",
+   "street": "Main Street",
+   "other_names": {
+    "ref": "US 1;US 90",
+    "name": "Main Street",
+    "name:en": "Main Street",
+    "official_name": "John T. Alsop Jr. Bridge"
+   },
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "FL",
+   "iso3166_2": "US-FL",
+   "lon": -81.6585472,
+   "lat": 30.3230656,
+   "housenumber": "100",
+   "result_type": "building",
+   "formatted": "100 Main Street, Jacksonville, FL 32202, United States of America",
+   "address_line1": "100 Main Street",
+   "address_line2": "Jacksonville, FL 32202, United States of America",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "862W88FR+6H",
+   "plus_code_short": "FR+6H, 32202 Jacksonville, United States",
+   "rank": {
+    "confidence": 0.5,
+    "confidence_street_level": 1,
+    "confidence_building_level": 0,
+    "match_type": "full_match"
+   },
+   "place_id": "51d5b727a3256a54c0596e765a6db4523e40c00203",
+   "bbox": {
+    "lon1": -81.6585971,
+    "lat1": 30.322537,
+    "lon2": -81.6584973,
+    "lat2": 30.3235941
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Florida",
+   "county": "Duval County",
+   "city": "Jacksonville",
+   "postcode": "32208",
+   "street": "Main Street",
+   "other_names": {
+    "ref": "US 17",
+    "name": "Main Street",
+    "name:en": "Main Street"
+   },
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "FL",
+   "iso3166_2": "US-FL",
+   "lon": -81.64897,
+   "lat": 30.3980624,
+   "housenumber": "100",
+   "result_type": "building",
+   "formatted": "100 Main Street, Jacksonville, FL 32208, United States of America",
+   "address_line1": "100 Main Street",
+   "address_line2": "Jacksonville, FL 32208, United States of America",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "862W99X2+6C",
+   "plus_code_short": "99X2+6C, 32208 Jacksonville, United States",
+   "rank": {
+    "confidence": 0.5,
+    "confidence_street_level": 1,
+    "confidence_building_level": 0,
+    "match_type": "full_match"
+   },
+   "place_id": "51738577b9886954c0596cc4dd6ae7653e40c00203",
+   "bbox": {
+    "lon1": -81.649072,
+    "lat1": 30.3973089,
+    "lon2": -81.6488633,
+    "lat2": 30.3988166
+   }
+  }
+ ],
+ "query": {
+  "text": "100 main st",
+  "parsed": {
+   "housenumber": "100",
+   "street": "main st",
+   "expected_type": "building"
+  }
+ }
+}

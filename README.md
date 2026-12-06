@@ -267,15 +267,18 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
 `backend/truckwx/clients/geoapify.py` and `backend/truckwx/services/places.py`, served as
 `GET /api/v1/places?q=` (3–100 characters after trimming).
 
-- **Request.** `GET /v1/geocode/autocomplete` with `limit=5`, `format=json` and
-  `filter=countrycode:us|rect:-124.85,24.40,-66.88,49.39` (the lower 48, A-08). The client
-  also drops any result that is not in the US or not inside that rectangle: part of Canada
-  lies inside it, and Hawaii and Alaska lie outside. Whole states and countries
-  (`result_type` `state`/`country`, e.g. "texas") are dropped too: a centroid is no trip end.
-  Geoapify answers a state's name with the state alone, so when a state comes back the
-  client asks again with `type=city` and offers the places of that name instead
-  ("new york" → New York, NY; "washington" → Washington, DC). That costs a second credit,
-  only for such queries.
+- **Request.** `GET /v1/geocode/autocomplete` with `filter=countrycode:us`, `limit=8` and
+  `format=json`. The lower 48 (A-08) is enforced in the client, which keeps at most 5
+  results inside `-124.85,24.40` to `-66.88,49.39` and drops Hawaii, Alaska and anything
+  outside the US. The rectangle is not sent upstream: measured on 2026-12-06, adding
+  `|rect:…` to the filter made Geoapify take 8–10 s on street addresses ("100 main st"
+  9.6 s, "250 main st" 8.9 s) against about 1 s without it, and it made no other query
+  faster. Asking for 8 leaves room for the results dropped here, at the same cost.
+- **States.** Whole states and countries (`result_type` `state`/`country`) are dropped: a
+  centroid is no trip end. Geoapify can answer a state's name with the state alone
+  ("nevada"), so when a state crowded out the places (fewer than 5 left) the client asks
+  again with `type=city` and offers the places of that name (Nevada City, CA). That costs
+  a second credit, only for such queries.
   A malformed result is skipped and logged; only a malformed answer as a whole is a 502.
 - **Labels.** Geoapify's `formatted` can lead with a township or name the enclosing town,
   so a city, suburb, district or county is labelled `{name}, {state}, USA`
@@ -296,7 +299,8 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
   query costs nothing; failures are not cached. An upstream 429 becomes our `503
   upstream_quota_exhausted` with `Retry-After`.
 - **Time budget.** A place search gets 10 s, not the 25 s search deadline, and each attempt
-  phase at most 4 s, so the one retry still fits. A Geoapify that hangs answers `504
+  phase at most 8 s: Geoapify's slowest measured answer, a bare street address ("1600
+  pennsylvania"), takes 6.6–7.6 s with any filter. A Geoapify that hangs answers `504
   upstream_timeout` with `{"upstream": "geocoding"}` and "Place search is unavailable. Try
   again." (FR-01) within those 10 s.
 - **Attribution.** The free plan requires a visible "Powered by Geoapify" link where the

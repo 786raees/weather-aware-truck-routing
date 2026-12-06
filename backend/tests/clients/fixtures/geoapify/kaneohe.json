@@ -1,0 +1,59 @@
+{
+ "results": [
+  {
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "name": "Kaneohe",
+   "country": "United States",
+   "country_code": "us",
+   "state": "Hawaii",
+   "county": "Honolulu County",
+   "city": "Kaneohe",
+   "iso3166_2": "US-HI",
+   "town": "Kaneohe",
+   "lon": -157.7960716,
+   "lat": 21.4055,
+   "state_code": "HI",
+   "result_type": "city",
+   "formatted": "Kaneohe, HI, United States of America",
+   "address_line1": "Kaneohe, HI",
+   "address_line2": "United States of America",
+   "timezone": {
+    "name": "Pacific/Honolulu",
+    "offset_STD": "-10:00",
+    "offset_DST": "-10:00",
+    "offset_STD_seconds": -36000,
+    "offset_DST_seconds": -36000,
+    "abbreviation_STD": "HST",
+    "abbreviation_DST": "HST"
+   },
+   "plus_code": "73H4C643+6H",
+   "plus_code_short": "43+6H Kaneohe, Honolulu County, United States",
+   "rank": {
+    "importance": 0.4335521303750159,
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51c8e8256b79b963c0592b8716d9ce673540f00101f901c5d1010000000000c002089203074b616e656f6865",
+   "bbox": {
+    "lon1": -157.830384,
+    "lat1": 21.379293,
+    "lon2": -157.7601201,
+    "lat2": 21.431426
+   }
+  }
+ ],
+ "query": {
+  "text": "kaneohe",
+  "parsed": {
+   "city": "kaneohe",
+   "expected_type": "unknown"
+  },
+  "categories": []
+ }
+}
