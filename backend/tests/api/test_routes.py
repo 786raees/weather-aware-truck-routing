@@ -1,4 +1,5 @@
 import logging
+import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -257,6 +258,31 @@ def test_a_route_service_that_never_answers_is_a_routing_timeout_at_the_cap(
     error = assert_error(response, 504, "upstream_timeout")
     assert error["details"] == {"upstream": "routing"}
     assert routes.ROUTES_GRACE_CAP_S <= elapsed < 6  # never the 25 s search deadline
+
+
+def test_main_calls_hanging_and_via_calls_failing_is_a_routing_timeout_at_the_cap(
+    client: Client, respx_mock: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(routes, "ThreadPoolExecutor", ThreadPoolExecutor)
+    release = threading.Event()
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path.split("/")[4].count(":") == 1:  # route A and the alternatives
+            release.wait(30)
+            return httpx.Response(200, json=THREE_ROUTES)
+        return httpx.Response(503)  # both via-points
+
+    respx_mock.get(url__regex=URL_PATTERN).mock(side_effect=answer)
+    try:
+        start = time.monotonic()
+        response = post(client, trip())
+        elapsed = time.monotonic() - start
+    finally:
+        release.set()  # let the hanging calls end with the test
+
+    error = assert_error(response, 504, "upstream_timeout")
+    assert error["details"] == {"upstream": "routing"}  # not the via calls' 502
+    assert routes.ROUTES_GRACE_CAP_S <= elapsed < 6
 
 
 def test_upstream_rate_limit_tells_the_client_when_to_retry(

@@ -318,32 +318,33 @@ def _main_routes(
     """The alternatives call if back within the budget, else route A's call.
 
     With neither back by the budget, whichever main call answers first is used, up to the
-    grace cap; None when neither has answered by then. Both failing returns route A's call,
-    whose result() raises its error.
+    grace cap. None when both failed, or neither answered by the cap. A `NoRouteFound` from
+    either is raised at once: the trip itself has no drivable route.
     """
-    wait([alts], timeout=_left(budget_end))
-    if _succeeded(alts):
-        return alts
-    wait([fast], timeout=_left(budget_end))
     while True:
         for call in (fast, alts):
-            if _succeeded(call):
-                return call
+            if call.done() and isinstance(error := call.exception(), NoRouteFound):
+                raise error
+        if _succeeded(alts):
+            return alts
+        if _succeeded(fast) and (alts.done() or _left(budget_end) <= 0):
+            return fast
         pending = [call for call in (fast, alts) if not call.done()]
-        if not pending:
-            return fast  # both failed: its result() raises route A's error
-        if _left(grace_end) <= 0:
+        if not pending or _left(grace_end) <= 0:
             return None
-        wait(pending, timeout=_left(grace_end), return_when=FIRST_COMPLETED)
+        # Before the budget the alternatives are waited for; after it, either main call.
+        until = budget_end if _left(budget_end) > 0 else grace_end
+        wait(pending, timeout=_left(until), return_when=FIRST_COMPLETED)
 
 
 def find_routes(origin: LonLat, destination: LonLat, deadline: Deadline) -> dict[str, Any]:
     """The `/routes` body: routes A, B, C by ascending duration, plus a notice when < 3.
 
-    Raises `NoRouteFound` when TomTom finds none, `UpstreamTimeout` when no route is back by
-    the 4.5 s cap, the other typed errors from `clients/errors.py`, or
-    `SearchDeadlineExceeded`. A via-point call that fails is only an error when its route
-    was needed: then the honest answer is the failure, not "only N routes exist".
+    Any route kept is an answer: a call that failed, was cut off or is still out only
+    turns the notice into "found in time". With no route kept it raises: `NoRouteFound`
+    when a main call found none (at once), `UpstreamTimeout` when a main call is still out
+    at the 4.5 s cap, else route A's own error (`clients/errors.py`, or
+    `SearchDeadlineExceeded`).
     """
     started = monotonic()
     budget_end = started + ROUTES_BUDGET_S
@@ -430,19 +431,17 @@ def find_routes(origin: LonLat, destination: LonLat, deadline: Deadline) -> dict
             wait(in_flight, timeout=_left(grace_end), return_when=FIRST_COMPLETED)
             _take(open_vias, pool, errors)
             kept = select(pool, memo)
-        # Every side still failing was needed: its latest answer was an error while routes
-        # are missing. A via call not back by the budget is no error, only late.
-        if len(kept) < MAX_ROUTES and errors:
-            raise next(iter(errors.values()))
-        if not kept:  # no main route and no via route by the grace cap
-            raise UpstreamTimeout(tomtom.UPSTREAM, "no route came back by the grace cap")
+        if not kept:
+            if not (fast.done() and alts.done()):
+                raise UpstreamTimeout(tomtom.UPSTREAM, "no route came back by the grace cap")
+            fast.result()  # both main calls failed: raise route A's error
     finally:
         # Late calls are left to finish on their own and their answers dropped.
         answered.set()
         executor.shutdown(wait=False, cancel_futures=True)
     return {
         "routes": [_payload(label, c) for label, c in zip(LABELS, kept, strict=False)],
-        # Every call answered: the alternatives were used and no via call is still out (a
-        # failed via side with routes missing was raised above).
-        "notice": _notice(len(kept), complete=alts_used and not open_vias),
+        # Every call answered: the alternatives were used, no via call is still out and no
+        # side's latest try failed.
+        "notice": _notice(len(kept), complete=alts_used and not open_vias and not errors),
     }

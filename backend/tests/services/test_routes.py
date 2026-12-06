@@ -379,11 +379,37 @@ def test_route_a_failing_falls_back_on_the_alternatives(tomtom: Any) -> None:  #
     assert fake.time.now == 4.0
 
 
-def test_both_main_calls_failing_raises_route_a_error(tomtom: Any) -> None:  # noqa: ANN401
-    tomtom(httpx.Response(500), main=httpx.ReadTimeout("slow"), left=DUP, right=DUP)
+def test_every_call_failing_raises_route_a_error(tomtom: Any) -> None:  # noqa: ANN401
+    failed = httpx.Response(503)
+    tomtom(failed, main=httpx.ReadTimeout("slow"), left=failed, right=failed)
 
-    with pytest.raises(UpstreamTimeout):
+    with pytest.raises(UpstreamTimeout):  # route A's error, not a via call's 503
         find()
+
+
+def test_both_main_calls_failing_still_answer_with_a_via_route(
+    tomtom: Any,  # noqa: ANN401
+) -> None:
+    failed = httpx.Response(503)
+    tomtom(failed, main=failed, left=EAST_VIA, right=failed)
+
+    result = find()
+
+    assert durations(result) == [33_000]
+    assert result["notice"] == {
+        "code": "fewer_routes_in_time",
+        "message": "Showing the 1 route found in time; more may exist.",
+    }
+
+
+def test_no_route_from_a_main_call_is_raised_at_once(tomtom: Any) -> None:  # noqa: ANN401
+    no_route = httpx.Response(400, json=NO_ROUTE_BODY)
+    fake = tomtom(THREE, main=no_route, left=EAST_VIA, right=WEST_VIA)
+    fake.time.at.update(main=0.2, alts=9.0, left=1.0, right=1.0)
+
+    with pytest.raises(NoRouteFound):
+        find()
+    assert fake.time.now == 0.2  # not the budget, not the cap
 
 
 @pytest.mark.parametrize(
@@ -479,6 +505,22 @@ def test_alternatives_in_the_grace_period_are_the_answer(tomtom: Any) -> None:  
     assert fake.time.now == 3.8
 
 
+def test_with_no_main_route_by_the_cap_one_via_route_is_the_answer_despite_a_failed_side(
+    tomtom: Any,  # noqa: ANN401
+) -> None:
+    fake = tomtom(THREE, left=httpx.Response(503), right=EAST_VIA)
+    fake.time.at.update(main=8.0, alts=9.0, left=1.0, right=1.0)
+
+    result = find()
+
+    assert durations(result) == [33_000]
+    assert result["notice"] == {
+        "code": "fewer_routes_in_time",
+        "message": "Showing the 1 route found in time; more may exist.",
+    }
+    assert fake.time.now == 4.5
+
+
 def test_with_no_main_route_by_the_cap_the_via_routes_are_the_answer(
     tomtom: Any,  # noqa: ANN401
 ) -> None:
@@ -492,9 +534,21 @@ def test_with_no_main_route_by_the_cap_the_via_routes_are_the_answer(
     assert fake.time.now == routes.ROUTES_GRACE_CAP_S == 4.5
 
 
-def test_with_no_route_at_all_by_the_cap_routing_timed_out(tomtom: Any) -> None:  # noqa: ANN401
-    fake = tomtom(THREE, left=WEST_VIA, right=EAST_VIA)
-    fake.time.at.update(main=8.0, alts=9.0, left=6.0, right=6.0)
+@pytest.mark.parametrize(
+    "vias",
+    [
+        {"left": WEST_VIA, "right": EAST_VIA},  # still out at the cap
+        {"left": httpx.Response(503), "right": httpx.Response(503)},  # failed at 1.0 s
+    ],
+    ids=["vias-late", "vias-failed"],
+)
+def test_with_no_route_at_all_by_the_cap_routing_timed_out(
+    tomtom: Any,  # noqa: ANN401
+    vias: dict[str, Answer],
+) -> None:
+    fake = tomtom(THREE, **vias)
+    late = 6.0 if vias["left"] is WEST_VIA else 1.0
+    fake.time.at.update(main=8.0, alts=9.0, left=late, right=late)
 
     with pytest.raises(UpstreamTimeout) as info:
         find()
@@ -802,13 +856,21 @@ def test_a_side_whose_retry_found_no_route_is_not_failing(tomtom: Any) -> None: 
     assert len(find()["routes"]) == 1
 
 
-def test_a_failed_via_call_is_raised_when_routes_are_missing(tomtom: Any) -> None:  # noqa: ANN401
-    timeout = httpx.ReadTimeout("slow")
-    tomtom(ONE, left=timeout, right=DUP, left_retry=timeout, right_retry=DUP)
+def test_a_failed_via_side_never_fails_a_search_that_has_a_route(
+    tomtom: Any,  # noqa: ANN401
+) -> None:
+    failed = httpx.Response(503)
+    fake = tomtom(ONE, left=failed, right=DUP, left_retry=failed, right_retry=DUP)
 
-    # Saying "only 1 distinct route exists" would be untrue: the route service failed.
-    with pytest.raises(UpstreamTimeout):
-        find()
+    result = find()
+
+    # Route A is an answer; "only 1 exists" would be untrue, as the left side failed.
+    assert "left_retry" in fake.asked
+    assert durations(result) == [30_000]
+    assert result["notice"] == {
+        "code": "fewer_routes_in_time",
+        "message": "Showing the 1 route found in time; more may exist.",
+    }
 
 
 def test_a_route_1_6x_slower_is_dropped_and_1_5x_is_kept(tomtom: Any) -> None:  # noqa: ANN401
