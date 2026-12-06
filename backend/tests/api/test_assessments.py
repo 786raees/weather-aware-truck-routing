@@ -19,6 +19,7 @@ from pytest_django.fixtures import Settings
 from tests.api.error_shape import assert_error
 from tests.api.scenarios import (
     DALLAS_DENVER,
+    INTERVAL_MI,
     NOW,
     SCENARIOS,
     Scenario,
@@ -104,7 +105,7 @@ def test_checkpoints_run_from_departure_to_arrival_in_the_trip_zone(client: Clie
 
     for route in body["routes"]:
         summary, checkpoints = route["summary"], route["checkpoints"]
-        assert len(checkpoints) == len(mile_marks(summary["length_mi"], 25))
+        assert len(checkpoints) == len(mile_marks(summary["length_mi"], INTERVAL_MI))
         etas = [datetime.fromisoformat(c["eta"]) for c in checkpoints]
         assert etas == sorted(etas)
         assert checkpoints[0]["eta"] == summary["departure_at"] == "2026-12-08T08:00:00-06:00"
@@ -136,7 +137,7 @@ def test_the_response_has_the_contract_shape(client: Client) -> None:
         "attribution",
     }
     assert body["basis"] == {
-        "interval_mi": 25,
+        "interval_mi": INTERVAL_MI,
         "load_lb": 42_000,
         "departure_at": "2026-12-08T08:00:00-06:00",
         "timezone": "America/Chicago",
@@ -280,7 +281,7 @@ def at(delta: timedelta) -> str:
         ({"load_lb": True}, "load_lb"),
         ({"load_lb": None}, "load_lb"),
         ({"interval_mi": 30}, "interval_mi"),
-        ({"interval_mi": "25"}, "interval_mi"),
+        ({"interval_mi": str(INTERVAL_MI)}, "interval_mi"),
         ({"timezone": "Mars/Olympus_Mons"}, "timezone"),
         ({"timezone": "america/chicago"}, "timezone"),
         ({"timezone": "../../etc/passwd"}, "timezone"),
@@ -559,7 +560,7 @@ def test_every_number_in_the_explanation_is_a_shown_summary_value(
     )
 
 
-# --- AC 10: the 25 s deadline.
+# --- AC 10: the search deadline.
 
 
 def test_a_search_past_the_deadline_answers_504(

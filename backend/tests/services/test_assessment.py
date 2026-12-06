@@ -14,6 +14,7 @@ from tests.clients.open_meteo_data import FORECAST_URL, RECORDED, form, point_co
 from tests.domain.routes import straight_route
 from truckwx.domain.recommend import State
 from truckwx.domain.risk import RiskLevel, UnknownReason
+from truckwx.domain.thresholds import DEFAULT_INTERVAL_MI
 from truckwx.services import quota
 from truckwx.services.assessment import assess
 from truckwx.services.deadline import Deadline, SearchDeadlineExceeded
@@ -36,10 +37,12 @@ def a_route(route_id: str = "A", length_mi: float = 612.0, lon: float = -100.0) 
 
 
 def deadline() -> Deadline:
-    return Deadline(25, clock=lambda: 0.0)
+    return Deadline(clock=lambda: 0.0)
 
 
-def run(routes: list[dict[str, Any]], load: int = LOAD, interval: int = 25) -> Any:  # noqa: ANN401
+def run(
+    routes: list[dict[str, Any]], load: int = LOAD, interval: int = DEFAULT_INTERVAL_MI
+) -> Any:  # noqa: ANN401
     return assess(routes, DEPARTURE, TZ, load, interval, deadline())
 
 
@@ -147,12 +150,13 @@ def test_an_eta_past_the_series_is_beyond_forecast_range(respx_mock: respx.MockR
 
     reasons = [r.unknown_reason for r in result.risks]
     # Driving at 60 mph: the slot after 18:00 needs the 19:00 value, which is missing.
-    assert reasons[: 4 * 60 // 25 + 1] == [None] * (4 * 60 // 25 + 1)
+    known = 4 * 60 // DEFAULT_INTERVAL_MI + 1
+    assert reasons[:known] == [None] * known
     assert set(reasons[10:]) == {UnknownReason.BEYOND_FORECAST_RANGE}
 
 
 class SlowClock:
-    """A monotonic clock that a slow upstream moves past the 25 s deadline."""
+    """A monotonic clock that a slow upstream moves past the search deadline."""
 
     def __init__(self) -> None:
         self.now = 0.0
@@ -170,7 +174,7 @@ def test_a_slow_upstream_past_the_deadline_is_raised(respx_mock: respx.MockRoute
     respx_mock.post(FORECAST_URL).mock(side_effect=clock.stall)
 
     with pytest.raises(SearchDeadlineExceeded):
-        assess([a_route()], DEPARTURE, TZ, LOAD, 25, Deadline(clock=clock))
+        assess([a_route()], DEPARTURE, TZ, LOAD, DEFAULT_INTERVAL_MI, Deadline(clock=clock))
 
 
 def test_the_form_asks_for_each_checkpoint(respx_mock: respx.MockRouter) -> None:
