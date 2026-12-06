@@ -615,7 +615,8 @@ sample → ETA → forecast hour → classify → summarise → rank → explain
 `frontend/src/test/fixtures/api/<name>.json` hold the real `/routes` and `/assessments`
 answers for `reference` (Dallas → Denver: Moderate, High and Severe, a load-rule
 escalation and one UNKNOWN), `all_no_travel`, `partial` (3 UNKNOWN of 26 checkpoints),
-`withheld`, `fewer_routes`, `low_confidence` (the winner has 17.9% UNKNOWN) and
+`withheld`, `fewer_routes`, `fewer_routes_in_time` (the alternatives call fails and a
+via-point finds route B), `low_confidence` (the winner has 17.9% UNKNOWN) and
 `long_trip` (Seattle → Miami, over 48 h of driving). A management command runs both views
 over hand-built TomTom routes and edited recorded Open-Meteo forecasts
 (`backend/tests/api/scenarios.py`), with the clock frozen:

@@ -436,6 +436,21 @@ def test_a_missing_or_invalid_value_is_shown_as_null(
             assert c["driver_text"] == "Forecast unavailable"
 
 
+# --- A route set short of 3 is scored whatever its notice (STORY-08).
+
+
+def test_two_routes_found_in_time_are_assessed_like_any_other(client: Client) -> None:
+    scenario = SCENARIOS["fewer_routes_in_time"]
+    with mocked_upstreams(scenario):
+        found = client.post("/api/v1/routes", scenario.routes_request(), "application/json")
+    assert found.json()["notice"]["code"] == "fewer_routes_in_time"
+
+    body = assessed(client, scenario)
+
+    assert [r["id"] for r in body["routes"]] == ["A", "B"]
+    assert body["recommendation"]["route_id"] in {"A", "B"}
+
+
 # --- The endpoint shares the scoring limit with /heatmap (NFR-R4).
 
 
@@ -585,7 +600,15 @@ def check_trade_off(m: Any, won: dict[str, Any], lost: dict[str, Any]) -> None: 
 
 
 @pytest.mark.parametrize(
-    "name", ["reference", "all_no_travel", "partial", "fewer_routes", "low_confidence"]
+    "name",
+    [
+        "reference",
+        "all_no_travel",
+        "partial",
+        "fewer_routes",
+        "fewer_routes_in_time",
+        "low_confidence",
+    ],
 )
 def test_every_number_in_the_explanation_is_a_shown_summary_value(
     client: Client, name: str

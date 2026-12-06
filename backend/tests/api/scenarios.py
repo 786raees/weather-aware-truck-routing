@@ -199,6 +199,9 @@ class Scenario:
     zones: tuple[Zone, ...] = ()
     # How many corridors the alternatives call returns; via-point calls find no route.
     alternatives: int | None = None
+    # The alternatives call fails and each via-point call finds the second corridor, so the
+    # search ends with 2 routes and does not know whether a third exists.
+    alternatives_down: bool = False
     weather_down: bool = False
     # The trip's zone is the origin's (A-12); the departure is the same instant everywhere.
     timezone: str = TIMEZONE
@@ -295,9 +298,13 @@ def location(lat: float, lon: float, zones: tuple[Zone, ...]) -> dict[str, Any]:
 def _tomtom(scenario: Scenario, request: httpx.Request) -> httpx.Response:
     locations = re.search(r"calculateRoute/([^/]+)/json", request.url.path)
     assert locations is not None
-    if len(locations[1].split(":")) > 2:  # a via-point call: these scenarios need none
+    if len(locations[1].split(":")) > 2:  # a via-point call
+        if scenario.alternatives_down:
+            return httpx.Response(200, json=body(tomtom_route(scenario.corridors[1])))
         return httpx.Response(400, json=NO_ROUTE_BODY)
     wanted = int(parse_qs(urlsplit(str(request.url)).query)["maxAlternatives"][0]) + 1
+    if wanted > 1 and scenario.alternatives_down:
+        return httpx.Response(503, json={"error": "Recorded outage"})
     count = min(wanted, scenario.alternatives or len(scenario.corridors))
     return httpx.Response(200, json=body(*map(tomtom_route, scenario.corridors[:count])))
 
@@ -387,6 +394,7 @@ SCENARIOS: Final = {
     ),
     "withheld": Scenario(DALLAS_DENVER, weather_down=True),
     "fewer_routes": Scenario(DALLAS_DENVER, REFERENCE_ZONES, alternatives=2),
+    "fewer_routes_in_time": Scenario(DALLAS_DENVER, REFERENCE_ZONES, alternatives_down=True),
     "low_confidence": Scenario(DALLAS_DENVER, (*REFERENCE_ZONES, KANSAS_GAP)),
     "long_trip": Scenario(
         SEATTLE_MIAMI, timezone="America/Los_Angeles", departure_at="2026-12-08T06:00:00-08:00"
