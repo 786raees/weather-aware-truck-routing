@@ -132,15 +132,6 @@ class RouteSummary:
         return shown_pct(self.unknown_mi / self.length_mi)
 
     @property
-    def unknown_pct_whole(self) -> int:
-        """UNKNOWN miles as a whole percentage, shown only where it does not mislead.
-
-        It can read 0 or 100 when the share is not exactly that; the explanation then
-        shows `unknown_pct` with one decimal instead.
-        """
-        return int(round_half_up(100 * self.unknown_mi / self.length_mi))
-
-    @property
     def duration_min(self) -> int:
         """Travel time in the whole minutes that are shown."""
         return round_minutes(self.duration_s)

@@ -356,13 +356,9 @@ def test_every_number_in_the_text_is_a_shown_summary_value(name: str) -> None:
             lost = by_label[m["lo"]]
             assert _minutes(m, "dr") == _shown_minutes(lost) - _shown_minutes(winner)
         elif m := COVERAGE_REASON.fullmatch(reason):
-            # Whole percentages, or one decimal on both when whole ones would read the same.
-            decimals = 1 if "." in m["wp"] else 0
-            assert ("." in m["op"]) == bool(decimals)
+            # The same percentage the route card shows.
             for label, pct in ((m["w"], m["wp"]), (m["o"], m["op"])):
-                shown = by_label[label]
-                expected = shown.unknown_pct if decimals else shown.unknown_pct_whole
-                assert float(pct) == expected
+                assert float(pct) == by_label[label].unknown_pct
         else:
             assert NUMBERLESS_REASON.fullmatch(reason), reason
     interval = INTERVALS.get(name, INTERVAL_MI)
@@ -382,18 +378,20 @@ def test_times_name_the_zone_in_daylight_time() -> None:
 @pytest.mark.parametrize(
     ("winner_unknown", "other_unknown", "sentence"),
     [
+        # The same percentage the route cards show: one decimal, a whole one drops ".0".
         (18, 2, "Route B has 18% of miles without forecast (Route A: 2%)."),
         (10.4, 9.6, "Route B has 10.4% of miles without forecast (Route A: 9.6%)."),
-        (0.4, 0, "Route B has 0.4% of miles without forecast (Route A: 0.0%)."),
-        (10.6, 9.6, "Route B has 11% of miles without forecast (Route A: 10%)."),
-        # A half rounds up: 18.5% shows as 19%, and 2.5% against 1.5% as 3% against 2%.
-        (18.5, 2, "Route B has 19% of miles without forecast (Route A: 2%)."),
-        (2.5, 1.5, "Route B has 3% of miles without forecast (Route A: 2%)."),
+        (0.4, 0, "Route B has 0.4% of miles without forecast (Route A: 0%)."),
+        (10.6, 9.6, "Route B has 10.6% of miles without forecast (Route A: 9.6%)."),
+        (10.46, 9.4, "Route B has 10.5% of miles without forecast (Route A: 9.4%)."),
+        # A half rounds up: 18.25% shows as 18.3%, and 2.49996% as 2.5%.
+        (18.25, 2, "Route B has 18.3% of miles without forecast (Route A: 2%)."),
+        (2.49996, 1.5, "Route B has 2.5% of miles without forecast (Route A: 1.5%)."),
         # Any extra UNKNOWN miles on the winner are disclosed (FR-14 "always").
-        (0.04, 0, "Route B has 0.1% of miles without forecast (Route A: 0.0%)."),
-        (99.6, 0, "Route B has 99.6% of miles without forecast (Route A: 0.0%)."),
-        (99.96, 0, "Route B has 99.9% of miles without forecast (Route A: 0.0%)."),
-        (18, 0.4, "Route B has 18.0% of miles without forecast (Route A: 0.4%)."),
+        (0.04, 0, "Route B has 0.1% of miles without forecast (Route A: 0%)."),
+        (99.6, 0, "Route B has 99.6% of miles without forecast (Route A: 0%)."),
+        (99.96, 0, "Route B has 99.9% of miles without forecast (Route A: 0%)."),
+        (18, 0.4, "Route B has 18% of miles without forecast (Route A: 0.4%)."),
         (0.04, 0.04, None),
         (9.6, 9.6, None),
         # Shares that show alike at a tenth are not disclosed.

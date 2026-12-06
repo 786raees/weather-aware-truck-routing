@@ -201,7 +201,6 @@ def test_round_half_up(value: float, decimals: int, rounded: float) -> None:
 def test_shown_percentages_and_minutes_come_from_the_summary() -> None:
     s = summary(low=81.5, unknown=18.5, duration_s=150)
     assert s.unknown_pct == 18.5
-    assert s.unknown_pct_whole == 19
     assert s.duration_min == 3
 
 
@@ -248,4 +247,3 @@ def test_a_tiny_unknown_share_of_a_long_route_shows_as_a_tenth() -> None:
     s = summary(low=2999.999, unknown=0.001)
     assert s.unknown_share == 0
     assert s.unknown_pct == 0.1
-    assert s.unknown_pct_whole == 0

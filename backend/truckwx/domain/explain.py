@@ -15,7 +15,6 @@ from truckwx.domain.eta import require_aware
 from truckwx.domain.recommend import DecidingKey, Recommendation, State
 from truckwx.domain.risk import RiskLevel
 from truckwx.domain.summary import Place, RouteSummary, round_mi, shown_mi
-from truckwx.domain.thresholds import PERCENT_DECIMALS
 from truckwx.domain.units import MINUTES_PER_HOUR
 
 # Routes are labelled A, B, C, ... in the order they are given.
@@ -78,6 +77,11 @@ def explain(
 def _mi(miles: float) -> str:
     # One decimal, as ranked; a whole number drops its ".0".
     return f"{miles:,.1f}".removesuffix(".0")
+
+
+def _pct(pct: float) -> str:
+    # The card's percentage at one decimal, written like miles ("18%", "0.1%", "99.9%").
+    return _mi(pct)
 
 
 def _duration(minutes: int) -> str:
@@ -191,10 +195,8 @@ class _Text:
     def coverage(self, others: Sequence[int]) -> list[str]:
         """The coverage disclosure, when the winner has more UNKNOWN miles than another route.
 
-        Compared at the shown 0.1% (any nonzero share is at least 0.1%), against the
-        best-covered route (the higher ranked one on a tie). Shown as whole percentages
-        unless those would read the same (10.4% vs 9.6%) or show 0% or 100% for a share
-        that is not exactly that.
+        Compared and printed as the shown percentage the route cards show (unknown_pct),
+        against the best-covered route; on a tie at that value, the higher ranked one.
         """
         if not others:
             return []
@@ -202,17 +204,7 @@ class _Text:
         won, other = self.summaries[self.winner], self.summaries[best]
         if won.unknown_pct <= other.unknown_pct:
             return []
-        pair = (won, other)
-        # A whole 0 or 100 is honest only when the share is exactly that.
-        honest = all(
-            s.unknown_pct_whole not in (0, 100) or s.unknown_pct_whole == s.unknown_pct
-            for s in pair
-        )
-        if won.unknown_pct_whole != other.unknown_pct_whole and honest:
-            won_text, best_text = (str(s.unknown_pct_whole) for s in pair)
-        else:
-            won_text, best_text = (f"{s.unknown_pct:.{PERCENT_DECIMALS}f}" for s in pair)
         return [
-            f"{self._route(self.winner)} has {won_text}% of miles without forecast "
-            f"({self._route(best)}: {best_text}%)."
+            f"{self._route(self.winner)} has {_pct(won.unknown_pct)}% of miles without "
+            f"forecast ({self._route(best)}: {_pct(other.unknown_pct)}%)."
         ]
