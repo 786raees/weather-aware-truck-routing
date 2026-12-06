@@ -26,8 +26,7 @@ from tests.clients.tomtom_data import (
     route,
 )
 from tests.domain.routes import MILES_PER_DEGREE_LAT
-from truckwx.clients import tomtom as tomtom_client
-from truckwx.clients.errors import NoRouteFound, UpstreamTimeout
+from truckwx.clients.errors import NoRouteFound, UpstreamError, UpstreamTimeout
 from truckwx.clients.tomtom import RouteCandidate
 from truckwx.domain.geometry import cumulative_miles, haversine_mi
 from truckwx.services import routes
@@ -75,6 +74,8 @@ class FakeTomTom:
             name = side if haversine_mi(MIDPOINT, (lon, lat)) < 112 else f"{side}_retry"
         self.asked.append(name)
         self.requests[name] = request
+        if SEARCH_CALLS:
+            SEARCH_CALLS[-1] += 1
         answer = self.answers[name]
         if isinstance(answer, Exception):
             raise answer
@@ -146,21 +147,11 @@ class VirtualTime:
 def tomtom(
     respx_mock: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
 ) -> Iterator[Callable[..., FakeTomTom]]:
-    """Install a FakeTomTom on virtual time; every search is held to the 5-call cap (NFR-R5).
-
-    The cap counts TomTom calls; the shared client may retry one once (rule.md section 8).
-    The virtual clock is `fake.time`.
+    """Install a FakeTomTom on virtual time; every search is held to 5 TomTom HTTP requests,
+    the shared client's retries included (NFR-R5). The virtual clock is `fake.time`.
     """
     call = respx_mock.get(url__regex=URL_PATTERN)
     SEARCH_CALLS.clear()
-    calculate = tomtom_client.calculate
-
-    def counted(*args: Any) -> Any:  # noqa: ANN401
-        if SEARCH_CALLS:
-            SEARCH_CALLS[-1] += 1
-        return calculate(*args)
-
-    monkeypatch.setattr(tomtom_client, "calculate", counted)
 
     def install(alts: Answer, main: Answer | None = None, **vias: Answer) -> FakeTomTom:
         fake = FakeTomTom(alts, main, **vias)
@@ -174,7 +165,7 @@ def tomtom(
     assert max(SEARCH_CALLS, default=0) <= 5
 
 
-SEARCH_CALLS: list[int] = []  # TomTom calls made by each find() of the current test
+SEARCH_CALLS: list[int] = []  # TomTom HTTP requests made by each find() of the current test
 
 
 def find() -> dict[str, Any]:
@@ -361,6 +352,34 @@ def test_both_main_calls_failing_raises_route_a_error(tomtom: Any) -> None:  # n
 
     with pytest.raises(UpstreamTimeout):
         find()
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [httpx.Response(503), httpx.Response(429, headers={"Retry-After": "1"})],
+    ids=["5xx", "429-retry-after"],
+)
+def test_only_route_a_retries_in_the_client_and_the_search_sends_5_requests(
+    tomtom: Any,  # noqa: ANN401
+    failure: httpx.Response,
+) -> None:
+    fake = tomtom(failure, main=failure, left=failure, right=failure)
+
+    with pytest.raises(UpstreamError):
+        find()
+    # Route A's retry took the one spare request; the speculative calls were sent once.
+    assert sorted(fake.asked) == ["alts", "left", "main", "main", "right"]
+
+
+def test_route_a_retry_takes_the_spare_request_from_the_via_retry(
+    tomtom: Any,  # noqa: ANN401
+) -> None:
+    fake = tomtom(ONE, main=httpx.Response(503), left=DUP, right=DUP, left_retry=WEST_VIA)
+
+    result = find()
+
+    assert sorted(fake.asked) == ["alts", "left", "main", "main", "right"]  # no left_retry
+    assert len(result["routes"]) == 1
 
 
 @pytest.mark.parametrize(("first_round_s", "retried"), [(1.0, True), (1.5, False)])
