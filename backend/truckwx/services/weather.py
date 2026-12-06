@@ -43,9 +43,13 @@ class Failure:
 Result = HourlySeries | Failure
 
 
+def _round(degrees: float) -> float:
+    return round(degrees, 2) + 0.0  # + 0.0 turns -0.0 into 0.0, so it cannot make a second key
+
+
 def cache_key(lat: float, lon: float) -> str:
     """Points within about 1 km share a key (0.01°, finer than every model's grid)."""
-    return f"wx:v1:{lat:.2f},{lon:.2f}"
+    return f"wx:v1:{_round(lat):.2f},{_round(lon):.2f}"
 
 
 def _fetch_chunk(points: list[tuple[float, float]], deadline: Deadline) -> list[Result]:
@@ -68,7 +72,7 @@ def get_series(
     Raises `SearchDeadlineExceeded` when the deadline runs out; no other upstream error
     escapes.
     """
-    wanted = {cache_key(lat, lon): (round(lat, 2), round(lon, 2)) for lat, lon in points}
+    wanted = {cache_key(lat, lon): (_round(lat), _round(lon)) for lat, lon in points}
     results: dict[str, Result] = cache.get_many(list(wanted))
     misses = [key for key in wanted if key not in results]
     pending = []

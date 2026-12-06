@@ -68,6 +68,10 @@ def test_nearby_points_share_one_key() -> None:
     assert cache_key(32.77631, -96.79691) == cache_key(32.77629, -96.79688) == "wx:v1:32.78,-96.80"
 
 
+def test_negative_zero_shares_the_zero_key() -> None:
+    assert cache_key(-0.001, -0.004) == cache_key(0.0, 0.0) == "wx:v1:0.00,0.00"
+
+
 def test_cache_entries_live_30_minutes(respx_mock: respx.MockRouter) -> None:
     route = respx_mock.post(FORECAST_URL).mock(side_effect=respond)
     points = distinct_points(3)
