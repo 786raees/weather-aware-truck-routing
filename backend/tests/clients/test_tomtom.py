@@ -76,11 +76,13 @@ def test_request_asks_for_an_80000_lb_truck_and_three_routes(
                 "routeRepresentation": "polyline",
                 "extendedRouteRepresentation": "travelTime",
                 "computeTravelTimeFor": "none",
-                "avoid": "borderCrossings",  # never through Mexico or Canada (A-08)
                 "key": KEY,
             }.items(),
+            ("avoid", "borderCrossings"),  # never through Mexico or Canada (A-08)
+            ("avoid", "ferries"),  # a truck route is driven
             ("sectionType", "importantRoadStretch"),
             ("sectionType", "country"),
+            ("sectionType", "ferry"),
         ]
     )
 
@@ -101,7 +103,7 @@ def test_via_point_request_lists_three_locations_and_no_alternatives(
         "/routing/1/calculateRoute/32.7763,-96.7969:36.5,-100.5:39.7392,-104.9849/json"
     )
     assert request.url.params["maxAlternatives"] == "0"
-    assert request.url.params["avoid"] == "borderCrossings"
+    assert request.url.params.get_list("avoid") == ["borderCrossings", "ferries"]
 
 
 def test_routes_parse_to_internal_units_in_provider_order(respx_mock: respx.MockRouter) -> None:
@@ -197,9 +199,22 @@ THROUGH_MEXICO = route(
 )
 NO_COUNTRIES = {**route(STRAIGHT, 32_000), "sections": []}
 OUTSIDE_THE_BOX = route([(lon, lat - 9.0) for lon, lat in STRAIGHT], 33_000)  # into Mexico
+_FERRY = route(STRAIGHT, 34_000)
+# Shaped like the live Isle Royale -> Duluth answer: a FERRY section beside the US one.
+BY_FERRY = {
+    **_FERRY,
+    "sections": [
+        {"startPointIndex": 0, "endPointIndex": 40, "sectionType": "FERRY"},
+        *_FERRY["sections"],
+    ],
+}
 
 
-@pytest.mark.parametrize("abroad", [THROUGH_MEXICO, NO_COUNTRIES, OUTSIDE_THE_BOX])
+@pytest.mark.parametrize(
+    "abroad",
+    [THROUGH_MEXICO, NO_COUNTRIES, OUTSIDE_THE_BOX, BY_FERRY],
+    ids=["through-mexico", "no-countries", "outside-the-box", "by-ferry"],
+)
 def test_a_route_that_leaves_the_us_is_dropped(
     respx_mock: respx.MockRouter, abroad: dict[str, object]
 ) -> None:
@@ -209,7 +224,7 @@ def test_a_route_that_leaves_the_us_is_dropped(
 
 
 def test_when_every_route_leaves_the_us_there_is_no_route(respx_mock: respx.MockRouter) -> None:
-    answer(respx_mock, THROUGH_MEXICO, OUTSIDE_THE_BOX)
+    answer(respx_mock, THROUGH_MEXICO, OUTSIDE_THE_BOX, BY_FERRY)
 
     with pytest.raises(NoRouteFound):
         calculate()
