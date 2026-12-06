@@ -1,4 +1,5 @@
 import time
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.http import HttpRequest, JsonResponse
@@ -8,9 +9,15 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from truckwx import __version__
-from truckwx.api.serializers import PlacesQuery, RoutesRequest
-from truckwx.api.throttling import PlacesThrottle, RoutesThrottle
+from truckwx.api.serializers import (
+    AssessmentRequest,
+    PlacesQuery,
+    RoutesRequest,
+    assessment_body,
+)
+from truckwx.api.throttling import PlacesThrottle, RoutesThrottle, ScoringThrottle
 from truckwx.domain.thresholds import TRUCK_GROSS_LB
+from truckwx.services import assessment as assessment_service
 from truckwx.services import places as places_service
 from truckwx.services import routes as routes_service
 from truckwx.services.deadline import PLACES_DEADLINE_S, Deadline
@@ -78,3 +85,21 @@ def routes(request: Request) -> Response:
         # (scripts/measure_routes.py).
         headers={"Server-Timing": f"app;dur={elapsed_ms:.0f}"},
     )
+
+
+@api_view(["POST"])
+@throttle_classes([ScoringThrottle])
+def assessments(request: Request) -> Response:
+    """Checkpoints, summaries, ranking and explanation for a sent-back route set (§3.4)."""
+    started = time.perf_counter()
+    query = AssessmentRequest(data=request.data)
+    query.is_valid(raise_exception=True)
+    data = query.validated_data
+    tz = ZoneInfo(data["timezone"])
+    result = assessment_service.assess(
+        data["routes"], data["departure_at"], tz, data["load_lb"], data["interval_mi"], Deadline()
+    )
+    body = assessment_body(result, data, tz)
+    elapsed_ms = (time.perf_counter() - started) * 1000
+    # Server time without the network, for NFR-P4/P5 (scripts/measure_assessments.py).
+    return Response(body, headers={"Server-Timing": f"app;dur={elapsed_ms:.0f}"})
