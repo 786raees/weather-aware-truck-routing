@@ -678,28 +678,19 @@ def test_on_real_threads_no_request_goes_out_after_the_answer(
 ) -> None:
     monkeypatch.setattr(routes, "ThreadPoolExecutor", ThreadPoolExecutor)
     fake = FakeTomTom(THREE, main=httpx.Response(503), left=DUP, right=DUP)
+    answered = threading.Event()
 
-    def slow(request: httpx.Request) -> httpx.Response:
+    def gated(request: httpx.Request) -> httpx.Response:
         response = fake(request)
-        two_places = request.url.path.split("/")[4].count(":") == 1
-        if two_places and request.url.params["maxAlternatives"] == "0":
-            time.sleep(0.5)  # route A fails after the alternatives were the answer
+        if _main_call_kind(request) == "main":
+            assert answered.wait(5)  # route A's 503 comes only after the answer
         return response
 
-    respx_mock.get(url__regex=URL_PATTERN).mock(side_effect=slow)
-    route_a_done = threading.Event()
-    main_call = routes._main_call
+    respx_mock.get(url__regex=URL_PATTERN).mock(side_effect=gated)
+    route_a_done = _when_route_a_is_done(monkeypatch)
 
-    def spy(waypoints: list[Any], max_alternatives: int, *rest: Any) -> Any:  # noqa: ANN401
-        try:
-            return main_call(waypoints, max_alternatives, *rest)
-        finally:
-            if max_alternatives == 0:
-                route_a_done.set()
-
-    monkeypatch.setattr(routes, "_main_call", spy)
-
-    assert len(find()["routes"]) == 3
+    assert len(find()["routes"]) == 3  # the alternatives
+    answered.set()
     assert route_a_done.wait(5)
     # Its 503 came after the answer, so the spare request was not taken for a retry.
     assert fake.asked.count("main") == 1
