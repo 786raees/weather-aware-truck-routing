@@ -318,13 +318,79 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
   results are shown, and the data needs "© OpenStreetMap contributors". The frontend shows
   both next to the place search (STORY-13).
 
+### TomTom (routing)
+
+`backend/truckwx/clients/tomtom.py` and `backend/truckwx/services/routes.py`, served as
+`POST /api/v1/routes` with `{"origin": {"lat", "lon", "label"?}, "destination": {…}}`.
+
+- **Truck profile (A-18, ARCHITECTURE C-3).** Every route is computed for a fully loaded
+  tractor-trailer: 80,000 lb gross (`vehicleWeight=36287` kg), 53 ft trailer combination
+  (72 ft × 8 ft 6 in × 13 ft 6 in), `vehicleCommercial=true`, `traffic=false`. The user's
+  cargo weight never changes the routes, so a load change only re-scores risk; the response
+  says so in `profile: {"mode": "truck", "gross_weight_lb": 80000}`.
+- **Request.** `GET /routing/1/calculateRoute/{origin}:{destination}/json` with
+  `maxAlternatives=2`, the polyline, per-point travel times
+  (`extendedRouteRepresentation=travelTime`) and road numbers
+  (`sectionType=importantRoadStretch`). TomTom lists travel times only where they are not
+  linear between neighbours; the client fills each vertex in between by distance along
+  the road, so every vertex has its time from the origin (`cum_s`), ending at the route's
+  duration.
+- **Three distinct routes (FR-06).** Candidates slower than 1.5× the fastest are dropped.
+  Two routes are the same route when more than 90% of the length of either one lies
+  within 0.1 mi of the other (both are sampled every 0.1 mi); the slower one is dropped.
+  The survivors are labelled A, B, C by ascending travel time, each with the two road
+  numbers it uses for the most miles, in driving order (`["US-287 N", "I-25 N"]`).
+- **Via-point fallback (A-17).** While fewer than 3 remain, a via-point is placed left,
+  then right, of the origin–destination midpoint, offset by 12% of the straight-line
+  distance (at least 40 mi, at most 150 mi), and TomTom is asked for one route through it.
+  A side whose route is dropped (or that has no route) is tried once more, 25/12 as far
+  out (25% of the distance for trips of 333–1,250 mi). That is at most 5 TomTom calls per
+  search, and calls stop as soon as 3 routes are found. If fewer than 3 remain, the
+  response carries `notice: {"code": "fewer_routes", "message": "Only 2 distinct routes
+  exist between these places."}`; a duplicate is never shown to fill the count.
+- **Payload.** Each route is simplified with Ramer-Douglas-Peucker at 30 m, keeping each
+  kept vertex's time; coordinates are `[lon, lat]` at 5 decimals. On the five reference
+  trips a route had 280 (374 mi) to 1,423 (1,020 mi) vertices, and a three-route response
+  was 35–95 KB, 12–33 KB gzipped. A test holds a 1,000 mi route to at most 4,000.
+- **Validation.** Both places must be inside the lower-48 rectangle (`400 invalid_input`
+  on the field) and at least 1 mi apart (`400 same_place`). No drivable route (TomTom's
+  `NO_ROUTE_FOUND`, or `MAP_MATCHING_FAILURE` for a point far from any road) is
+  `422 no_route`, "No drivable route between these places.". A routing timeout is
+  `504 upstream_timeout`, a 5xx or unexpected answer `502 upstream_unavailable`, a 429
+  `503 upstream_quota_exhausted` with `Retry-After`, all with `details.upstream: "routing"`.
+- **Route set sent back.** `/assessments` and `/heatmap` take the route set in their body
+  (ADR-04). `RouteSetSerializer` checks it: 1–3 routes with unique ids A/B/C, 2–10,000
+  vertices each, `cum_s` parallel to `coordinates`, starting at 0, never decreasing and
+  ending within 1 s of `duration_s`. Every JSON request body is capped at 2 MB
+  (`413 body_too_large`, checked before parsing); a full route set is about 1.2 MB at most.
+- **Key.** `TOMTOM_API_KEY`, backend only. TomTom takes it in the query string, so it is
+  kept out of logs the same way as the Geoapify key, and tests check it never reaches a
+  response or a log line.
+- **Limits** (ARCHITECTURE ADR-01): the free tier allows 20,000 routing requests a month and
+  5 requests a second, no card. A search costs 1 to 5 calls (most cost 1). Our own
+  per-IP limit for `/routes` is 30 per 10 minutes.
+- **Terms.** Our reading of TomTom's terms (§11.4): results may not be cached on a server to
+  serve several users. So nothing caches routes on the server: two identical searches make
+  two TomTom calls. The browser keeps the route set it was given and sends it back for
+  re-scoring, so a load or interval change never calls TomTom again. For the same reason
+  the test fixtures are hand-built in TomTom's response format with synthetic geometry,
+  never recorded results. Attribution: "Routing © TomTom" (`attribution` in the response).
+- **Latency** (measured 2026-12-06 from a laptop outside the US). TomTom takes about 2.3 s
+  to compute a 700–1,000 mi truck request with two alternatives (a summary-only request),
+  and sending the geometry adds about 1 s from here; a via-point call takes 1.5–2.5 s.
+  Our processing of three such routes (filtering, simplification) adds about 0.5 s, and a
+  `perf` test holds it under 1 s. Server-side `/routes` p50 over the five reference trips
+  was 5.1 s from this laptop (NFR-P3 asks for 3 s), almost all of it TomTom's answer.
+
 ## API errors and rate limits
 
 Every error response has one shape (rule.md §6):
 `{"error": {"code": "<snake_case>", "message": "<user-facing>", "details": {…}}}`, with
 `details` only where a row needs it (ARCHITECTURE §2.5). DRF's own errors use it too, for
 example `405 method_not_allowed`. Invalid input is `400 invalid_input` with
-`details.fields`; an upstream timeout is `504 upstream_timeout`, an upstream 5xx or bad
+`details.fields`; an origin less than 1 mi from the destination is `400 same_place`; a
+JSON body over 2 MB is `413 body_too_large`; a trip with no drivable route is
+`422 no_route`; an upstream timeout is `504 upstream_timeout`, an upstream 5xx or bad
 answer `502 upstream_unavailable`, an upstream 429 `503 upstream_quota_exhausted` (each with
 `details.upstream`; the upstream's wait is passed on, at most 3600 s). Only a bug is a `500 internal_error`: its `details.request_id` is logged
 with the stack trace, which never reaches the client.
