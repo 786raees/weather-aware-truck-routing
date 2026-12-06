@@ -8,7 +8,13 @@ import pytest
 from tests.domain.routes import straight_route
 from truckwx.domain.classify import WeatherSample, classify
 from truckwx.domain.eta import eta_at
-from truckwx.domain.forecast import HourlySeries, SlotWeather, floor_hour_utc, slot_weather
+from truckwx.domain.forecast import (
+    HourlySeries,
+    SlotWeather,
+    floor_hour_utc,
+    hour_weather,
+    slot_weather,
+)
 from truckwx.domain.risk import RiskLevel, UnknownReason
 from truckwx.domain.sampling import sample_route
 from truckwx.domain.thresholds import DEFAULT_INTERVAL_MI
@@ -72,6 +78,16 @@ def test_an_eta_on_the_hour_starts_that_slot() -> None:
     result = slot_weather(series(), at(15))
     assert isinstance(result, SlotWeather)
     assert result.slot_start == at(15)
+
+
+@pytest.mark.parametrize("minute", [0, 20, 59])
+def test_hour_weather_is_the_slot_of_any_instant_in_that_hour(minute: int) -> None:
+    assert hour_weather(series(), at(14)) == slot_weather(series(), at(14, minute))
+
+
+def test_hour_weather_needs_a_whole_hour() -> None:
+    with pytest.raises(ValueError, match="whole hour"):
+        hour_weather(series(), at(14, 20))
 
 
 def test_the_slot_is_the_same_hour_in_any_offset() -> None:
