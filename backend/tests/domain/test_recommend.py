@@ -219,23 +219,20 @@ def test_all_routes_with_no_travel_is_least_risk() -> None:
     assert result.order == (1, 0, 2)
 
 
-@pytest.mark.parametrize(
-    ("length_mi", "destination_nt_mi", "state"),
-    [(600.08, 0.1, State.LEAST_RISK), (600.12, 0.1, State.LEAST_RISK)],
-)
-def test_least_risk_uses_the_shown_no_travel_miles(
-    length_mi: float, destination_nt_mi: float, state: State
-) -> None:
+@pytest.mark.parametrize(("length_mi", "raw_nt_mi"), [(600.08, 0.04), (600.12, 0.06)])
+def test_least_risk_uses_the_shown_no_travel_miles(length_mi: float, raw_nt_mi: float) -> None:
     # Only the destination is No Travel: it owns half the 0.08 (or 0.12) mi final gap, which
     # shows and ranks as 0.1 mi, never as a clean 0.
     marks = mile_marks(length_mi, DEFAULT_INTERVAL_MI)
     a = summarize(
         checkpoints(marks), [risk(L)] * (len(marks) - 1) + [risk(NT)], 10 * SECONDS_PER_HOUR
     )
-    assert shown_mi(a.miles_by_level[NT]) == destination_nt_mi
+    assert a.miles_by_level[NT] == pytest.approx(raw_nt_mi)
+    # Below and above the 0.05 rounding half: both show as 0.1 mi.
+    assert shown_mi(a.miles_by_level[NT]) == 0.1
     assert len(a.no_travel_stretches) == 1
     result = recommend([a, summary(nt=25, low=575), summary(nt=50, low=550)])
-    assert result.state is state
+    assert result.state is State.LEAST_RISK
     assert result.order[0] == 0
 
 
