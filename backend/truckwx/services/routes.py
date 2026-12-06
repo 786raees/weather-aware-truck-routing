@@ -356,7 +356,8 @@ def find_routes(origin: LonLat, destination: LonLat, deadline: Deadline) -> dict
     answered = Event()  # set once the search has its answer; late calls skip preparing
 
     def take_spare() -> bool:
-        return spare.acquire(blocking=False)
+        # Nothing goes out once the search has answered: its answer would be dropped.
+        return not answered.is_set() and spare.acquire(blocking=False)
 
     try:
         # Only route A may use the client's retry, and only while the spare request is left.

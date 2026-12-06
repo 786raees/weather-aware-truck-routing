@@ -595,6 +595,38 @@ def test_on_real_threads_the_answer_does_not_wait_for_a_late_call(
     assert alts_prepared == [0]  # the late alternatives were not prepared
 
 
+def test_on_real_threads_no_request_goes_out_after_the_answer(
+    respx_mock: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(routes, "ThreadPoolExecutor", ThreadPoolExecutor)
+    fake = FakeTomTom(THREE, main=httpx.Response(503), left=DUP, right=DUP)
+
+    def slow(request: httpx.Request) -> httpx.Response:
+        response = fake(request)
+        two_places = request.url.path.split("/")[4].count(":") == 1
+        if two_places and request.url.params["maxAlternatives"] == "0":
+            time.sleep(0.5)  # route A fails after the alternatives were the answer
+        return response
+
+    respx_mock.get(url__regex=URL_PATTERN).mock(side_effect=slow)
+    route_a_done = threading.Event()
+    main_call = routes._main_call
+
+    def spy(waypoints: list[Any], max_alternatives: int, *rest: Any) -> Any:  # noqa: ANN401
+        try:
+            return main_call(waypoints, max_alternatives, *rest)
+        finally:
+            if max_alternatives == 0:
+                route_a_done.set()
+
+    monkeypatch.setattr(routes, "_main_call", spy)
+
+    assert len(find()["routes"]) == 3
+    assert route_a_done.wait(5)
+    # Its 503 came after the answer, so the spare request was not taken for a retry.
+    assert fake.asked.count("main") == 1
+
+
 def test_two_routes_at_the_budget_get_no_grace(tomtom: Any) -> None:  # noqa: ANN401
     fake = tomtom(THREE, left=EAST_VIA, right=WEST_VIA)
     fake.time.at.update(alts=3.0, main=0.5, left=1.0, right=3.0)
