@@ -2,6 +2,7 @@
 
 | | |
 |---|---|
+| Status | Done — merged to main in cd28b53 |
 | Branch | `story/STORY-02-deploy-skeleton` |
 | Depends on | STORY-01 |
 | External prerequisites | **Vercel Hobby account (free, no card)** and a `VERCEL_TOKEN` (user; provided). API keys are *not* needed for this story. |
@@ -65,8 +66,12 @@ and `/api/v1/health`.
   built and reached `vercel deploy`, which Vercel blocked with `TEAM_ACCESS_REQUIRED`
   because GitHub `786raees` was not yet a Login Connection on the Vercel account:
   [run 47582152854](https://github.com/786raees/weather-aware-truck-routing/actions/runs/47582152854).
-  The account is now linked. The first post-merge green deploy run on `main` is added here
-  at merge time.
+  The account is now linked.
+- AC 5, green CI on `main`: the first push to `main` (cd28b53) passed the four check jobs,
+  and the deploy job built, deployed to production and smoke-checked
+  https://truckwx.vercel.app (6/6 PASS):
+  [run 47596169287](https://github.com/786raees/weather-aware-truck-routing/actions/runs/47596169287),
+  deploy job [145913792891](https://github.com/786raees/weather-aware-truck-routing/actions/runs/47596169287/job/145913792891).
 
 ## Design acceptance
 

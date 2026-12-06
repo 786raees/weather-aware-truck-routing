@@ -23,7 +23,7 @@ says "Hobby", it now means the Vercel Hobby deployment.
 | ID | Title | Depends on | PRD covered | Live prerequisite | Status |
 |---|---|---|---|---|---|
 | [STORY-01](STORY-01-setup-scaffolding.md) | Scaffolding, tooling and CI | — | NFR-R7, §3.6, §6.1 | — | Done |
-| [STORY-02](STORY-02-deploy-skeleton.md) | Deploy skeleton on Vercel | 01 | NFR-R6, NFR-R7, §3.6, §6.2 | Vercel Hobby (AC 6) | Not started |
+| [STORY-02](STORY-02-deploy-skeleton.md) | Deploy skeleton on Vercel | 01 | NFR-R6, NFR-R7, §3.6, §6.2 | Vercel Hobby (AC 6) | Done |
 | [STORY-03](STORY-03-domain-risk.md) | Domain: risk classification | 01 | FR-10, FR-11, FR-04 | — | Done |
 | [STORY-04](STORY-04-domain-route-math.md) | Domain: sampling, attribution, ETA, forecast hour | 03 | FR-07, FR-08, FR-09, FR-11, FR-19/20 slot rule | — | Done |
 | [STORY-05](STORY-05-domain-decision.md) | Domain: summary, recommendation, explanation | 03, 04 | FR-12, FR-13, FR-14, FR-15 | — | Not started |
