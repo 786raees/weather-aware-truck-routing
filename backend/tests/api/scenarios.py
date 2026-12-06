@@ -222,14 +222,7 @@ class Scenario:
         }
 
     def heatmap_request(self, routes: list[dict[str, Any]], **changes: Any) -> dict[str, Any]:  # noqa: ANN401
-        return {
-            "routes": routes,
-            "departure_at": self.departure_at,
-            "timezone": self.timezone,
-            "load_lb": self.load_lb,
-            "scenario": None,
-            **changes,
-        }
+        return self.assessments_request(routes, **changes)  # the same body (§3.5)
 
     def assessments_request(self, routes: list[dict[str, Any]], **changes: Any) -> dict[str, Any]:  # noqa: ANN401
         return {

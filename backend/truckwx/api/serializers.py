@@ -204,7 +204,8 @@ class _JsonInt(serializers.IntegerField):
 
 
 class _TripRequest(RouteSetSerializer):
-    """The route set plus the trip it is scored for, as `/assessments` and `/heatmap` take it."""
+    """The route set, the trip it is scored for and the checkpoint spacing, as `/assessments`
+    and `/heatmap` take them."""
 
     departure_at = _Departure()
     timezone = serializers.CharField()
@@ -219,6 +220,7 @@ class _TripRequest(RouteSetSerializer):
     )
     # The recorded scenario arrives with STORY-19; until then only live weather exists.
     scenario = serializers.ChoiceField(choices=[], allow_null=True, required=False, default=None)
+    interval_mi = _JsonInt(error_messages={"invalid": "Must be a whole number of miles."})
 
     def validate_routes(self, routes: list[dict[str, Any]]) -> list[dict[str, Any]]:
         routes = super().validate_routes(routes)
@@ -230,6 +232,12 @@ class _TripRequest(RouteSetSerializer):
                 raise serializers.ValidationError(f"Route {route['id']} has no length.")
         return routes
 
+    def validate_interval_mi(self, value: int) -> int:
+        if value not in CHECKPOINT_INTERVALS_MI:
+            choices = ", ".join(map(str, CHECKPOINT_INTERVALS_MI))
+            raise serializers.ValidationError(f"Must be one of {choices} mi.")
+        return value
+
     def validate_timezone(self, value: str) -> str:
         # The trip zone is the origin's (A-12), and every lower-48 origin is in an America/ zone.
         if not value.startswith("America/") or value not in _zones():
@@ -240,19 +248,12 @@ class _TripRequest(RouteSetSerializer):
 
 
 class HeatmapRequest(_TripRequest):
-    """`POST /heatmap` (ARCHITECTURE §3.5): only the routes' coordinates are used."""
+    """`POST /heatmap` (ARCHITECTURE §3.5): the same body as `/assessments`, whose checkpoint
+    calls the heatmap leaves room for."""
 
 
 class AssessmentRequest(_TripRequest):
-    """`POST /assessments` (ARCHITECTURE §3.4): the trip plus the checkpoint spacing."""
-
-    interval_mi = _JsonInt(error_messages={"invalid": "Must be a whole number of miles."})
-
-    def validate_interval_mi(self, value: int) -> int:
-        if value not in CHECKPOINT_INTERVALS_MI:
-            choices = ", ".join(map(str, CHECKPOINT_INTERVALS_MI))
-            raise serializers.ValidationError(f"Must be one of {choices} mi.")
-        return value
+    """`POST /assessments` (ARCHITECTURE §3.4)."""
 
 
 # --- The `/assessments` response (ARCHITECTURE §3.4): numbers at display precision, the
@@ -470,6 +471,11 @@ def heatmap_body(heatmap: Heatmap, tz: tzinfo) -> dict[str, Any]:
                 for polygon in heatmap.corridor.geoms
             ],
         },
-        "coverage": {"nodes": len(heatmap.nodes), "unknown_nodes": heatmap.unknown_nodes},
+        "coverage": {
+            "nodes": len(heatmap.nodes),
+            "unknown_nodes": heatmap.unknown_nodes,
+            "partial": heatmap.partial,
+            "retry_after_s": heatmap.retry_after_s,
+        },
         "attribution": WEATHER_ATTRIBUTION,
     }

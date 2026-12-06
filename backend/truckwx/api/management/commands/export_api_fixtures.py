@@ -3,12 +3,10 @@
 Each scenario in `tests/api/scenarios.py` runs `/routes`, then `/assessments` and
 `/heatmap`, through the real views, services and clients, with TomTom and Open-Meteo
 answered at the httpx transport from hand-built routes and edited recorded forecasts, and
-the clock frozen. A heatmap the weather quota refuses (the long trip's checkpoints and
-nodes do not fit one free-tier minute) is asked again after its `Retry-After`, as the
-browser does, so every fixture holds the heatmap the user ends up seeing. The
-frontend tests read the responses from `frontend/src/test/fixtures/api/<name>.json`, so
-they always match what the backend sends. A development tool: it needs the dev
-dependencies (respx) and is run with the test settings:
+the clock and the quota's minute window frozen. The frontend tests read the responses from
+`frontend/src/test/fixtures/api/<name>.json`, so they always match what the backend sends.
+A development tool: it needs the dev dependencies (respx) and is run with the test
+settings:
 
     DJANGO_SETTINGS_MODULE=tests.settings uv run python manage.py export_api_fixtures [--check]
 """
@@ -33,8 +31,8 @@ UPSTREAMS: Final = {
 
 
 class _QuotaClock:
-    """`time` for the quota guard: one fixed instant, moved on by hand, so the minute window
-    a fixture is made in cannot change it."""
+    """`time` for the quota guard: one fixed instant, so the minute window a fixture is made
+    in (and the lattice step the heatmap's room allows) cannot change it."""
 
     def __init__(self, now: float) -> None:
         self.now = now
@@ -43,11 +41,8 @@ class _QuotaClock:
         return self.now
 
 
-def _post(client: Client, path: str, data: dict[str, Any], clock: _QuotaClock) -> Any:  # noqa: ANN401 - JSON
+def _post(client: Client, path: str, data: dict[str, Any]) -> Any:  # noqa: ANN401 - JSON
     response = client.post(path, data, content_type="application/json")
-    if response.status_code == 503:  # quota: wait as asked, then the browser's one retry
-        clock.now += response.json()["error"]["details"]["retry_after_s"]
-        response = client.post(path, data, content_type="application/json")
     if response.status_code != 200:
         raise CommandError(f"{path} answered {response.status_code}: {response.content[:300]!r}")
     return response.json()
@@ -72,12 +67,10 @@ def render(name: str) -> str:
         mocked_upstreams(scenario),
     ):
         client = Client(HTTP_HOST="localhost")
-        found = _post(client, "/api/v1/routes", scenario.routes_request(), clock)
+        found = _post(client, "/api/v1/routes", scenario.routes_request())
         routes_set = found["routes"]
-        assessed = _post(
-            client, "/api/v1/assessments", scenario.assessments_request(routes_set), clock
-        )
-        heatmap = _post(client, "/api/v1/heatmap", scenario.heatmap_request(routes_set), clock)
+        assessed = _post(client, "/api/v1/assessments", scenario.assessments_request(routes_set))
+        heatmap = _post(client, "/api/v1/heatmap", scenario.heatmap_request(routes_set))
     fixture = {"routes": found, "assessments": assessed, "heatmap": heatmap}
     return json.dumps(fixture, ensure_ascii=False, separators=(",", ":")) + "\n"
 

@@ -8,10 +8,10 @@ user's load by the domain classifier: a heatmap colour means exactly what the sa
 means on a checkpoint (FR-19, FR-20).
 """
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Final
+from typing import Any, Final
 
 import numpy as np
 import numpy.typing as npt
@@ -25,16 +25,18 @@ from truckwx.domain.explain import shown_gust, shown_variable
 from truckwx.domain.forecast import HourlySeries, floor_hour_utc, hour_weather
 from truckwx.domain.lattice import nearest_node, node_position
 from truckwx.domain.risk import Classification, Driver, RiskLevel, UnknownReason
+from truckwx.domain.sampling import sample_route
 from truckwx.domain.thresholds import CORRIDOR_HALF_WIDTH_MI, HEATMAP_LATTICE_DEG
 from truckwx.domain.units import METERS_PER_MILE
 from truckwx.services import quota
 from truckwx.services.deadline import Deadline
-from truckwx.services.weather import Failure, Priority, cache_key, get_series
+from truckwx.services.weather import Failure, Priority, cache_key, get_series, unfetched
 
-# Above this many nodes the step doubles (ADR-07): 450 is a 1,500 mi trip at 0.5°, and a
-# cold heatmap must fit the free tier's minute next to its checkpoints (§4.1).
-HEATMAP_MAX_NODES: Final = 450
-COARSE_STEP_DEG: Final = 2 * HEATMAP_LATTICE_DEG
+# A step serves at most this many nodes (ADR-07): a cold corridor this size fits the free
+# tier's 420-call heatmap share of one minute.
+HEATMAP_MAX_NODES: Final = 400
+# Finest first; each keeps every other node of the one before, so cache keys are shared.
+LATTICE_STEPS: Final = (HEATMAP_LATTICE_DEG, 2 * HEATMAP_LATTICE_DEG, 4 * HEATMAP_LATTICE_DEG)
 SLIDER_HOURS: Final = 48  # FR-20: offsets 0…48 h after departure, 49 positions
 CORRIDOR_SIMPLIFY_MI: Final = 0.5
 # Simplifying picks among a buffer arc's nearly equidistant vertices by their last bits, which
@@ -75,6 +77,10 @@ class Heatmap:
     values: npt.NDArray[np.int16]  # [variable wind/gust/rain/snow][hour][node]
     corridor: shapely.MultiPolygon  # lon/lat, simplified
     unknown_nodes: int  # nodes with an UNKNOWN overall level in at least one hour
+    # Nodes left UNKNOWN because the quota had no room for them; a request after
+    # `retry_after_s` can fill them.
+    partial: bool
+    retry_after_s: int | None
 
 
 def _reproject(geometry: shapely.Geometry, transformer: Transformer) -> shapely.Geometry:
@@ -83,10 +89,37 @@ def _reproject(geometry: shapely.Geometry, transformer: Transformer) -> shapely.
     )
 
 
+def _lines(routes: Sequence[Sequence[tuple[float, float]]]) -> list[shapely.Geometry]:
+    return [_reproject(shapely.LineString(coords), _TO_EQUAL_AREA) for coords in routes]
+
+
 def corridor_area(routes: Sequence[Sequence[tuple[float, float]]]) -> shapely.Geometry:
     """The union of the routes' buffers, in EPSG:5070 metres; routes are `[lon, lat]` lists."""
-    lines = [_reproject(shapely.LineString(coords), _TO_EQUAL_AREA) for coords in routes]
-    return shapely.union_all(shapely.buffer(lines, CORRIDOR_HALF_WIDTH_MI * METERS_PER_MILE))
+    return shapely.union_all(
+        shapely.buffer(_lines(routes), CORRIDOR_HALF_WIDTH_MI * METERS_PER_MILE)
+    )
+
+
+def checkpoint_points(
+    routes: Sequence[Mapping[str, Any]], departure: datetime, interval_mi: int
+) -> list[tuple[float, float]]:
+    """`(lat, lon)` of every checkpoint `/assessments` samples for the same request."""
+    return [
+        (c.lat, c.lon)
+        for r in routes
+        for c in sample_route(
+            r["coordinates"], r["cum_s"], r["length_mi"], r["duration_s"], interval_mi, departure
+        ).checkpoints
+    ]
+
+
+def _nearest_first(
+    routes: Sequence[Sequence[tuple[float, float]]], positions: Sequence[tuple[float, float]]
+) -> list[tuple[float, float]]:
+    lat, lon = np.array(positions).T
+    points = _reproject(shapely.points(lon, lat), _TO_EQUAL_AREA)
+    order = np.argsort(shapely.distance(shapely.union_all(_lines(routes)), points), kind="stable")
+    return [positions[k] for k in order]
 
 
 def corridor_nodes(area: shapely.Geometry, step: float) -> list[Node]:
@@ -192,28 +225,43 @@ def build(
     departure: datetime,
     load_lb: int,
     deadline: Deadline,
+    checkpoints: Iterable[tuple[float, float]] = (),
 ) -> Heatmap:
     """The heatmap around `routes` (`[lon, lat]` lists) for 49 hours from `departure`.
 
-    Nodes without a forecast are UNKNOWN in every layer (NFR-R3). Raises
-    `UpstreamRateLimited` when the quota guard (or Open-Meteo) refused any node, and
+    The finest step whose nodes fit the quota's room now, after the calls the same search's
+    `checkpoints` still need (ADR-07). Nodes without a forecast are UNKNOWN in every layer
+    (NFR-R3); so are nodes the minute has no room for, farthest from the routes first, and
+    the heatmap is then `partial`. Raises `UpstreamRateLimited` when the hour or day window
+    cannot hold the coarsest step or not one node gets a forecast slot, and
     `SearchDeadlineExceeded` when the deadline runs out.
     """
+    threshold = Priority.HEATMAP.value
+    held_back = len(unfetched(checkpoints))
+    room = quota.room(threshold, held_back)
     area = corridor_area(routes)
-    step = HEATMAP_LATTICE_DEG
-    nodes = corridor_nodes(area, step)
-    if len(nodes) > HEATMAP_MAX_NODES:
-        step = COARSE_STEP_DEG
+    for step in LATTICE_STEPS:  # pragma: no branch - the last step ends the loop
         nodes = corridor_nodes(area, step)
-    positions = [node_position(i, j, step) for i, j in nodes]
-    fetched = get_series(positions, deadline, Priority.HEATMAP)
-    series = [fetched[cache_key(lat, lon)] for lat, lon in positions]
+        positions = [node_position(i, j, step) for i, j in nodes]
+        missing = unfetched(positions)
+        if len(nodes) <= HEATMAP_MAX_NODES and len(missing) <= min(room.values()):
+            break
+    wanted = positions
+    if len(missing) > room["m"]:
+        if len(missing) > min(room["h"], room["d"]) or not room["m"]:
+            wait = quota.wait_s(len(missing), threshold, held_back)
+            raise UpstreamRateLimited(open_meteo.UPSTREAM, wait)
+        uncached = _nearest_first(routes, [p for p in positions if cache_key(*p) in missing])
+        skipped = {cache_key(*p) for p in uncached[int(room["m"]) :]}
+        wanted = [p for p in positions if cache_key(*p) not in skipped]
+    fetched = get_series(wanted, deadline, Priority.HEATMAP, held_back)
+    series = [fetched.get(cache_key(lat, lon), Failure("quota")) for lat, lon in positions]
     refused = sum(isinstance(s, Failure) and s.reason == "quota" for s in series)
+    retry_after_s = None
     if refused:
-        # The map layer yields to the checkpoints: the browser retries once after the wait,
-        # when the nodes fetched this time come from the cache (§4.1).
-        wait = quota.wait_s(refused, Priority.HEATMAP.value)
-        raise UpstreamRateLimited(open_meteo.UPSTREAM, wait)
+        retry_after_s = quota.wait_s(refused, threshold, held_back)
+        if refused == len(series):  # another caller took the room first, or a 429
+            raise UpstreamRateLimited(open_meteo.UPSTREAM, retry_after_s)
     start = departure.astimezone(UTC)
     # FR-20: the slot containing departure + k h; UTC arithmetic, so DST cannot shift it.
     slot_starts = tuple(
@@ -241,4 +289,6 @@ def build(
         if isinstance(outline, shapely.MultiPolygon)
         else shapely.MultiPolygon([outline]),
         unknown_nodes=int((levels[0] == UNKNOWN_LEVEL).any(axis=0).sum()),
+        partial=bool(refused),
+        retry_after_s=retry_after_s,
     )

@@ -177,7 +177,12 @@ def test_a_node_without_data_is_unknown_and_missing_never_low(client: Client) ->
     gap = [n for n in range(len(decoded.nodes)) if BOISE_CITY_GAP.contains(*decoded.position(n))]
 
     assert len(gap) == 1
-    assert body["coverage"] == {"nodes": len(decoded.nodes), "unknown_nodes": 1}
+    assert body["coverage"] == {
+        "nodes": len(decoded.nodes),
+        "unknown_nodes": 1,
+        "partial": False,
+        "retry_after_s": None,
+    }
     assert (decoded.levels[:, :, gap[0]] == UNKNOWN).all()
     assert (decoded.values[:, :, gap[0]] == MISSING).all()
 
@@ -188,7 +193,8 @@ def test_a_node_without_data_is_unknown_and_missing_never_low(client: Client) ->
 def test_the_long_trip_reports_the_coarse_lattice(client: Client) -> None:
     body = mapped(client, SCENARIOS["long_trip"])
 
-    assert body["lattice"]["step_deg"] == 1.0
+    assert body["lattice"]["step_deg"] in (1.0, 2.0)
+    assert decode(body).step_deg == body["lattice"]["step_deg"]
     assert decode(body).nodes  # and the nodes decode on that lattice
 
 
@@ -203,16 +209,37 @@ def test_the_reference_response_is_at_most_150_kb_gzipped(client: Client) -> Non
     assert len(gzip.compress(response.content)) <= 150 * 1024
 
 
-# --- AC 7: the heatmap yields the weather quota to the checkpoints.
+# --- AC 7: the heatmap takes the room the checkpoints leave (ADR-07).
 
 
-def test_at_75_percent_of_the_minute_the_heatmap_waits_and_assessments_proceed(
-    client: Client, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    routes = route_set(client, REFERENCE)
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> QuotaClock:
     clock = QuotaClock(NOW.timestamp() + 18)  # 18 s into a minute window
     monkeypatch.setattr(quota, "time", clock)
-    assert quota.reserve(450, 1.0)  # 75% of the 600 calls a minute
+    return clock
+
+
+@pytest.fixture
+def refusals(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """The threshold of every chunk the quota guard refuses."""
+    refused: list[float] = []
+    real = quota.reserve
+
+    def reserve(calls: int, threshold: float, held_back: int = 0) -> bool:
+        ok = real(calls, threshold, held_back)
+        if not ok:
+            refused.append(threshold)
+        return ok
+
+    monkeypatch.setattr(quota, "reserve", reserve)
+    return refused
+
+
+def test_with_no_room_left_the_heatmap_waits_and_assessments_proceed(
+    client: Client, clock: QuotaClock
+) -> None:
+    routes = route_set(client, REFERENCE)
+    assert quota.reserve(450, 1.0)  # 75% of the 600 calls a minute: past the heatmap's 70%
 
     with mocked_upstreams(REFERENCE) as upstream:
         refused = post(client, REFERENCE.heatmap_request(routes))
@@ -225,6 +252,90 @@ def test_at_75_percent_of_the_minute_the_heatmap_waits_and_assessments_proceed(
     assert error["message"] == "Too many searches. Try again in 42 s."
     assert scored.status_code == 200, scored.content
     assert scored.json()["partial_data"]["unknown_checkpoints"] == 1  # the recorded gap only
+
+
+def test_with_little_room_left_the_heatmap_is_partial_with_a_refresh_time(
+    client: Client, clock: QuotaClock
+) -> None:
+    routes = route_set(client, REFERENCE)
+    assert quota.reserve(420 - 5, 1.0)  # room for 5 nodes: fewer than even the 2° step has
+
+    with mocked_upstreams(REFERENCE):
+        body = post(client, REFERENCE.heatmap_request(routes)).json()
+
+    assert body["lattice"]["step_deg"] == 2.0
+    assert body["coverage"]["partial"] is True
+    assert body["coverage"]["retry_after_s"] == 42
+    assert body["coverage"]["unknown_nodes"] == body["coverage"]["nodes"] - 5
+    assert (decode(body).levels == UNKNOWN).any(axis=(0, 1)).sum() == body["coverage"]["nodes"] - 5
+
+
+def test_after_a_long_trips_checkpoints_the_heatmap_is_coarser_not_refused(
+    client: Client, clock: QuotaClock, refusals: list[float]
+) -> None:
+    trip = SCENARIOS["long_trip"]
+    routes = route_set(client, trip)
+
+    with mocked_upstreams(trip):
+        scored = post(client, trip.assessments_request(routes), "/api/v1/assessments")
+        mapped_ = post(client, trip.heatmap_request(routes))
+        rescored = post(  # a load change re-scores from the cache
+            client, trip.assessments_request(routes, load_lb=20_000), "/api/v1/assessments"
+        )
+
+    assert mapped_.status_code == 200, mapped_.content
+    assert mapped_.json()["lattice"]["step_deg"] > 0.5
+    assert scored.json()["partial_data"]["unknown_checkpoints"] == 0
+    assert rescored.json()["partial_data"]["unknown_checkpoints"] == 0
+    assert quota.CHECKPOINT_THRESHOLD not in refusals
+
+
+def test_a_heatmap_reserving_first_leaves_the_checkpoints_their_room(
+    client: Client, clock: QuotaClock, refusals: list[float]
+) -> None:
+    # QA's race: the heatmap reserves 1.5 s before the long trip's assessments.
+    trip = SCENARIOS["long_trip"]
+    routes = route_set(client, trip)
+
+    with mocked_upstreams(trip):
+        mapped_ = post(client, trip.heatmap_request(routes))
+        clock.now += 1.5
+        scored = post(client, trip.assessments_request(routes), "/api/v1/assessments")
+
+    assert mapped_.status_code == scored.status_code == 200
+    assert scored.json()["partial_data"]["unknown_checkpoints"] == 0
+    assert quota.CHECKPOINT_THRESHOLD not in refusals
+
+
+@pytest.mark.parametrize(("name", "interval_mi"), [("long_trip", 25), ("reference", 10)])
+@pytest.mark.parametrize("heatmap_first", [True, False])
+def test_cold_searches_are_served_on_the_first_try(
+    client: Client,
+    clock: QuotaClock,
+    refusals: list[float],
+    name: str,
+    interval_mi: int,
+    heatmap_first: bool,
+) -> None:
+    trip = SCENARIOS[name]
+    routes = route_set(client, trip)
+    requests = [
+        (PATH, trip.heatmap_request(routes, interval_mi=interval_mi)),
+        ("/api/v1/assessments", trip.assessments_request(routes, interval_mi=interval_mi)),
+    ]
+
+    with mocked_upstreams(trip):
+        answers = {
+            path: post(client, body, path)
+            for path, body in requests[:: 1 if heatmap_first else -1]
+        }
+
+    mapped_, scored = answers[PATH], answers["/api/v1/assessments"]
+    assert mapped_.status_code == scored.status_code == 200
+    assert quota.CHECKPOINT_THRESHOLD not in refusals
+    # Only the long trip with its 349 checkpoints fetched first leaves the heatmap less than
+    # the 109 calls its 2° lattice needs (420 - 349 = 71): a partial map, still on the first try.
+    assert mapped_.json()["coverage"]["partial"] is (name == "long_trip" and not heatmap_first)
 
 
 def test_after_the_wait_the_heatmap_is_served(
@@ -313,6 +424,8 @@ def test_the_body_has_the_architecture_shape(client: Client) -> None:
     }
     assert set(body["lattice"]) == {"lat0", "lon0", "step_deg", "i_min", "j_min", "rows", "cols"}
     assert body["lattice"]["step_deg"] == 0.5
+    assert set(body["coverage"]) == {"nodes", "unknown_nodes", "partial", "retry_after_s"}
+    assert body["coverage"]["partial"] is False and body["coverage"]["retry_after_s"] is None
     assert body["corridor"]["type"] == "MultiPolygon"
     assert body["attribution"] == "Weather data by Open-Meteo.com (CC BY 4.0)"
     decoded = decode(body)
@@ -349,6 +462,7 @@ def test_the_corridor_surrounds_every_route(client: Client) -> None:
         ({"timezone": "Europe/Paris"}, "timezone"),
         ({"scenario": "winter_storm"}, "scenario"),
         ({"routes": []}, "routes"),
+        ({"interval_mi": 15}, "interval_mi"),
     ],
 )
 def test_invalid_input_is_400_with_the_field(

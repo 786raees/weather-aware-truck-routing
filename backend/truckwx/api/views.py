@@ -121,6 +121,9 @@ def heatmap(request: Request) -> Response:
         data["departure_at"],
         data["load_lb"],
         Deadline(),
+        heatmap_service.checkpoint_points(
+            data["routes"], data["departure_at"], data["interval_mi"]
+        ),
     )
     body = heatmap_body(result, ZoneInfo(data["timezone"]))
     elapsed_ms = (time.perf_counter() - started) * 1000

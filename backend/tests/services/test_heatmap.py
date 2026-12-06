@@ -20,6 +20,7 @@ import numpy as np
 import pytest
 import respx
 import shapely
+from django.core.cache import cache
 
 from tests.api.scenarios import polyline
 from tests.clients.open_meteo_data import FORECAST_URL, RECORDED, form, respond
@@ -35,8 +36,8 @@ from truckwx.domain.thresholds import CORRIDOR_HALF_WIDTH_MI
 from truckwx.services import heatmap, quota
 from truckwx.services.deadline import Deadline
 from truckwx.services.heatmap import (
-    COARSE_STEP_DEG,
     HEATMAP_MAX_NODES,
+    LATTICE_STEPS,
     MISSING_VALUE,
     UNKNOWN_LEVEL,
     build,
@@ -44,7 +45,7 @@ from truckwx.services.heatmap import (
     corridor_area,
     corridor_nodes,
 )
-from truckwx.services.weather import Failure
+from truckwx.services.weather import Failure, cache_key, get_series
 
 DEPARTURE = datetime(2026, 12, 8, 14, 15, tzinfo=UTC)  # the recordings cover Dec 6-13
 SERIES_START = int(datetime(2026, 12, 6, tzinfo=UTC).timestamp())
@@ -116,8 +117,8 @@ def _due_east(lat: float, miles: float = 1500.0) -> list[tuple[float, float]]:
     return route((lat, -112.0), (lat, -112.0 + span))
 
 
-# Three 1,500 mi routes 1.8° apart: just under the node cap, so the fine lattice is kept.
-WIDE_1500 = [_due_east(33.0), _due_east(34.8), _due_east(36.6)]
+# Three 1,330 mi routes 1.8° apart: exactly the node cap, so the fine lattice is kept.
+AT_CAP = [_due_east(33.0, 1330.0), _due_east(34.8, 1330.0), _due_east(36.6, 1330.0)]
 
 
 def length_mi(coords: list[tuple[float, float]]) -> float:
@@ -201,6 +202,8 @@ SKELETON = heatmap.Heatmap(
     values=np.zeros((4, 49, 260), np.int16),
     corridor=shapely.MultiPolygon(),
     unknown_nodes=0,
+    partial=False,
+    retry_after_s=None,
 )
 
 
@@ -227,28 +230,36 @@ def test_every_node_lies_within_30_mi_and_half_a_cell_of_a_route() -> None:
         ), (i, j)
 
 
-def test_a_node_45_mi_from_every_route_is_not_returned() -> None:
+def _east_west_route(lat: float) -> list[tuple[float, float]]:
+    # Straight along a parallel, a vertex every 0.01° (polyline's wave would move it).
+    return [(-103.0 + k / 100, lat) for k in range(601)]
+
+
+@pytest.mark.parametrize(
+    ("side", "miles", "returned"),
+    [
+        # A 0.5° cell at 37°N reaches 13.8 mi east-west and 17.3 mi north-south of its
+        # node, so its nearest edge is that much closer to the route than the node.
+        ("east", 40.0, True),  # edge 26.2 mi from the route
+        ("east", 45.0, False),  # edge 31.2 mi
+        ("north", 44.9, True),  # edge 27.6 mi
+        ("north", 50.0, False),  # edge 32.7 mi
+    ],
+)
+def test_a_node_is_returned_when_its_cell_touches_the_30_mi_corridor(
+    side: str, miles: float, returned: bool
+) -> None:
     node = (37.0, -100.0)
-    lon = node[1] - 45.0 / haversine_mi((node[1], node[0]), (node[1] + 1.0, node[0]))
-    coords = meridian_route(lon)
-    assert distance_to_routes_mi(*node, [coords]) == pytest.approx(45.0, abs=0.3)
+    if side == "east":  # a north-south route to the node's west
+        lon = node[1] - miles / haversine_mi((node[1], node[0]), (node[1] + 1.0, node[0]))
+        coords = meridian_route(lon)
+    else:  # an east-west route to the node's south
+        coords = _east_west_route(node[0] - miles / MILES_PER_DEGREE_LAT)
+    assert distance_to_routes_mi(*node, [coords]) == pytest.approx(miles, abs=0.3)
 
     nodes = {node_position(i, j) for i, j in corridor_nodes(corridor_area([coords]), 0.5)}
 
-    assert node not in nodes
-    assert (37.0, -100.5) in nodes  # the neighbour about 17 mi away is
-
-
-def test_a_node_whose_cell_reaches_the_corridor_is_returned() -> None:
-    # The node is 40 mi away, but its cell's west edge is about 26 mi from the route.
-    node = (37.0, -100.0)
-    lon = node[1] - 40.0 / haversine_mi((node[1], node[0]), (node[1] + 1.0, node[0]))
-
-    nodes = {
-        node_position(i, j) for i, j in corridor_nodes(corridor_area([meridian_route(lon)]), 0.5)
-    }
-
-    assert node in nodes
+    assert (node in nodes) is returned
 
 
 def test_nodes_come_row_by_row() -> None:
@@ -277,25 +288,22 @@ def test_a_1500_mi_zig_zag_over_the_cap_switches_to_one_degree(
 
     result = build(ZIGZAG_1500, DEPARTURE, LOAD, deadline())
 
-    assert result.step_deg == COARSE_STEP_DEG == 1.0
+    assert result.step_deg == LATTICE_STEPS[1] == 1.0
     assert len(result.nodes) == len(corridor_nodes(corridor_area(ZIGZAG_1500), 1.0))
     assert len(result.nodes) <= HEATMAP_MAX_NODES
 
 
-@pytest.fixture
-def paid_key(monkeypatch: pytest.MonkeyPatch) -> None:
-    """No per-minute cap: over 420 cold nodes the free tier answers 503 first (§4.1)."""
-    monkeypatch.setattr(quota, "reserve", lambda calls, threshold: True)
-
-
-@pytest.mark.usefixtures("paid_key")
-def test_a_trip_at_the_cap_keeps_half_a_degree(respx_mock: respx.MockRouter) -> None:
+def test_a_cold_corridor_at_the_cap_fits_the_free_minute_at_half_a_degree(
+    respx_mock: respx.MockRouter,
+) -> None:
     respx_mock.post(FORECAST_URL).mock(side_effect=respond)
+    assert quota.WINDOWS["m"][1] * quota.HEATMAP_THRESHOLD >= HEATMAP_MAX_NODES
 
-    result = build(WIDE_1500, DEPARTURE, LOAD, deadline())
+    result = build(AT_CAP, DEPARTURE, LOAD, deadline())
 
     assert result.step_deg == 0.5
-    assert 400 < len(result.nodes) <= HEATMAP_MAX_NODES
+    assert len(result.nodes) == HEATMAP_MAX_NODES == 400
+    assert not result.partial
 
 
 def test_coarse_nodes_reuse_the_fine_lattice_cache_keys(respx_mock: respx.MockRouter) -> None:
@@ -353,20 +361,107 @@ def test_slots_across_a_dst_change_are_consecutive_utc_hours(
     )
 
 
-# --- AC 7: the quota guard.
+# --- AC 7: the quota guard (ADR-07: the step adapts to the room left this minute).
 
 
-def test_a_refused_quota_raises_with_the_wait(
-    respx_mock: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
+class _Clock:
+    """`time` for the quota guard, 50 s into a minute window."""
+
+    now = 1_765_195_200.0 + 50
+
+    @classmethod
+    def time(cls) -> float:
+        return cls.now
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> type[_Clock]:
+    monkeypatch.setattr(_Clock, "now", 1_765_195_200.0 + 50)
+    monkeypatch.setattr(quota, "time", _Clock)
+    return _Clock
+
+
+def asked(forecast: respx.Route) -> list[tuple[float, float]]:
+    points = []
+    for call in forecast.calls:
+        fields = form(call.request)
+        lats, lons = fields["latitude"].split(","), fields["longitude"].split(",")
+        points += [(float(lat), float(lon)) for lat, lon in zip(lats, lons, strict=True)]
+    return points
+
+
+@pytest.mark.parametrize(("spent", "step"), [(0, 0.5), (420 - 100, 1.0), (420 - 40, 2.0)])
+def test_the_finest_step_whose_cold_nodes_fit_the_minute_is_served(
+    respx_mock: respx.MockRouter, clock: type[_Clock], spent: int, step: float
 ) -> None:
     forecast = respx_mock.post(FORECAST_URL).mock(side_effect=respond)
+    assert quota.reserve(spent, 1.0)
 
-    class Clock:
-        @staticmethod
-        def time() -> float:
-            return 1_765_195_200.0 + 50  # 50 s into a minute window
+    result = build(DENVER_CHICAGO, DEPARTURE, LOAD, deadline())
 
-    monkeypatch.setattr(quota, "time", Clock)
+    assert result.step_deg == step
+    assert len(asked(forecast)) == len(result.nodes)
+    assert not result.partial and result.retry_after_s is None
+    assert result.unknown_nodes == 0
+
+
+def test_room_held_back_for_the_searchs_checkpoints_makes_the_step_coarser(
+    respx_mock: respx.MockRouter, clock: type[_Clock]
+) -> None:
+    respx_mock.post(FORECAST_URL).mock(side_effect=respond)
+    # 236 cold nodes fit the heatmap's 420, but not beside 400 cold checkpoints (540 - 400).
+    checkpoints = [(30.0 + k / 100, -80.0) for k in range(400)]
+
+    result = build(DENVER_CHICAGO, DEPARTURE, LOAD, deadline(), checkpoints)
+
+    assert result.step_deg == 1.0
+    assert quota.reserve(400, quota.CHECKPOINT_THRESHOLD)  # the checkpoints still fit
+
+
+def test_cached_or_in_flight_checkpoints_hold_nothing_back(
+    respx_mock: respx.MockRouter, clock: type[_Clock]
+) -> None:
+    respx_mock.post(FORECAST_URL).mock(side_effect=respond)
+    checkpoints = [(30.0 + k / 100, -80.0) for k in range(400)]
+    get_series(checkpoints[:100], deadline())  # fetched: cached, 100 calls spent
+    cache.set_many({f"held:{cache_key(*p)}": True for p in checkpoints[100:]})  # in flight
+
+    result = build(DENVER_CHICAGO, DEPARTURE, LOAD, deadline(), checkpoints)
+
+    assert result.step_deg == 0.5  # 100 spent + 236 nodes fit the heatmap's 420
+
+
+def test_without_room_for_the_coarsest_step_the_nearest_nodes_are_fetched(
+    respx_mock: respx.MockRouter, clock: type[_Clock]
+) -> None:
+    forecast = respx_mock.post(FORECAST_URL).mock(side_effect=respond)
+    assert quota.reserve(420 - 10, 1.0)  # room for 10 of the 28 nodes at 2°
+
+    result = build(DENVER_CHICAGO, DEPARTURE, LOAD, deadline())
+
+    assert result.step_deg == 2.0
+    assert result.partial and result.retry_after_s == 10  # the rest of the minute
+    fetched = set(asked(forecast))
+    assert len(fetched) == 10 and result.unknown_nodes == len(result.nodes) - 10
+    positions = [
+        node_position(result.i_min + k // result.cols, result.j_min + k % result.cols, 2.0)
+        for k in result.nodes.tolist()
+    ]
+    distance = {p: distance_to_routes_mi(*p, DENVER_CHICAGO) for p in positions}
+    assert max(distance[p] for p in fetched) <= min(
+        distance[p] for p in positions if p not in fetched
+    )
+    unknown = [p not in fetched for p in positions]
+    assert (result.levels[:, :, unknown] == UNKNOWN_LEVEL).all()
+
+    clock.now += 10  # a new minute: the refresh fills the map at the finest step
+    assert build(DENVER_CHICAGO, DEPARTURE, LOAD, deadline()).step_deg == 0.5
+
+
+def test_no_room_in_the_minute_raises_with_the_wait(
+    respx_mock: respx.MockRouter, clock: type[_Clock]
+) -> None:
+    forecast = respx_mock.post(FORECAST_URL).mock(side_effect=respond)
     assert quota.reserve(450, 1.0)
 
     with pytest.raises(UpstreamRateLimited) as raised:
@@ -377,24 +472,35 @@ def test_a_refused_quota_raises_with_the_wait(
     assert not forecast.called
 
 
-def test_a_partly_refused_heatmap_still_raises_and_caches_what_it_got(
-    respx_mock: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
+def test_no_room_in_the_hour_raises_with_the_hours_wait(
+    respx_mock: respx.MockRouter, clock: type[_Clock]
 ) -> None:
     forecast = respx_mock.post(FORECAST_URL).mock(side_effect=respond)
-    nodes = len(corridor_nodes(corridor_area(DENVER_CHICAGO), 0.5))
-    # Room for exactly one 100-node chunk under the heatmap's 70% of the minute.
-    monkeypatch.setattr(quota, "time", type("Clock", (), {"time": staticmethod(lambda: 6e8)}))
-    assert quota.reserve(420 - 100, 1.0)
-    assert nodes > 100
+    for _ in range(9):  # 4,500 calls in earlier minutes of this hour
+        assert quota.reserve(500, 1.0)
+        clock.now += 60
+    clock.now = 1_765_195_200.0 + 50 * 60 + 50  # an empty minute, 9 min 10 s before the hour
 
-    with pytest.raises(UpstreamRateLimited):
+    with pytest.raises(UpstreamRateLimited) as raised:
         build(DENVER_CHICAGO, DEPARTURE, LOAD, deadline())
-    assert forecast.call_count == 1
 
-    monkeypatch.setattr(quota, "time", type("Clock", (), {"time": staticmethod(lambda: 6e8 + 60)}))
+    assert raised.value.retry_after_s == 550  # the hour's rollover, not the minute's
+    assert not forecast.called
+
+
+def test_a_refusal_after_planning_leaves_those_nodes_unknown(
+    respx_mock: respx.MockRouter, clock: type[_Clock], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    respx_mock.post(FORECAST_URL).mock(side_effect=respond)
+    # Another search takes the minute between planning and the second chunk.
+    answers = iter([True, False, False])
+    monkeypatch.setattr(quota, "reserve", lambda *_: next(answers))
+
     result = build(DENVER_CHICAGO, DEPARTURE, LOAD, deadline())
-    asked = sum(len(form(c.request)["latitude"].split(",")) for c in forecast.calls)
-    assert asked == nodes == len(result.nodes)  # the retry fetched only what was missing
+
+    assert result.step_deg == 0.5 and result.partial
+    assert result.unknown_nodes == len(result.nodes) - 100
+    assert result.retry_after_s is not None
 
 
 # --- AC 2, 3 and 8: classification and missing data, at the service level.
@@ -522,13 +628,14 @@ def test_classifying_and_encoding_260_nodes_takes_under_300_ms() -> None:
 # --- AC 6: the largest payload the cap allows (NFR-P8).
 
 
-@pytest.mark.usefixtures("paid_key")
-def test_a_450_node_response_is_at_most_500_kb_gzipped(respx_mock: respx.MockRouter) -> None:
+def test_a_response_at_the_node_cap_is_at_most_500_kb_gzipped(
+    respx_mock: respx.MockRouter,
+) -> None:
     # Distinct weather at every node and hour: the payload compresses least.
     respx_mock.post(FORECAST_URL).mock(side_effect=varied)
 
-    result = build(WIDE_1500, DEPARTURE, LOAD, deadline())
+    result = build(AT_CAP, DEPARTURE, LOAD, deadline())
     raw = json.dumps(heatmap_body(result, UTC), separators=(",", ":")).encode()
 
-    assert result.step_deg == 0.5 and 440 <= len(result.nodes) <= HEATMAP_MAX_NODES
+    assert result.step_deg == 0.5 and len(result.nodes) == HEATMAP_MAX_NODES
     assert len(gzip.compress(raw)) <= 500 * 1024
