@@ -1,0 +1,259 @@
+{
+ "results": [
+  {
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "name": "Boston",
+   "other_names": {
+    "name:ta": "\u0baa\u0bbe\u0bb8\u0bcd\u0b9f\u0ba9\u0bcd"
+   },
+   "country": "United States",
+   "country_code": "us",
+   "state": "Texas",
+   "county": "Bowie County",
+   "city": "New Boston",
+   "village": "Boston",
+   "postcode": "75570",
+   "iso3166_2": "US-TX",
+   "lon": -94.4196452,
+   "lat": 33.4415086,
+   "state_code": "TX",
+   "result_type": "city",
+   "formatted": "Boston, New Boston, TX, United States of America",
+   "address_line1": "Boston",
+   "address_line2": "New Boston, TX, United States of America",
+   "category": "populated_place",
+   "timezone": {
+    "name": "America/Chicago",
+    "offset_STD": "-06:00",
+    "offset_DST": "-05:00",
+    "offset_STD_seconds": -21600,
+    "offset_DST_seconds": -18000,
+    "abbreviation_STD": "CST",
+    "abbreviation_DST": "CDT"
+   },
+   "plus_code": "8657CHRJ+J4",
+   "plus_code_short": "CHRJ+J4, 75570 New Boston, United States",
+   "rank": {
+    "importance": 0.4751262813727843,
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51197b8a77db9a57c0598df3925a83b84040f00103f9010b3b080900000000c00208920306426f73746f6e",
+   "bbox": {
+    "lon1": -94.4396452,
+    "lat1": 33.4215086,
+    "lon2": -94.3996452,
+    "lat2": 33.4615086
+   }
+  },
+  {
+   "country_code": "us",
+   "name": "New Boston",
+   "country": "United States",
+   "county": "Bowie County",
+   "datasource": {
+    "sourcename": "whosonfirst",
+    "attribution": "Who's On First",
+    "license": "CC0",
+    "url": "https://www.whosonfirst.org/docs/licenses/"
+   },
+   "state": "Texas",
+   "state_code": "TX",
+   "city": "New Boston",
+   "iso3166_2": "US-TX",
+   "lon": -94.417627,
+   "lat": 33.466506,
+   "result_type": "city",
+   "formatted": "New Boston, TX, United States of America",
+   "address_line1": "New Boston, TX",
+   "address_line2": "United States of America",
+   "timezone": {
+    "name": "America/Chicago",
+    "offset_STD": "-06:00",
+    "offset_DST": "-05:00",
+    "offset_STD_seconds": -21600,
+    "offset_DST_seconds": -18000,
+    "abbreviation_STD": "CST",
+    "abbreviation_DST": "CDT"
+   },
+   "plus_code": "8657FH8J+JW",
+   "plus_code_short": "8J+JW New Boston, Bowie County, United States",
+   "rank": {
+    "confidence": 0.9,
+    "confidence_city_level": 0.9,
+    "match_type": "full_match"
+   },
+   "place_id": "514dbb9866ba9a57c059a3b1f677b6bb4040c0020892030a4e657720426f73746f6ee2031e77686f736f6e66697273743a6c6f63616c6974793a313031373234373137",
+   "bbox": {
+    "lon1": -94.435604,
+    "lat1": 33.434193,
+    "lon2": -94.398965,
+    "lat2": 33.486703
+   }
+  },
+  {
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "name": "New Boston",
+   "country": "United States",
+   "country_code": "us",
+   "state": "Texas",
+   "county": "Bowie County",
+   "city": "New Boston",
+   "postcode": "75570",
+   "street": "Northeast Front Street",
+   "iso3166_2": "US-TX",
+   "lon": -94.41709,
+   "lat": 33.45953,
+   "state_code": "TX",
+   "county_code": "BW",
+   "result_type": "amenity",
+   "formatted": "New Boston, Northeast Front Street, New Boston, TX 75570, United States of America",
+   "address_line1": "New Boston",
+   "address_line2": "Northeast Front Street, New Boston, TX 75570, United States of America",
+   "category": "tourism.sights.memorial",
+   "timezone": {
+    "name": "America/Chicago",
+    "offset_STD": "-06:00",
+    "offset_DST": "-05:00",
+    "offset_STD_seconds": -21600,
+    "offset_DST_seconds": -18000,
+    "abbreviation_STD": "CST",
+    "abbreviation_DST": "CDT"
+   },
+   "plus_code": "8657FH5M+R5",
+   "plus_code_short": "5M+R5, 75570 New Boston, United States",
+   "rank": {
+    "importance": 5.442969405656546e-05,
+    "confidence": 0.9,
+    "confidence_city_level": 0.9,
+    "match_type": "inner_part"
+   },
+   "place_id": "51465f419ab19a57c059f4c308e1d1ba4040f00103f9019cfbcde202000000c0020192030a4e657720426f73746f6ee203246f70656e7374726565746d61703a76656e75653a6e6f64652f3132333935303834373030",
+   "bbox": {
+    "lon1": -94.41714,
+    "lat1": 33.45948,
+    "lon2": -94.41704,
+    "lat2": 33.45958
+   }
+  },
+  {
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "name": "Old Boston",
+   "country": "United States",
+   "country_code": "us",
+   "state": "Texas",
+   "county": "Bowie County",
+   "city": "Old Boston",
+   "street": "FM 2149",
+   "iso3166_2": "US-TX",
+   "lon": -94.41597,
+   "lat": 33.40399,
+   "state_code": "TX",
+   "county_code": "BW",
+   "result_type": "amenity",
+   "postcode": "75570",
+   "formatted": "Old Boston, FM 2149, Old Boston, TX 75570, United States of America",
+   "address_line1": "Old Boston",
+   "address_line2": "FM 2149, Old Boston, TX 75570, United States of America",
+   "category": "tourism.sights.memorial",
+   "timezone": {
+    "name": "America/Chicago",
+    "offset_STD": "-06:00",
+    "offset_DST": "-05:00",
+    "offset_STD_seconds": -21600,
+    "offset_DST_seconds": -18000,
+    "abbreviation_STD": "CST",
+    "abbreviation_DST": "CDT"
+   },
+   "plus_code": "8657CH3M+HJ",
+   "rank": {
+    "importance": 3.500190737769158e-05,
+    "confidence": 0.9,
+    "confidence_city_level": 0.9,
+    "match_type": "inner_part"
+   },
+   "place_id": "517f87a2409f9a57c0599df4bef1b5b34040f00103f901e4eab04803000000c0020192030a4f6c6420426f73746f6ee203246f70656e7374726565746d61703a76656e75653a6e6f64652f3134313034343535393038",
+   "bbox": {
+    "lon1": -94.41602,
+    "lat1": 33.40394,
+    "lon2": -94.41592,
+    "lat2": 33.40404
+   }
+  },
+  {
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "name": "Boston Market",
+   "country": "United States",
+   "country_code": "us",
+   "state": "Texas",
+   "county": "Tarrant County",
+   "city": "Hurst",
+   "postcode": "76054",
+   "street": "Grapevine Highway",
+   "housenumber": "494",
+   "iso3166_2": "US-TX",
+   "lon": -97.176466,
+   "lat": 32.8642949,
+   "state_code": "TX",
+   "county_code": "TN",
+   "result_type": "amenity",
+   "formatted": "Boston Market, 494 Grapevine Highway, Hurst, TX 76054, United States of America",
+   "address_line1": "Boston Market",
+   "address_line2": "494 Grapevine Highway, Hurst, TX 76054, United States of America",
+   "category": "catering.fast_food",
+   "timezone": {
+    "name": "America/Chicago",
+    "offset_STD": "-06:00",
+    "offset_DST": "-05:00",
+    "offset_STD_seconds": -21600,
+    "offset_DST_seconds": -18000,
+    "abbreviation_STD": "CST",
+    "abbreviation_DST": "CDT"
+   },
+   "plus_code": "8644VR7F+PC",
+   "plus_code_short": "VR7F+PC Hurst, Tarrant County, United States",
+   "rank": {
+    "importance": 5.6024261844770236e-05,
+    "confidence": 0.14285714285714285,
+    "confidence_city_level": 0.14285714285714285,
+    "match_type": "inner_part"
+   },
+   "place_id": "51c8b60c384b4b58c059bfcc1c37a16e4040f00102f901d54b872a00000000c0020192030d426f73746f6e204d61726b6574e203216f70656e7374726565746d61703a76656e75653a7761792f373133353039383435",
+   "bbox": {
+    "lon1": -97.1766052,
+    "lat1": 32.8641781,
+    "lon2": -97.1763269,
+    "lat2": 32.8644119
+   }
+  }
+ ],
+ "query": {
+  "text": "boston tx",
+  "parsed": {
+   "city": "boston",
+   "state": "tx",
+   "expected_type": "city"
+  }
+ }
+}

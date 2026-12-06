@@ -68,7 +68,7 @@ def test_results_carry_the_place_and_its_timezone(respx_mock: respx.MockRouter) 
         ("denver", "Denver, CO, USA", "America/Denver"),
         ("phoenix", "Phoenix, AZ, USA", "America/Phoenix"),  # no DST
         ("el paso", "El Paso, TX, USA", "America/Denver"),  # Mountain, unlike most of Texas
-        ("chicago", "South Chicago Township, Chicago, IL, USA", "America/Chicago"),
+        ("chicago", "Chicago, IL, USA", "America/Chicago"),
     ],
 )
 def test_timezone_of_each_reference_city(

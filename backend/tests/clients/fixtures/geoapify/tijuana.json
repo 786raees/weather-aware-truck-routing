@@ -1,0 +1,106 @@
+{
+ "results": [
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "California",
+   "county": "San Diego County",
+   "city": "San Diego",
+   "name": "Tijuana River Valley",
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "CA",
+   "iso3166_2": "US-CA",
+   "lon": -117.0870017,
+   "lat": 32.5480235,
+   "result_type": "city",
+   "formatted": "San Diego, CA, United States of America",
+   "address_line1": "San Diego, CA",
+   "address_line2": "United States of America",
+   "category": "administrative",
+   "timezone": {
+    "name": "America/Los_Angeles",
+    "offset_STD": "-08:00",
+    "offset_DST": "-07:00",
+    "offset_STD_seconds": -28800,
+    "offset_DST_seconds": -25200,
+    "abbreviation_STD": "PST",
+    "abbreviation_DST": "PDT"
+   },
+   "plus_code": "8544GWX7+65",
+   "plus_code_short": "GWX7+65 San Diego, San Diego County, United States",
+   "rank": {
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51920c946f91455dc05940f850a225464040f00101f901489fdb0000000000c0020892031454696a75616e612052697665722056616c6c6579",
+   "bbox": {
+    "lon1": -117.1189257,
+    "lat1": 32.5347979,
+    "lon2": -117.0370765,
+    "lat2": 32.5612503
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "California",
+   "county": "San Diego County",
+   "city": "San Diego",
+   "postcode": "92032",
+   "suburb": "Tijuana River Valley",
+   "name": "Tijuana River Valley",
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "CA",
+   "iso3166_2": "US-CA",
+   "lon": -117.0843589,
+   "lat": 32.5505435,
+   "result_type": "suburb",
+   "formatted": "Tijuana River Valley, San Diego, CA, United States of America",
+   "address_line1": "Tijuana River Valley",
+   "address_line2": "San Diego, CA, United States of America",
+   "category": "populated_place",
+   "timezone": {
+    "name": "America/Los_Angeles",
+    "offset_STD": "-08:00",
+    "offset_DST": "-07:00",
+    "offset_STD_seconds": -28800,
+    "offset_DST_seconds": -25200,
+    "abbreviation_STD": "PST",
+    "abbreviation_DST": "PDT"
+   },
+   "plus_code": "8544HW28+67",
+   "plus_code_short": "HW28+67, 92032 San Diego, United States",
+   "rank": {
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "511928df2266455dc05940c39b3578464040f00103f90119b3bd2001000000c0020592031454696a75616e612052697665722056616c6c6579",
+   "bbox": {
+    "lon1": -117.0843589,
+    "lat1": 32.5505435,
+    "lon2": -117.0843589,
+    "lat2": 32.5505435
+   }
+  }
+ ],
+ "query": {
+  "text": "tijuana",
+  "parsed": {
+   "city": "tijuana",
+   "expected_type": "unknown"
+  },
+  "categories": []
+ }
+}

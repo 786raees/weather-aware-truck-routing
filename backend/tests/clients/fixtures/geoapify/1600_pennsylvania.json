@@ -1,0 +1,263 @@
+{
+ "results": [
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Florida",
+   "county": "Pinellas County",
+   "city": "Palm Harbor",
+   "street": "Pennsylvania Avenue",
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "FL",
+   "iso3166_2": "US-FL",
+   "lon": -82.757863,
+   "lat": 28.080869,
+   "housenumber": "1600",
+   "result_type": "building",
+   "postcode": "34683",
+   "formatted": "1600 Pennsylvania Avenue, Palm Harbor, FL 34683, United States of America",
+   "address_line1": "1600 Pennsylvania Avenue",
+   "address_line2": "Palm Harbor, FL 34683, United States of America",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "76WV36JR+8V",
+   "plus_code_short": "JR+8V Palm Harbor, Pinellas County, United States",
+   "rank": {
+    "confidence": 1,
+    "confidence_street_level": 1,
+    "confidence_building_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "514df6cfd380b054c0599e42aed4b3143c40c00203",
+   "bbox": {
+    "lon1": -82.7672792,
+    "lat1": 28.0807525,
+    "lon2": -82.7628644,
+    "lat2": 28.0808257
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Florida",
+   "county": "Orange County",
+   "city": "Winter Park",
+   "postcode": "32789",
+   "street": "Pennsylvania Avenue",
+   "other_names": {
+    "name": "Pennsylvania Avenue",
+    "name:en": "Pennsylvania Avenue",
+    "alt_name": "North Pennsylvania Avenue"
+   },
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "FL",
+   "iso3166_2": "US-FL",
+   "lon": -81.3569031,
+   "lat": 28.5990352,
+   "housenumber": "1600",
+   "result_type": "building",
+   "formatted": "1600 Pennsylvania Avenue, Winter Park, FL 32789, United States of America",
+   "address_line1": "1600 Pennsylvania Avenue",
+   "address_line2": "Winter Park, FL 32789, United States of America",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "76WWHJXV+J6",
+   "plus_code_short": "HJXV+J6 Winter Park, Orange County, United States",
+   "rank": {
+    "confidence": 0.5,
+    "confidence_street_level": 1,
+    "confidence_building_level": 0,
+    "match_type": "full_match"
+   },
+   "place_id": "51d3951980d75654c0591f27f15e5a993c40c00203",
+   "bbox": {
+    "lon1": -81.3569341,
+    "lat1": 28.5976517,
+    "lon2": -81.3568929,
+    "lat2": 28.6004185
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Florida",
+   "county": "Orange County",
+   "city": "Orlando",
+   "postcode": "32855",
+   "district": "South Orange",
+   "street": "Pennsylvania Street",
+   "other_names": {
+    "name": "Pennsylvania Street",
+    "name:en": "Pennsylvania Street",
+    "old_name": "Pennsylvania Avenue"
+   },
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "FL",
+   "iso3166_2": "US-FL",
+   "lon": -81.3798508,
+   "lat": 28.5211006,
+   "housenumber": "1600",
+   "result_type": "building",
+   "formatted": "1600 Pennsylvania Street, Orlando, FL 32855, United States of America",
+   "address_line1": "1600 Pennsylvania Street",
+   "address_line2": "Orlando, FL 32855, United States of America",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "76WWGJCC+C3",
+   "plus_code_short": "GJCC+C3 Orlando, Orange County, United States",
+   "rank": {
+    "confidence": 0.5,
+    "confidence_street_level": 1,
+    "confidence_building_level": 0,
+    "match_type": "full_match"
+   },
+   "place_id": "5101d7ba794f5854c0590ded52d966853c40c00203",
+   "bbox": {
+    "lon1": -81.3801368,
+    "lat1": 28.5210985,
+    "lon2": -81.3795648,
+    "lat2": 28.5211039
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Florida",
+   "county": "Seminole County",
+   "city": "Altamonte Springs",
+   "postcode": "32701",
+   "street": "Pennsylvania Avenue",
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "FL",
+   "iso3166_2": "US-FL",
+   "lon": -81.3651777,
+   "lat": 28.651041,
+   "housenumber": "1600",
+   "result_type": "building",
+   "formatted": "1600 Pennsylvania Avenue, Altamonte Springs, FL 32701, United States of America",
+   "address_line1": "1600 Pennsylvania Avenue",
+   "address_line2": "Altamonte Springs, FL 32701, United States of America",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "76WWMJ2M+CW",
+   "plus_code_short": "2M+CW Altamonte Springs, Seminole County, United States",
+   "rank": {
+    "confidence": 0.5,
+    "confidence_street_level": 1,
+    "confidence_building_level": 0,
+    "match_type": "full_match"
+   },
+   "place_id": "51a0ae49125f5754c059ea5a7b9faaa63c40c00203",
+   "bbox": {
+    "lon1": -81.3658042,
+    "lat1": 28.6510322,
+    "lon2": -81.3645513,
+    "lat2": 28.6510499
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Florida",
+   "county": "Seminole County",
+   "city": "Altamonte Springs",
+   "postcode": "32730",
+   "street": "Pennsylvania Avenue",
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "FL",
+   "iso3166_2": "US-FL",
+   "lon": -81.3605398,
+   "lat": 28.6511052,
+   "housenumber": "1600",
+   "result_type": "building",
+   "formatted": "1600 Pennsylvania Avenue, Altamonte Springs, FL 32730, United States of America",
+   "address_line1": "1600 Pennsylvania Avenue",
+   "address_line2": "Altamonte Springs, FL 32730, United States of America",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "76WWMJ2Q+CQ",
+   "plus_code_short": "2Q+CQ Altamonte Springs, Seminole County, United States",
+   "rank": {
+    "confidence": 0.5,
+    "confidence_street_level": 1,
+    "confidence_building_level": 0,
+    "match_type": "full_match"
+   },
+   "place_id": "51027a8615135754c0596b4194d4aea63c40c00203",
+   "bbox": {
+    "lon1": -81.3621368,
+    "lat1": 28.6510832,
+    "lon2": -81.358943,
+    "lat2": 28.6511366
+   }
+  }
+ ],
+ "query": {
+  "text": "1600 pennsylvania",
+  "parsed": {
+   "housenumber": "1600",
+   "street": "pennsylvania",
+   "expected_type": "building"
+  }
+ }
+}

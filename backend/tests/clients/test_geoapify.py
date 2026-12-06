@@ -95,6 +95,56 @@ def test_no_more_than_five_places_even_if_more_come_back(respx_mock: respx.MockR
 
 
 @pytest.mark.parametrize(
+    ("query", "labels"),
+    [
+        # `formatted` led with the township: "South Chicago Township, Chicago, IL".
+        ("chicago", ["Chicago, IL, USA", "Chicago Heights, IL, USA", "Chicago Ridge, IL, USA"]),
+        # `formatted` named the enclosing town: "Boston, New Boston, TX".
+        ("boston tx", ["Boston, TX, USA", "New Boston, TX, USA", "New Boston, TX, USA"]),
+        # `formatted` hid the place's own name: "San Diego, CA".
+        ("tijuana", ["Tijuana River Valley, CA, USA", "Tijuana River Valley, CA, USA"]),
+        # Addresses keep the street and the city.
+        ("1600 pennsylvania", ["1600 Pennsylvania Avenue, Palm Harbor, FL, USA"]),
+    ],
+)
+def test_labels_name_the_place_itself(
+    respx_mock: respx.MockRouter, query: str, labels: list[str]
+) -> None:
+    recorded(respx_mock, query)
+
+    got = [p.label for p in search(query)]
+
+    assert got[: len(labels)] == labels
+
+
+def test_a_point_of_interest_named_like_its_town_is_not_repeated(
+    respx_mock: respx.MockRouter,
+) -> None:
+    recorded(respx_mock, "boston tx")  # amenity "Old Boston" in the town of Old Boston
+
+    assert search("boston tx")[3].label == "Old Boston, TX, USA"
+
+
+@pytest.mark.parametrize("query", ["new york", "texas"])
+def test_whole_states_are_dropped(respx_mock: respx.MockRouter, query: str) -> None:
+    body = load(query)
+    assert [r["result_type"] for r in body["results"]] == ["state"]
+    recorded(respx_mock, query)
+
+    assert search(query) == []
+
+
+def test_a_result_without_a_state_code_still_gets_a_clean_label(
+    respx_mock: respx.MockRouter,
+) -> None:
+    body = load("dall")
+    del body["results"][0]["state_code"]
+    respx_mock.get(AUTOCOMPLETE_URL).respond(200, json=body)
+
+    assert search("dall")[0].label == "Dallas, USA"
+
+
+@pytest.mark.parametrize(
     "response",
     [
         httpx.Response(401, json={"statusCode": 401, "error": "Unauthorized"}),

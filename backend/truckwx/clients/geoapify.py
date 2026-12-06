@@ -1,7 +1,8 @@
 """Geoapify place autocomplete, limited to the contiguous United States (A-08, ARCHITECTURE §2.3).
 
 The request filter keeps Geoapify to the US and the lower-48 rectangle; results that still
-fall outside either (Hawaii, Alaska, Canada inside the rectangle) are dropped here too.
+fall outside either (Hawaii, Alaska, Canada inside the rectangle) are dropped here too, and
+so are whole states and countries, which are not a place to drive to.
 """
 
 from dataclasses import dataclass
@@ -22,7 +23,10 @@ PARAMS: Final = {
     "limit": str(MAX_RESULTS),
     "format": "json",
 }
-COUNTRY_SUFFIX: Final = ", United States of America"
+# Geoapify `result_type`s that name a settlement or area: labelled "{name}, {state}".
+AREA_TYPES: Final = frozenset({"city", "suburb", "district", "county"})
+# A state's or country's centroid is not a trip end.
+DROPPED_TYPES: Final = frozenset({"state", "country"})
 
 _client = http.make_client()
 
@@ -37,13 +41,31 @@ class Place:
     lon: float
 
 
+def _label(result: Any) -> str:  # noqa: ANN401 - untrusted JSON
+    # `formatted` can lead with a township or hide the place's own name
+    # ("South Chicago Township, Chicago, IL"; "San Diego, CA" for Tijuana River Valley).
+    if result.get("result_type") in AREA_TYPES:
+        parts = [result.get("name") or result["address_line1"], result.get("state_code")]
+    else:  # an address or a point of interest: "1600 Pennsylvania Avenue, Orlando, FL"
+        parts = [result["address_line1"], result.get("city"), result.get("state_code")]
+    kept: list[str] = []
+    for part in parts:
+        if part and part not in kept:  # "Old Boston, Old Boston, TX" -> "Old Boston, TX"
+            kept.append(part)
+    return ", ".join([*kept, "USA"])
+
+
 def _place(result: Any) -> Place | None:  # noqa: ANN401 - untrusted JSON, checked here
     lat, lon = float(result["lat"]), float(result["lon"])
-    if result.get("country_code") != "us" or not (SOUTH <= lat <= NORTH and WEST <= lon <= EAST):
+    if (
+        result.get("country_code") != "us"
+        or result.get("result_type") in DROPPED_TYPES
+        or not (SOUTH <= lat <= NORTH and WEST <= lon <= EAST)
+    ):
         return None
     return Place(
         id=f"geoapify:{result['place_id']}",
-        label=f"{result['formatted'].removesuffix(COUNTRY_SUFFIX)}, USA",
+        label=_label(result),
         name=result.get("name") or result["address_line1"],  # street addresses have no name
         region=result.get("state_code", ""),
         lat=lat,
