@@ -78,6 +78,9 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.AllowAny"],
     "UNAUTHENTICATED_USER": None,
     "EXCEPTION_HANDLER": "truckwx.api.errors.exception_handler",
+    # The host's proxy puts the real client address last in X-Forwarded-For.
+    "NUM_PROXIES": 1,
+    "DEFAULT_THROTTLE_RATES": {"places": "300/10m", "routes": "30/10m", "scoring": "240/10m"},
 }
 
 LANGUAGE_CODE = "en-us"
