@@ -34,10 +34,22 @@ def _key(name: str, seconds: int, now: float) -> str:
     return f"quota:om:{name}:{int(now // seconds)}"
 
 
-def reserve(calls: int, threshold: float) -> bool:
+def _cap(limit: int, threshold: float, held_back: int) -> float:
+    # `held_back` calls stay free under the checkpoints' own share (ADR-07).
+    share = limit * threshold
+    return min(share, limit * CHECKPOINT_THRESHOLD - held_back) if held_back else share
+
+
+def _fits(spent: int, calls: int, limit: int, threshold: float, held_back: int) -> bool:
+    return spent + calls <= _cap(limit, threshold, held_back)
+
+
+def reserve(calls: int, threshold: float, held_back: int = 0) -> bool:
     """Count `calls` against every window and return True, or count nothing and return False.
 
-    A paid key (`OPEN_METEO_API_KEY`) has no per-window caps, so it always passes.
+    The calls must fit under `threshold` of each window and leave `held_back` calls for
+    checkpoints under theirs. A paid key (`OPEN_METEO_API_KEY`) has no per-window caps, so
+    it always passes.
     """
     if settings.OPEN_METEO_API_KEY:
         return True
@@ -47,15 +59,37 @@ def reserve(calls: int, threshold: float) -> bool:
     }
     with _lock:
         spent = cache.get_many(list(keys))
-        if any(spent.get(key, 0) + calls > limit * threshold for key, (_, limit) in keys.items()):
+        if not all(
+            _fits(spent.get(key, 0), calls, limit, threshold, held_back)
+            for key, (_, limit) in keys.items()
+        ):
             return False
         for key, (seconds, _) in keys.items():
             cache.set(key, spent.get(key, 0) + calls, timeout=seconds)
     return True
 
 
-def wait_s(calls: int, threshold: float) -> int:
-    """Seconds until every window too full for `calls` at `threshold` has rolled over.
+def room(threshold: float, held_back: int = 0) -> dict[str, float]:
+    """Calls `reserve(..., threshold, held_back)` would pass now, per window name.
+
+    Unlimited (`math.inf`) with a paid key. Read without reserving: another caller may take
+    some before this one reserves, and `reserve` then refuses those chunks.
+    """
+    if settings.OPEN_METEO_API_KEY:
+        return dict.fromkeys(WINDOWS, math.inf)
+    now = time.time()
+    spent = cache.get_many([_key(name, seconds, now) for name, (seconds, _) in WINDOWS.items()])
+    return {
+        name: max(
+            0,
+            math.floor(_cap(limit, threshold, held_back) - spent.get(_key(name, seconds, now), 0)),
+        )
+        for name, (seconds, limit) in WINDOWS.items()
+    }
+
+
+def wait_s(calls: int, threshold: float, held_back: int = 0) -> int:
+    """Seconds until every window too full for `calls` (as `reserve` sees it) has rolled over.
 
     When none is (the upstream itself answered 429), the minute window's rollover: the free
     tier's tightest limit is per minute.
@@ -66,6 +100,6 @@ def wait_s(calls: int, threshold: float) -> int:
         seconds
         for name, (seconds, limit) in WINDOWS.items()
         if not settings.OPEN_METEO_API_KEY
-        and spent.get(_key(name, seconds, now), 0) + calls > limit * threshold
+        and not _fits(spent.get(_key(name, seconds, now), 0), calls, limit, threshold, held_back)
     ]
     return max(math.ceil(seconds - now % seconds) for seconds in full or [SECONDS_PER_MINUTE])

@@ -52,6 +52,17 @@ def cache_key(lat: float, lon: float) -> str:
     return f"wx:v1:{_round(lat):.2f},{_round(lon):.2f}"
 
 
+def _held(key: str) -> str:
+    return f"held:{key}"  # a chunk holding this point has its calls reserved and is in flight
+
+
+def unfetched(points: Iterable[tuple[float, float]]) -> set[str]:
+    """`cache_key`s of `points` that would cost a call: neither cached nor being fetched."""
+    keys = {cache_key(lat, lon) for lat, lon in points}
+    known = cache.get_many([*keys, *map(_held, keys)])
+    return {key for key in keys if key not in known and _held(key) not in known}
+
+
 def _fetch_chunk(points: list[tuple[float, float]], deadline: Deadline) -> list[Result]:
     with _slots:
         try:
@@ -66,8 +77,11 @@ def get_series(
     points: Iterable[tuple[float, float]],
     deadline: Deadline,
     priority: Priority = Priority.CHECKPOINT,
+    held_back: int = 0,
 ) -> dict[str, Result]:
     """Series or `Failure` per `cache_key` of each `(lat, lon)`; duplicates are fetched once.
+
+    Each chunk must leave `held_back` calls free for checkpoints (`quota.reserve`).
 
     Raises `SearchDeadlineExceeded` when the deadline runs out; no other upstream error
     escapes.
@@ -79,7 +93,8 @@ def get_series(
     for i in range(0, len(misses), open_meteo.MAX_POINTS_PER_CALL):
         chunk = misses[i : i + open_meteo.MAX_POINTS_PER_CALL]
         # Reserved here, in request order, so a caller's earlier chunks get the budget first.
-        if quota.reserve(len(chunk), priority.value):
+        if quota.reserve(len(chunk), priority.value, held_back):
+            cache.set_many(dict.fromkeys(map(_held, chunk), True), timeout=SECONDS_PER_MINUTE)
             pending.append(
                 (chunk, _pool.submit(_fetch_chunk, [wanted[k] for k in chunk], deadline))
             )
@@ -91,5 +106,6 @@ def get_series(
             {key: value for key, value in fetched.items() if isinstance(value, HourlySeries)},
             timeout=CACHE_TTL_S,
         )
+        cache.delete_many([_held(key) for key in chunk])
         results.update(fetched)
     return results

@@ -126,7 +126,7 @@ def test_our_quota_guard_makes_checkpoints_unknown_not_an_error(
     respx_mock: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     forecast = respx_mock.post(FORECAST_URL).mock(side_effect=respond)
-    monkeypatch.setattr(quota, "reserve", lambda calls, threshold: False)
+    monkeypatch.setattr(quota, "reserve", lambda *_: False)
 
     result = run([a_route()]).routes[0]
 

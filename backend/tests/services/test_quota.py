@@ -1,3 +1,4 @@
+import math
 from collections.abc import Iterator
 
 import pytest
@@ -118,3 +119,39 @@ def test_without_a_full_window_the_wait_is_the_rest_of_the_minute(
     with override_settings(OPEN_METEO_API_KEY="x"):
         spend_minute(600)
         assert quota.wait_s(100, HEATMAP_THRESHOLD) == 10
+
+
+# --- Room held back for a search's checkpoints (ADR-07).
+
+
+def test_held_back_calls_stay_free_under_the_checkpoint_share(
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    spend_minute(200)
+
+    assert not reserve(150, HEATMAP_THRESHOLD, held_back=200)  # 200 + 150 + 200 > 540
+    assert reserve(140, HEATMAP_THRESHOLD, held_back=200)  # 540 exactly
+    assert reserve(200, CHECKPOINT_THRESHOLD)  # the held-back checkpoints still fit
+
+
+def test_room_is_the_smaller_of_the_share_and_what_the_checkpoints_leave(
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    spend_minute(100)
+
+    assert quota.room(HEATMAP_THRESHOLD) == {"m": 320, "h": 3400, "d": 6900}
+    assert quota.room(HEATMAP_THRESHOLD, held_back=300) == {"m": 140, "h": 3400, "d": 6900}
+    spend_minute(400)
+    assert quota.room(HEATMAP_THRESHOLD)["m"] == 0  # 500 spent: past the 420 share
+
+
+def test_a_paid_key_has_unlimited_room(frozen: FrozenDateTimeFactory) -> None:
+    with override_settings(OPEN_METEO_API_KEY="x"):
+        assert set(quota.room(HEATMAP_THRESHOLD, held_back=10_000).values()) == {math.inf}
+
+
+def test_the_wait_counts_the_held_back_calls(frozen: FrozenDateTimeFactory) -> None:
+    frozen.tick(18)
+    spend_minute(300)
+
+    assert quota.wait_s(100, HEATMAP_THRESHOLD, held_back=200) == 42  # 600 > 540 this minute
