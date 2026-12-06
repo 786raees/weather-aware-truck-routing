@@ -2,6 +2,7 @@
 
 | | |
 |---|---|
+| Status | Done — merged to main in 51cb9da |
 | Branch | `story/STORY-07-api-foundation-places` |
 | Depends on | STORY-06 |
 | External prerequisites | `GEOAPIFY_API_KEY` **only for AC 11** (live check). All other work uses recorded fixtures and mocks. |
@@ -82,10 +83,37 @@ Provide the shared API plumbing (error handler, throttles, deadline wiring) and
   key appeared in no response and no server log line. A real local server dripping its
   headers or body is cut off within 0.5 s of a 1 s deadline (tests); before the fix the same
   test never ended.
-- AC 11, deployed run: pending. Production deploys only from `main`, and previews carry no
-  API keys by design, so the p50 over 10 distinct queries and the cold start with the
-  `timezonefinder` import are measured on https://truckwx.vercel.app as part of the merge.
+- AC 11, deployed run (2026-12-06, https://truckwx.vercel.app after the merge at 51cb9da;
+  `curl -w` from the developer's machine in Pakistan; requests enter Vercel at `bom1` and
+  run in `iad1`). **The p50 misses the 500 ms target: 1.14 s.** Every result was 200 with
+  the expected place first (Tulsa, OK, `America/Chicago`; Reno, NV, `America/Los_Angeles`).
 
+  | Query | Kind | Status | Total (s) |
+  |---|---|---|---|
+  | tulsa | uncached | 200 | 1.44 |
+  | omaha | uncached | 200 | 1.37 |
+  | reno | uncached | 200 | 1.04 |
+  | albuquerque | uncached | 200 | 0.97 |
+  | savannah | uncached | 200 | 1.35 |
+  | spokane | uncached | 200 | 1.09 |
+  | fargo | uncached | 200 | 1.19 |
+  | laredo | uncached | 200 | 1.24 |
+  | duluth | uncached | 200 | 1.00 |
+  | billings | uncached | 200 | 0.99 |
+  | tulsa, omaha, reno, tulsa, omaha | cached repeat | 200 | 0.50, 0.47, 0.46, 0.47, 0.48 |
+  | lubbock | cold start, first request after 20 min idle | 200 | 4.13 |
+  | waco | uncached, right after the cold start | 200 | 11.12 |
+  | waco, lubbock | cached repeat, warm again | 200 | 0.43, 0.46 |
+
+  p50 of the 10 uncached queries: 1.14 s (0.97–1.44 s). The deploy job's smoke check saw
+  the fresh deploy's first request (`/api/v1/health`, which loads Django and
+  `timezonefinder`) at 0.99 s from a GitHub runner. Of each time, about 0.46–0.50 s is the
+  network from this client: `/api/v1/health`, the static index and cached answers all
+  take that long. The rest, 0.5–0.95 s, is the function's call to Geoapify from `iad1`
+  (locally the whole request took 0.33–0.75 s). The 11.1 s `waco` came once, right after
+  the cold start, and did not repeat (0.43 s cached, and the next uncached queries took
+  1.0–1.7 s); its cause was not isolated. Without this client's network time the p50 is an
+  estimated 0.6–0.7 s, still above 500 ms.
 ## Design acceptance
 
 n/a: no UI.
