@@ -28,8 +28,8 @@ deterministic "why this route" text. Pure functions; no UI.
   best-ranked route has `shown_mi(nt) > 0`, so a route with No Travel miles is never
   recommended; review round 2), `WITHHELD` (every checkpoint of every route UNKNOWN); every
   ranked or shown value is rounded half up by one helper (review round 2);
-  `low_confidence` when any route has UNKNOWN share > `LOW_CONFIDENCE_UNKNOWN_SHARE`; deciding
-  key per (winner, other).
+  `low_confidence` when any route's shown UNKNOWN percentage is above
+  `LOW_CONFIDENCE_UNKNOWN_SHARE` (10.0%; review round 7); deciding key per (winner, other).
 - `explain.py`: templates keyed `no_forecast | no_travel | severe | high | avg_risk | duration |
   tie`; no template makes a weather claim about a route with no forecast;
   numbers pre-rounded (miles 0.1, avg 0.01, minutes, times in trip tz passed in); one reason
@@ -62,7 +62,8 @@ All via `cd backend && uv run pytest tests/domain -q`.
    with a forecast."); A is named only in its own reason line; a 600.08 mi route whose only No
    Travel checkpoint is the destination (0.04 mi) shows 0.1 mi, loses to a clean slower route
    and is `LEAST_RISK` beside a no-forecast route; every checkpoint UNKNOWN →
-   `WITHHELD`; UNKNOWN share exactly 10% → not low confidence; 10.1% → `low_confidence`.
+   `WITHHELD`; UNKNOWN share exactly 10% or 10.04% (shows 10.0%) → not low confidence;
+   10.05% (shows 10.1%) or 10.1% → `low_confidence`.
 8. No Travel stretches: checkpoints NT at indices 3, 4 and 7 → two stretches with correct mile
    ranges (using attribution boundaries) and ETA windows.
 9. Explanation snapshots (one per deciding key, plus `tie`, `WITHHELD`, `LEAST_RISK`): headline
@@ -70,9 +71,11 @@ All via `cd backend && uv run pytest tests/domain -q`.
    "Based on 25-mi checkpoints and a 42,000 lb load." for that input.
 10. Coverage sentence: winner 18% UNKNOWN, runner-up 2% → reasons include
     "Route B has 18% of miles without forecast (Route A: 2%)." even when 3 other reasons exist;
-    winner with the best coverage → no coverage sentence. Shares show 0% or 100% only when
-    exact: winner 0.04%, runner-up 0% → "Route B has 0.1% of miles without forecast
-    (Route A: 0.0%)."
+    winner with the best coverage → no coverage sentence. The sentence prints the
+    percentage the card shows (0.1%, a whole one without ".0"); 0% or 100% only when exact:
+    winner 0.04%, runner-up 0% → "Route B has 0.1% of miles without forecast
+    (Route A: 0%)."; 10.46% vs 9.4% → "10.5% (Route A: 9.4%)". On a tie at the shown
+    value it names the higher-ranked route.
 11. Every number in explanation text equals the corresponding pre-rounded summary value
     (test parses numbers out of the text and compares).
 12. 100% branch coverage and `mypy --strict`; purity test passes.
