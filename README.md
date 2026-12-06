@@ -355,15 +355,16 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
   are back within `ROUTES_BUDGET_S` = 2.7 s they are the answer (TomTom's own alternatives
   are the better routes), topped up from the via routes when short. Otherwise the answer
   at 2.7 s is route A plus the distinct via routes already back. Calls not back in time
-  are dropped, never waited for, and not prepared once the search has answered; if route
-  A itself is late, the first main call to answer is used. One route is no comparison,
+  are dropped, never waited for, and not prepared once the search has answered; if route A
+  itself is late, the first main call to answer is used. One route is no comparison,
   though: with fewer than 2 distinct routes at the budget, the calls still in flight are
   waited for until there are 2, the alternatives answer, or `ROUTES_GRACE_CAP_S` = 4.5 s.
   That cap ends every search: with no main route by then the via routes back are the
-  answer, and with no route at all it is `504 upstream_timeout` (`upstream: routing`) at
-  about 4.5 s. The trade-off: when TomTom is slow, a search returns fewer routes more
-  often (with the "found in time" notice), but it never waits for TomTom past 4.5 s.
-  Live on 2026-12-06 (in-process, laptop outside the US; Notice or error is the code):
+  answer, and with no route kept while a main call is still out it is
+  `504 upstream_timeout` (`upstream: routing`) at about 4.5 s, whatever the via calls
+  returned. The trade-off: when TomTom is slow, a search returns fewer routes more often
+  (with the "found in time" notice), but it never waits for TomTom past 4.5 s. Live on
+  2026-12-06 (in-process, laptop outside the US; Notice or error is the code):
 
   | Trip | Routes | Notice or error | Server (s) |
   |---|---|---|---|
@@ -382,9 +383,13 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
   side whose via route was dropped, had no route or failed is retried once at 25% of the
   distance (at least 80 mi, at most 300 mi, so always further out): a side that failed
   goes before one that only found a duplicate. It only starts if the budget still has as
-  long left as the first round took. A via call that fails (timeout, 5xx, 429) only
-  fails the search if its route was needed and that side's latest try failed: a retry
-  that answers (with a route or an honest "no route") clears the side's earlier failure.
+  long left as the first round took.
+- **Errors.** A search fails only when no route was kept. Any route kept (route A, the
+  alternatives or a via route) is answered, with the "found in time" notice when a call
+  failed, was cut off or is still out; a failed via side never fails a search that has a
+  route. With none kept: a main call still out at the cap is `504 upstream_timeout`;
+  every call failing is route A's own error (`502`, or `503` with `Retry-After` for a
+  429); a no-route answer from either main call is `422 no_route` at once.
 - **At most 5 TomTom requests a search (NFR-R5).** The cap counts HTTP requests, the
   shared client's retries included. The four first calls leave one spare request: route
   A's own retry (timeout, 5xx, or 429 with `Retry-After` ≤ 2 s) or the via retry,
@@ -392,8 +397,8 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
 - **Fewer than 3 routes.** The response carries a notice; a duplicate is never shown to
   fill the count. `{"code": "fewer_routes", "message": "Only 2 distinct routes exist
   between these places."}` only when every call answered (the alternatives were used and
-  both via-points and any retry are back). Otherwise, with a call still out or dropped
-  at the budget or the cap, or the alternatives failed, it is `{"code":
+  both via-points and any retry are back, with no failed side). Otherwise, with a call
+  still out, dropped at the budget or the cap, or failed, it is `{"code":
   "fewer_routes_in_time", "message": "Showing the 2 routes found in time; more may
   exist."}`.
 - **US only, no ferries (A-08).** `avoid=borderCrossings` keeps the main call in the US

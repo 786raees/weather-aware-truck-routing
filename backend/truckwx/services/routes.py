@@ -8,9 +8,10 @@ right of the midpoint. Alternatives back within the 2.7 s budget are preferred, 
 from the via routes; otherwise the answer at the budget is A plus the distinct via routes
 already back. With fewer than 2 routes then, the calls in flight are waited for until there
 are 2, the alternatives answer, or the 4.5 s cap. The cap ends every search: with no main
-route by then the via routes back are the answer, and with no route at all it is a routing
-timeout. At most 5 TomTom HTTP requests go out per search, retries included. Late answers
-are dropped, not prepared and not waited for. Nothing here is cached (ADR-04).
+route by then the via routes back are the answer. A search fails only when no route was
+kept: a routing timeout while a main call is still out, else route A's own error. At most
+5 TomTom HTTP requests go out per search, retries included, none after the answer. Late
+answers are dropped, not prepared and not waited for. Nothing here is cached (ADR-04).
 """
 
 import math
