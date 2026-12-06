@@ -292,9 +292,12 @@ The decision logic lives in `backend/truckwx/domain/` (`summary.py`, `recommend.
   known miles ranks on them, so two safeguards apply: the recommendation is marked **low
   confidence** when any route has more than 10% UNKNOWN miles (shares are compared at six
   decimals so floating-point error cannot cross the bound), and the explanation always
-  says so when the winner has a larger share of miles without forecast than the
-  best-covered other route, compared at 0.1%. The sentence uses whole percentages unless
-  they would read the same (10.4% vs 9.6%), when both show one decimal.
+  says so when the winner has a larger share of miles without forecast than any other
+  route. Shares follow the rule for miles: 0% only when exactly 0 and 100% only when
+  exactly 100, so a nonzero share shows at least 0.1% and a partial one at most 99.9%,
+  and they are compared at that shown value. The sentence uses whole percentages unless
+  they would read the same (10.4% vs 9.6%) or a whole 0% or 100% would mislead, when both
+  show one decimal.
 - **States.** *Recommended* when the best-ranked route has no No Travel miles. *Least
   risk* when it has some, judged on the same shown value that ranks them (a destination
   checkpoint owning 0.04 mi shows as 0.1 mi, so it counts): a route with No Travel miles is
@@ -305,7 +308,8 @@ The decision logic lives in `backend/truckwx/domain/` (`summary.py`, `recommend.
   of every route is UNKNOWN: "Weather unavailable — routes shown by travel time only.", in
   travel-time order.
 - **Explanation (FR-14).** Fixed templates, no generated prose: a headline naming the
-  deciding key against the runner-up, one reason per other route in rank order (at most
+  deciding key against the runner-up (a route without forecast is named only in its own
+  reason line, never in the headline), one reason per other route in rank order (at most
   three) with its numbers, where and when its risk first occurs and what caused it
   ("wind with the load rule", "rain and snow"), and the time trade-off,
   then the coverage reason (never dropped by the limit) and the basis ("Based on 25-mi
