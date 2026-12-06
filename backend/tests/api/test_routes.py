@@ -41,7 +41,7 @@ def _key(settings: Settings) -> None:
 
 
 def every(upstream: httpx.Response | Exception) -> Callable[[httpx.Request], httpx.Response]:
-    """Answer every TomTom call (the main one and the parallel via-point ones) the same way."""
+    """Answer every TomTom call (route A, the alternatives and the via points) the same way."""
 
     def answer(request: httpx.Request) -> httpx.Response:
         if isinstance(upstream, Exception):
@@ -259,8 +259,8 @@ def test_identical_requests_each_call_tomtom(client: Client, respx_mock: respx.M
     second = post(client, trip()).json()
 
     # No routing cache (NFR-R2, rule.md §8): the second search calls TomTom just as often.
-    # Each makes the main call and the two speculative via-point calls (ADR-13).
-    assert per_search == 3
+    # Each makes route A's call, the alternatives call and two via-point calls (ADR-13).
+    assert per_search == 4
     assert call.call_count == 2 * per_search
     assert first == second
 

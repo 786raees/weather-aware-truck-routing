@@ -1,19 +1,19 @@
 """Up to three distinct, reasonable truck routes labelled A/B/C (FR-06, ARCHITECTURE §2.4).
 
 Candidates slower than 1.5x the fastest, or sharing more than 90% of their length with a
-kept route, are dropped. TomTom takes about 2.5 s to compute alternatives and a via-point
-route takes about 1 s, so the search is speculative (ADR-13): the main call (best route plus
-two alternatives) and the two via-point calls left and right of the midpoint start at once.
-The main call's routes come first; via-point routes only fill a gap, and are not waited for
-when the main call already gave three. A side whose via route was dropped is retried once,
-further out, both sides in parallel: at most five TomTom calls per search (NFR-R5). Nothing
-here is cached (ADR-04).
+kept route, are dropped. TomTom takes 2.3-6.6 s to compute alternatives but about 1 s for
+one route, so the search runs on a time budget (ADR-13). Four calls start at once: the best
+route alone (route A), the best route with two alternatives, and a via-point route left and
+right of the midpoint. Alternatives back within the budget are preferred, topped up from the
+via routes; otherwise the answer at the budget is A plus the distinct via routes already
+back. Late answers are dropped, never waited for. Nothing here is cached (ADR-04).
 """
 
 import math
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from functools import cached_property
+from time import monotonic
 from typing import Any, Final
 
 from truckwx.clients import tomtom
@@ -29,18 +29,25 @@ MAX_DURATION_RATIO: Final = 1.5  # "reasonable": no slower than 1.5x the fastest
 MAX_OVERLAP_SHARE: Final = 0.9  # "distinct": no more than 90% of the length shared (FR-06)
 OVERLAP_TOLERANCE_MI: Final = 0.1  # a point within this of the other route is shared
 OVERLAP_STEP_MI: Final = 0.1  # routes are compared at points this far apart
+# Server time for a search (NFR-P3 is 3 s): what is back by then is the answer. About 0.3 s
+# is left for our own processing and the response.
+ROUTES_BUDGET_S: Final = 2.7
+MAX_CALLS: Final = 5  # TomTom calls per search (NFR-R5)
+FIRST_CALLS: Final = 4  # route A, alternatives, and one via-point per side
 # Via-point offset from the midpoint, as a share of the origin-destination distance, clamped.
-VIA_SHARE: Final = 0.12
+# 20% gave the most usable via routes on the eight reference and border trips (6-25% tried,
+# ADR-13).
+VIA_SHARE: Final = 0.20
 VIA_MIN_MI: Final = 40.0
-VIA_MAX_MI: Final = 150.0
-# The retry's clamp is twice the first try's, so the retry is always at least twice as far
-# out, never the same call again. At 300 mi off the midpoint of a 1,500 mi trip the detour
-# adds about 8%, well inside the 1.5x rule.
+VIA_MAX_MI: Final = 200.0
+# The retry's clamps are twice the first try's floor and 1.5x its ceiling, so the retry is
+# always further out, never the same call again. At 300 mi off the midpoint of a 1,500 mi
+# trip the detour adds about 8%, well inside the 1.5x rule.
 VIA_RETRY_SHARE: Final = 0.25
 VIA_RETRY_MIN_MI: Final = 80.0
 VIA_RETRY_MAX_MI: Final = 300.0
 SIDES: Final = (1, -1)  # left, then right, of the origin-destination line
-# Tiers order the candidates: the main call's routes are preferred, then first via tries.
+# Tiers order the candidates: the main calls' routes are preferred, then first via tries.
 MAIN, VIA, RETRY = 0, 1, 2
 SIMPLIFY_TOLERANCE_MI: Final = 30 / METERS_PER_MILE  # 30 m keeps road shape at map zooms
 COORD_DECIMALS: Final = 5  # about 1 m
@@ -233,6 +240,36 @@ def _gather(
     return found
 
 
+def _left(until: float) -> float:
+    return max(0.0, until - monotonic())
+
+
+def _succeeded(call: Future[Any]) -> bool:
+    return call.done() and call.exception() is None
+
+
+def _main_routes(
+    fast: Future[list[RouteCandidate]], alts: Future[list[RouteCandidate]], budget_end: float
+) -> list[RouteCandidate]:
+    """TomTom's alternatives if back within the budget, else route A alone.
+
+    With neither back by the budget, whichever main call answers first is used, whenever it
+    does (each call is capped by the request deadline). Both failing raises route A's error.
+    """
+    wait([alts], timeout=_left(budget_end))
+    if _succeeded(alts):
+        return alts.result()
+    wait([fast], timeout=_left(budget_end))
+    while True:
+        for call in (fast, alts):
+            if _succeeded(call):
+                return call.result()
+        pending = [call for call in (fast, alts) if not call.done()]
+        if not pending:
+            return fast.result()  # both failed: raises
+        wait(pending, return_when=FIRST_COMPLETED)
+
+
 def find_routes(origin: LonLat, destination: LonLat, deadline: Deadline) -> dict[str, Any]:
     """The `/routes` body: routes A, B, C by ascending duration, plus a notice when < 3.
 
@@ -241,42 +278,57 @@ def find_routes(origin: LonLat, destination: LonLat, deadline: Deadline) -> dict
     an error when its route was needed: then the honest answer is the failure, not "only N
     routes exist".
     """
+    started = monotonic()
+    budget_end = started + ROUTES_BUDGET_S
     first_mi, retry_mi = via_offsets_mi(origin, destination)
-    # Three threads per request, so the main call and both first via tries are in flight
-    # together; the shared httpx client is thread-safe and every call is deadline-capped.
-    executor = ThreadPoolExecutor(max_workers=1 + len(SIDES))
+    # All first calls in flight together; the shared httpx client is thread-safe and every
+    # call is deadline-capped.
+    executor = ThreadPoolExecutor(max_workers=MAX_CALLS)
     try:
-        main = executor.submit(
+        fast = executor.submit(tomtom.calculate, [origin, destination], 0, deadline)
+        alts = executor.submit(
             tomtom.calculate, [origin, destination], tomtom.MAX_ALTERNATIVES, deadline
         )
         vias = {
             side: executor.submit(_via_route, origin, destination, first_mi, side, deadline)
             for side in SIDES
         }
-        pool = [_Candidate(route, MAIN) for route in main.result()]
+        pool = [_Candidate(route, MAIN) for route in _main_routes(fast, alts, budget_end)]
         memo: dict[tuple[int, int], bool] = {}
         kept = select(pool, memo)
         errors: dict[int, Exception] = {}
         if len(kept) < MAX_ROUTES:
-            found = _gather(vias, VIA, pool, errors)
+            wait(vias.values(), timeout=_left(budget_end))
+            back = {side: call for side, call in vias.items() if call.done()}
+            found = _gather(back, VIA, pool, errors)
             kept = select(pool, memo)
-            failed = [side for side in SIDES if found[side] not in kept]
-            if len(kept) < MAX_ROUTES and failed:
+            failed = [side for side in found if found[side] not in kept]
+            # A retry is the same kind of call as the first round, which took `elapsed`;
+            # it only runs if it can be back within the budget, and the cap leaves room for
+            # one side.
+            elapsed = monotonic() - started
+            settled = all(call.done() for call in (fast, alts, *vias.values()))
+            if len(kept) < MAX_ROUTES and failed and settled and _left(budget_end) >= elapsed:
                 retries = {
                     side: executor.submit(
                         _via_route, origin, destination, retry_mi, side, deadline
                     )
-                    for side in failed
+                    for side in failed[: MAX_CALLS - FIRST_CALLS]
                 }
-                _gather(retries, RETRY, pool, errors)
+                wait(retries.values(), timeout=_left(budget_end))
+                _gather(
+                    {side: call for side, call in retries.items() if call.done()},
+                    RETRY,
+                    pool,
+                    errors,
+                )
                 kept = select(pool, memo)
-        # Every side still failing was needed: a side is only retried, and kept failing,
-        # while routes are missing.
+        # Every side still failing was needed: its latest answer was an error while routes
+        # are missing. A via call not back by the budget is no error, only late.
         if len(kept) < MAX_ROUTES and errors:
             raise next(iter(errors.values()))
     finally:
-        # Unneeded speculative calls are left to finish on their own and their results
-        # dropped; nothing waits for them.
+        # Late calls are left to finish on their own and their answers dropped.
         executor.shutdown(wait=False, cancel_futures=True)
     return {
         "routes": [_payload(label, c.route) for label, c in zip(LABELS, kept, strict=False)],

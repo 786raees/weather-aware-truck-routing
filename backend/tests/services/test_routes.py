@@ -1,8 +1,7 @@
 import math
-import threading
 import time
-from collections.abc import Callable, Iterator
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Callable, Iterable, Iterator
+from concurrent.futures import FIRST_COMPLETED, Future
 from typing import Any
 
 import httpx
@@ -47,43 +46,110 @@ def _key(settings: Settings) -> None:
 
 
 class FakeTomTom:
-    """Answers each TomTom call by what it asks for, whatever order parallel calls arrive in.
+    """Answers each TomTom call by what it asks for, whatever order the calls are made in.
 
-    The trip runs due north, so a via-point west of it is the left side. A via-point less
-    than 100 mi out is the first try (60 mi on this 500 mi trip), further out the retry
-    (125 mi). A call with no answer set fails the test.
+    The two calls without a via-point are `main` (route A alone) and `alts` (with two
+    alternatives); `main` answers with the fastest route of the `alts` answer unless given.
+    The trip runs due north, so a via-point west of it is the left side. The first try sits
+    100 mi out on this 500 mi trip, the retry 125 mi. A call with no answer set fails.
     """
 
-    def __init__(self, main: Answer, **vias: Answer) -> None:
-        self.main, self.vias = main, vias
+    def __init__(self, alts: Answer, main: Answer | None = None, **vias: Answer) -> None:
+        if main is None:
+            main = alts
+            if isinstance(alts, dict):
+                fastest = min(alts["routes"], key=lambda r: r["summary"]["travelTimeInSeconds"])
+                main = body(fastest)
+        self.answers = {"alts": alts, "main": main, **vias}
         self.asked: list[str] = []
         self.requests: dict[str, httpx.Request] = {}
-        self.before: Callable[[str], object] = lambda name: None  # runs as each call arrives
+        self.time = VirtualTime(self)
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         locations = request.url.path.split("/")[4].split(":")
         if len(locations) == 2:
-            name = "main"
+            name = "main" if request.url.params["maxAlternatives"] == "0" else "alts"
         else:
             lat, lon = map(float, locations[1].split(","))
             side = "left" if lon < LON else "right"
-            name = side if haversine_mi(MIDPOINT, (lon, lat)) < 100 else f"{side}_retry"
+            name = side if haversine_mi(MIDPOINT, (lon, lat)) < 112 else f"{side}_retry"
         self.asked.append(name)
         self.requests[name] = request
-        self.before(name)
-        answer = self.main if name == "main" else self.vias[name]
+        answer = self.answers[name]
         if isinstance(answer, Exception):
             raise answer
         return answer if isinstance(answer, httpx.Response) else httpx.Response(200, json=answer)
+
+
+class VirtualTime:
+    """Stands in for the thread pool, `wait` and the clock: no thread, no real sleep.
+
+    Each call runs at once, but its answer only shows at `at[name]` seconds after it was
+    started (0 unless set). Waiting moves the clock on to the next answer, or to the end of
+    the timeout, like real time would.
+    """
+
+    def __init__(self, fake: FakeTomTom) -> None:
+        self.fake = fake
+        self.now = 0.0
+        self.at: dict[str, float] = {}
+        self.log: list[str] = []
+        self._due: dict[Future[Any], tuple[float, tuple[Any, Exception | None]]] = {}
+
+    def __call__(self, max_workers: int) -> "VirtualTime":  # the ThreadPoolExecutor stand-in
+        return self
+
+    def submit(self, fn: Callable[..., Any], *args: Any) -> Future[Any]:  # noqa: ANN401
+        future: Future[Any] = Future()
+        outcome: tuple[Any, Exception | None]
+        try:
+            outcome = (fn(*args), None)
+        except Exception as exc:
+            outcome = (None, exc)  # the call's error belongs in its future
+        name = self.fake.asked[-1]
+        self.log.append(f"start {name}")
+        self._due[future] = (self.now + self.at.get(name, 0.0), outcome)
+        self._settle()
+        return future
+
+    def shutdown(self, wait: bool = True, *, cancel_futures: bool = False) -> None:
+        pass
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def wait(
+        self,
+        futures: Iterable[Future[Any]],
+        timeout: float | None = None,
+        return_when: str = "ALL_COMPLETED",
+    ) -> None:
+        self.log.append("wait")
+        due = [self._due[f][0] for f in futures if not f.done()]
+        if due:
+            until = min(due) if return_when == FIRST_COMPLETED else max(due)
+            if timeout is not None:
+                until = min(until, self.now + timeout)
+            self.now = max(self.now, until)
+            self._settle()
+
+    def _settle(self) -> None:
+        for future, (when, (result, error)) in self._due.items():
+            if when <= self.now and not future.done():
+                if error is None:
+                    future.set_result(result)
+                else:
+                    future.set_exception(error)
 
 
 @pytest.fixture
 def tomtom(
     respx_mock: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
 ) -> Iterator[Callable[..., FakeTomTom]]:
-    """Install a FakeTomTom; every search is checked against the 5-call cap (NFR-R5).
+    """Install a FakeTomTom on virtual time; every search is held to the 5-call cap (NFR-R5).
 
     The cap counts TomTom calls; the shared client may retry one once (rule.md section 8).
+    The virtual clock is `fake.time`.
     """
     call = respx_mock.get(url__regex=URL_PATTERN)
     SEARCH_CALLS.clear()
@@ -96,8 +162,11 @@ def tomtom(
 
     monkeypatch.setattr(tomtom_client, "calculate", counted)
 
-    def install(main: Answer, **vias: Answer) -> FakeTomTom:
-        fake = FakeTomTom(main, **vias)
+    def install(alts: Answer, main: Answer | None = None, **vias: Answer) -> FakeTomTom:
+        fake = FakeTomTom(alts, main, **vias)
+        monkeypatch.setattr(routes, "ThreadPoolExecutor", fake.time)
+        monkeypatch.setattr(routes, "wait", fake.time.wait)
+        monkeypatch.setattr(routes, "monotonic", fake.time.monotonic)
         call.mock(side_effect=fake)
         return fake
 
@@ -167,14 +236,15 @@ def test_route_payload_shape(tomtom: Any) -> None:  # noqa: ANN401
             assert -101 < lon < -99 and 32 < lat < 41  # [lon, lat], not [lat, lon]
 
 
-def test_main_call_and_both_via_tries_are_in_flight_together(tomtom: Any) -> None:  # noqa: ANN401
+def test_all_four_first_calls_start_before_any_answer_is_awaited(
+    tomtom: Any,  # noqa: ANN401
+) -> None:
     fake = tomtom(ONE, left=EAST_VIA, right=WEST_VIA)
-    # Each call is answered only once all three have arrived: one after another would fail.
-    together = threading.Barrier(3, timeout=5)
-    fake.before = lambda name: together.wait()
 
     assert len(find()["routes"]) == 3
-    assert sorted(fake.asked) == ["left", "main", "right"]
+    first = fake.time.log[:5]
+    assert sorted(first[:4]) == ["start alts", "start left", "start main", "start right"]
+    assert first[4] == "wait"
 
 
 def test_one_route_then_two_distinct_via_routes_gives_three(tomtom: Any) -> None:  # noqa: ANN401
@@ -182,12 +252,12 @@ def test_one_route_then_two_distinct_via_routes_gives_three(tomtom: Any) -> None
 
     result = find()
 
-    assert sorted(fake.asked) == ["left", "main", "right"]
+    assert sorted(fake.asked) == ["alts", "left", "main", "right"]
     assert len(result["routes"]) == 3
     assert result["notice"] is None
-    for name in ("left", "right"):
+    for name in ("main", "left", "right"):
         assert fake.requests[name].url.params["maxAlternatives"] == "0"
-    assert fake.requests["main"].url.params["maxAlternatives"] == "2"
+    assert fake.requests["alts"].url.params["maxAlternatives"] == "2"
 
 
 def test_via_points_sit_left_and_right_of_the_midpoint(tomtom: Any) -> None:  # noqa: ANN401
@@ -198,7 +268,7 @@ def test_via_points_sit_left_and_right_of_the_midpoint(tomtom: Any) -> None:  # 
     left, right = via(fake, "left"), via(fake, "right")
     for point in (left, right):
         assert point[1] == pytest.approx(MIDPOINT[1])  # due north: offsets go east-west
-        assert haversine_mi(MIDPOINT, point) == pytest.approx(60, rel=1e-3)  # 12% of 500
+        assert haversine_mi(MIDPOINT, point) == pytest.approx(100, rel=1e-3)  # 20% of 500
     assert left[0] < LON < right[0]  # left is west when heading north
 
 
@@ -209,30 +279,114 @@ def test_main_routes_are_preferred_over_faster_via_routes(tomtom: Any) -> None: 
     assert durations(find()) == [30_000, 33_000, 39_000]
 
 
-def test_the_main_call_does_not_wait_for_unneeded_via_calls(
+def test_three_alternatives_back_in_time_are_the_answer_at_once(
     tomtom: Any,  # noqa: ANN401
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    executors: list[ThreadPoolExecutor] = []
-
-    def real_executor(**kwargs: Any) -> ThreadPoolExecutor:  # noqa: ANN401
-        executors.append(ThreadPoolExecutor(**kwargs))
-        return executors[-1]
-
-    monkeypatch.setattr(routes, "ThreadPoolExecutor", real_executor)
     fake = tomtom(THREE, left=DUP, right=DUP)
-    release = threading.Event()
-    fake.before = lambda name: name == "main" or release.wait(5)
+    fake.time.at.update(alts=2.0, main=0.5, left=2.5, right=2.5)
 
-    start = time.perf_counter()
     result = find()
-    elapsed = time.perf_counter() - start
-    release.set()
-    for executor in executors:
-        executor.shutdown(wait=True)
 
-    assert len(result["routes"]) == 3
-    assert elapsed < 4  # it did not sit out the via calls' 5 s
+    assert durations(result) == [30_000, 33_000, 39_000]
+    assert fake.time.now == 2.0  # the via calls were not waited for
+
+
+def test_short_alternatives_are_topped_up_from_via_routes(tomtom: Any) -> None:  # noqa: ANN401
+    two = body(route(STRAIGHT, FAST_S), route(EAST, FAST_S * 1.1))
+    fake = tomtom(two, left=WEST_VIA, right=DUP)
+    fake.time.at.update(alts=1.0, main=0.5, left=1.5, right=1.5)
+
+    result = find()
+
+    assert durations(result) == [30_000, 33_000, 36_000]
+    assert fake.time.now == 1.5
+
+
+def test_at_the_budget_route_a_and_the_via_routes_back_are_the_answer(
+    tomtom: Any,  # noqa: ANN401
+) -> None:
+    fake = tomtom(THREE, left=EAST_VIA, right=WEST_VIA)
+    fake.time.at.update(alts=5.0, main=0.5, left=1.0, right=1.0)
+
+    result = find()
+
+    # A and both via routes (36,000 s), not the late alternatives (39,000 s).
+    assert durations(result) == [30_000, 33_000, 36_000]
+    assert fake.time.now == routes.ROUTES_BUDGET_S == 2.7
+
+
+def test_via_routes_not_back_by_the_budget_are_dropped_and_not_retried(
+    tomtom: Any,  # noqa: ANN401
+) -> None:
+    fake = tomtom(THREE, left=EAST_VIA, right=WEST_VIA, right_retry=WEST_VIA)
+    fake.time.at.update(alts=5.0, main=0.5, left=1.0, right=3.0)
+
+    result = find()
+
+    assert durations(result) == [30_000, 33_000]
+    assert result["notice"] == {
+        "code": "fewer_routes",
+        "message": "Only 2 distinct routes exist between these places.",
+    }
+    assert fake.time.now == 2.7
+    assert sorted(fake.asked) == ["alts", "left", "main", "right"]
+
+
+def test_route_a_late_is_waited_for_and_then_answered_with_what_is_back(
+    tomtom: Any,  # noqa: ANN401
+) -> None:
+    fake = tomtom(THREE, left=EAST_VIA, right=WEST_VIA)
+    fake.time.at.update(alts=5.0, main=3.5, left=1.0, right=4.0)
+
+    result = find()
+
+    assert durations(result) == [30_000, 33_000]  # the right via route was still out
+    assert fake.time.now == 3.5
+
+
+def test_route_a_failing_falls_back_on_the_alternatives(tomtom: Any) -> None:  # noqa: ANN401
+    fake = tomtom(THREE, main=httpx.Response(503), left=DUP, right=DUP)
+    fake.time.at.update(alts=4.0)
+
+    result = find()
+
+    assert durations(result) == [30_000, 33_000, 39_000]
+    assert fake.time.now == 4.0
+
+
+def test_both_main_calls_failing_raises_route_a_error(tomtom: Any) -> None:  # noqa: ANN401
+    tomtom(httpx.Response(500), main=httpx.ReadTimeout("slow"), left=DUP, right=DUP)
+
+    with pytest.raises(UpstreamTimeout):
+        find()
+
+
+@pytest.mark.parametrize(("first_round_s", "retried"), [(1.0, True), (1.5, False)])
+def test_a_retry_runs_only_if_it_can_be_back_within_the_budget(
+    tomtom: Any,  # noqa: ANN401
+    first_round_s: float,
+    retried: bool,
+) -> None:
+    fake = tomtom(ONE, left=DUP, right=DUP, left_retry=WEST_VIA)
+    fake.time.at.update(alts=first_round_s, main=first_round_s)
+    fake.time.at.update(left=first_round_s, right=first_round_s, left_retry=first_round_s)
+
+    result = find()
+
+    # 1.0 s leaves 1.7 s for a retry like it; 1.5 s leaves 1.2 s, too little.
+    assert ("left_retry" in fake.asked) is retried
+    assert len(result["routes"]) == (2 if retried else 1)
+
+
+def test_a_retry_not_back_by_the_budget_is_dropped(tomtom: Any) -> None:  # noqa: ANN401
+    fake = tomtom(ONE, left=DUP, right=DUP, left_retry=WEST_VIA)
+    fake.time.at.update(alts=0.5, main=0.5, left=0.5, right=0.5, left_retry=3.0)
+
+    result = find()
+
+    assert "left_retry" in fake.asked
+    assert len(result["routes"]) == 1
+    assert fake.time.now == 2.7
 
 
 @pytest.mark.parametrize(
@@ -256,21 +410,20 @@ def test_via_routes_that_overlap_give_fewer_routes_never_a_duplicate(
 
     result = find()
 
-    assert len(fake.asked) == 5  # main + one try per side + one wider retry per side
+    assert len(fake.asked) == 5  # main, alts, one try per side, one wider retry (the cap)
     assert len(result["routes"]) == count
     assert result["notice"] == {"code": "fewer_routes", "message": message}
 
 
-def test_retries_go_further_out_on_each_side(tomtom: Any) -> None:  # noqa: ANN401
+def test_the_retry_goes_further_out(tomtom: Any) -> None:  # noqa: ANN401
     fake = tomtom(ONE, left=DUP, right=DUP, left_retry=DUP, right_retry=DUP)
 
     find()
 
     offsets = {name: haversine_mi(MIDPOINT, via(fake, name)) for name in fake.requests}
-    del offsets["main"]
-    assert offsets == pytest.approx(
-        {"left": 60, "right": 60, "left_retry": 125, "right_retry": 125}, rel=1e-3
-    )  # 12% then 25% of 500 mi
+    del offsets["main"], offsets["alts"]
+    # 20% then 25% of 500 mi; the 5-call cap leaves room for one retry, left first.
+    assert offsets == pytest.approx({"left": 100, "right": 100, "left_retry": 125}, rel=1e-3)
     assert via(fake, "left_retry")[0] < via(fake, "left")[0] < LON
 
 
@@ -279,7 +432,7 @@ def test_only_the_side_that_failed_is_retried(tomtom: Any) -> None:  # noqa: ANN
 
     result = find()
 
-    assert sorted(fake.asked) == ["left", "main", "right", "right_retry"]
+    assert sorted(fake.asked) == ["alts", "left", "main", "right", "right_retry"]
     assert len(result["routes"]) == 3
 
 
@@ -288,7 +441,7 @@ def test_no_retry_once_three_routes_are_found(tomtom: Any) -> None:  # noqa: ANN
     fake = tomtom(main, left=WEST_VIA, right=DUP)
 
     assert len(find()["routes"]) == 3
-    assert sorted(fake.asked) == ["left", "main", "right"]
+    assert sorted(fake.asked) == ["alts", "left", "main", "right"]
 
 
 def test_a_via_point_without_a_route_counts_as_a_failed_try(tomtom: Any) -> None:  # noqa: ANN401
@@ -297,7 +450,7 @@ def test_a_via_point_without_a_route_counts_as_a_failed_try(tomtom: Any) -> None
 
     result = find()
 
-    assert sorted(fake.asked) == ["left", "left_retry", "main", "right"]
+    assert sorted(fake.asked) == ["alts", "left", "left_retry", "main", "right"]
     assert len(result["routes"]) == 3
 
 
@@ -309,7 +462,7 @@ def test_a_via_route_through_mexico_counts_as_a_failed_try(tomtom: Any) -> None:
 
     result = find()
 
-    assert sorted(fake.asked) == ["left", "left_retry", "main", "right"]
+    assert sorted(fake.asked) == ["alts", "left", "left_retry", "main", "right"]
     assert len(result["routes"]) == 3
 
 
@@ -352,7 +505,7 @@ def test_a_side_whose_retry_answered_is_not_failing(tomtom: Any) -> None:  # noq
 
     result = find()
 
-    assert sorted(set(fake.asked)) == ["left", "left_retry", "main", "right", "right_retry"]
+    assert sorted(set(fake.asked)) == ["alts", "left", "left_retry", "main", "right"]
     assert len(result["routes"]) == 2
     assert result["notice"] == {
         "code": "fewer_routes",
@@ -434,13 +587,13 @@ def test_points_just_inside_and_outside_the_tolerance() -> None:
 @pytest.mark.parametrize(
     ("distance_mi", "first", "retry"),
     [
-        (100, 40.0, 80.0),  # both floors: 12% is 12 mi, 25% is 25 mi
-        (500, 60.0, 125.0),  # 12% and 25%
-        (1_250, 150.0, 300.0),  # both ceilings, reached at the same distance
-        (2_000, 150.0, 300.0),
+        (100, 40.0, 80.0),  # both floors: 20% is 20 mi, 25% is 25 mi
+        (500, 100.0, 125.0),  # 20% and 25%
+        (1_000, 200.0, 250.0),  # the first try's ceiling
+        (2_000, 200.0, 300.0),  # both ceilings
     ],
 )
-def test_via_offsets_are_12_and_25_percent_with_their_own_clamps(
+def test_via_offsets_are_20_and_25_percent_with_their_own_clamps(
     distance_mi: float, first: float, retry: float
 ) -> None:
     destination = (LON, LAT0 + distance_mi / MILES_PER_DEGREE_LAT)
@@ -450,11 +603,11 @@ def test_via_offsets_are_12_and_25_percent_with_their_own_clamps(
     )
 
 
-def test_the_retry_is_at_least_twice_as_far_out_at_every_distance() -> None:
+def test_the_retry_is_further_out_at_every_distance() -> None:
     for distance_mi in range(2, 3_000, 7):
         destination = (LON, LAT0 + distance_mi / MILES_PER_DEGREE_LAT)
         first, retry = routes.via_offsets_mi((LON, LAT0), destination)
-        assert retry >= 2 * first - 1e-9, distance_mi
+        assert retry >= 1.25 * first - 1e-9, distance_mi
 
 
 # Far enough south that a 1,430 mi route due north still ends inside the lower 48 (49.39 N):
