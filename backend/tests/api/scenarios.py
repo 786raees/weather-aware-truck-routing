@@ -167,7 +167,8 @@ VIA_CHICAGO: Final = (
 
 @dataclass(frozen=True)
 class Zone:
-    """A lat/lon box whose points get these values at every hour (None keeps the recording).
+    """A lat/lon box whose points get these values (None keeps the recording) at every hour,
+    or only in the UTC hours `[start, end)` of `during`.
 
     `missing` blanks every value instead, as a provider that has no data for the point.
     """
@@ -180,6 +181,7 @@ class Zone:
     rain_in_hr: float | None = None
     snow_in_hr: float | None = None
     missing: bool = False
+    during: tuple[datetime, datetime] | None = None
 
     def contains(self, lat: float, lon: float) -> bool:
         return self.south <= lat <= self.north and self.west <= lon <= self.east
@@ -276,25 +278,40 @@ def _nearest_recording(lat: float, lon: float) -> dict[str, Any]:
     )
 
 
+_ALWAYS: Final = (datetime.min.replace(tzinfo=UTC), datetime.max.replace(tzinfo=UTC))
+
+
 def location(lat: float, lon: float, zones: tuple[Zone, ...]) -> dict[str, Any]:
     """The Open-Meteo answer for one point: the nearest recording, edited by its zones."""
     answer = copy.deepcopy(_nearest_recording(lat, lon))
     answer["latitude"], answer["longitude"] = lat, lon
     hourly = answer["hourly"]
-    hours = len(hourly["time"])
     for zone in zones:
         if not zone.contains(lat, lon):
             continue
+        start, end = zone.during or _ALWAYS
+        hours = [
+            h
+            for h, t in enumerate(hourly["time"])
+            if start <= datetime.fromtimestamp(t, UTC) < end
+        ]
+        values: dict[str, float | None] = {}
         if zone.missing:
-            for name in ("wind_speed_10m", "wind_gusts_10m", "rain", "showers", "snowfall"):
-                hourly[name] = [None] * hours
+            values |= dict.fromkeys(
+                ("wind_speed_10m", "wind_gusts_10m", "rain", "showers", "snowfall")
+            )
         if zone.wind_mph is not None:
-            hourly["wind_speed_10m"] = [zone.wind_mph] * hours
-            hourly["wind_gusts_10m"] = [round(zone.wind_mph * 1.3, 1)] * hours
+            values |= {
+                "wind_speed_10m": zone.wind_mph,
+                "wind_gusts_10m": round(zone.wind_mph * 1.3, 1),
+            }
         if zone.rain_in_hr is not None:
-            hourly["rain"], hourly["showers"] = [zone.rain_in_hr] * hours, [0.0] * hours
+            values |= {"rain": zone.rain_in_hr, "showers": 0.0}
         if zone.snow_in_hr is not None:
-            hourly["snowfall"] = [zone.snow_in_hr] * hours
+            values["snowfall"] = zone.snow_in_hr
+        for name, value in values.items():
+            for h in hours:
+                hourly[name][h] = value
     return answer
 
 
@@ -375,6 +392,20 @@ BOISE_CITY_GAP: Final = Zone(37.0, 37.2, -102.6, -102.5, missing=True)  # one UN
 # No Travel with the 42,000 lb load (FR-19 AC). The box holds that node and no checkpoint.
 GUSTY_NODE: Final = (35.5, -101.5)
 CANADIAN_RIVER_WIND: Final = Zone(35.49, 35.51, -101.51, -101.49, wind_mph=47.2)
+# Snow passing one heatmap node north of Amarillo, off every route and away from the other
+# zones: High in the slots departure + 6 h to + 17 h and lighter before and after, so
+# scrubbing the slider changes its colour. Open-Meteo's snowfall at T is the hour ending at
+# T, so the slots 20:00-08:00 UTC take the values 21:00-09:00. The box holds that node and
+# no checkpoint.
+PASSING_SNOW_NODE: Final = (36.5, -102.0)
+PASSING_SNOW: Final = Zone(
+    36.49,
+    36.51,
+    -102.01,
+    -101.99,
+    snow_in_hr=1.2,
+    during=(datetime(2026, 12, 8, 21, tzinfo=UTC), datetime(2026, 12, 9, 9, tzinfo=UTC)),
+)
 REFERENCE_ZONES: Final = (
     AMARILLO_WIND,
     RATON_SNOW,
@@ -383,6 +414,7 @@ REFERENCE_ZONES: Final = (
     PLAINS_WIND,
     BOISE_CITY_GAP,
     CANADIAN_RIVER_WIND,
+    PASSING_SNOW,
 )
 # Every route ends on the Denver approach: 58 mph there is No Travel for any load.
 DENVER_GALE: Final = Zone(39.25, 39.8, -105.1, -103.4, wind_mph=58.0)

@@ -18,6 +18,7 @@ from tests.api.scenarios import (
     BOISE_CITY_GAP,
     GUSTY_NODE,
     NOW,
+    PASSING_SNOW_NODE,
     SCENARIOS,
     Scenario,
     location,
@@ -25,6 +26,7 @@ from tests.api.scenarios import (
 )
 from tests.clients.open_meteo_data import FORECAST_URL, form
 from tests.services.test_assessment import SlowClock
+from tests.services.test_heatmap import varied
 from truckwx.api import views
 from truckwx.api.throttling import ScoringThrottle
 from truckwx.clients.open_meteo import _series
@@ -198,14 +200,32 @@ def test_the_long_trip_reports_the_coarse_lattice(client: Client) -> None:
     assert decode(body).nodes  # and the nodes decode on that lattice
 
 
+# --- Scrubbing: a node whose weather changes over the 49 hours.
+
+
+def test_the_passing_snow_node_changes_colour_with_the_hour(client: Client) -> None:
+    decoded = decode(mapped(client, REFERENCE))
+    n = decoded.node(*PASSING_SNOW_NODE)
+
+    snow = [decoded.level("snow", hour, n) for hour in range(49)]
+    assert snow[6:18] == [RiskLevel.HIGH] * 12  # departure + 6 h for 12 h
+    assert RiskLevel.HIGH not in snow[:6] + snow[18:]
+    assert [decoded.value("snow", hour, n) for hour in (5, 6)] != [120, 120]
+
+
 # --- AC 6: payload size (NFR-P8).
 
 
 def test_the_reference_response_is_at_most_150_kb_gzipped(client: Client) -> None:
     routes = route_set(client, REFERENCE)
-    with mocked_upstreams(REFERENCE):
+    # Distinct weather at every node and hour, so the few recordings the fixtures edit
+    # cannot make the payload compress better than a real day's.
+    with respx.mock() as upstream:
+        upstream.post(FORECAST_URL).mock(side_effect=varied)
         response = post(client, REFERENCE.heatmap_request(routes))
 
+    assert response.status_code == 200, response.content
+    assert len(decode(response.json()).nodes) == 165
     assert len(gzip.compress(response.content)) <= 150 * 1024
 
 
