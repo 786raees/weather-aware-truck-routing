@@ -51,6 +51,9 @@ MILES_DECIMALS: Final = 1
 # The smallest nonzero mile amount shown or ranked: nonzero miles never round to zero.
 MIN_SHOWN_MI: Final = 10**-MILES_DECIMALS
 AVG_RISK_DECIMALS: Final = 2
+# Forecast values are shown at these decimals: wind and gusts in mph, rain and snow in in/hr.
+WIND_DECIMALS: Final = 1
+PRECIP_DECIMALS: Final = 2
 # A percentage drops float error below this many decimals before its half is rounded, so
 # 60.3 of 600 mi (10.049999...% in floats) shows as 10.1%, like 10.05%.
 PCT_NOISE_DECIMALS: Final = 9
