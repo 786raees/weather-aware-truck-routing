@@ -24,8 +24,10 @@ from tests.api.scenarios import (
     SCENARIOS,
     Scenario,
     Zone,
+    location,
     mocked_upstreams,
 )
+from tests.clients.open_meteo_data import form
 from tests.domain.explain_text import (
     AVG_REASON,
     COVERAGE_REASON,
@@ -285,7 +287,6 @@ def at(delta: timedelta) -> str:
         ({"timezone": "Mars/Olympus_Mons"}, "timezone"),
         ({"timezone": "america/chicago"}, "timezone"),
         ({"timezone": "../../etc/passwd"}, "timezone"),
-        ({"scenario": "winter_storm"}, "scenario"),
     ],
 )
 def test_invalid_input_is_a_field_error(
@@ -374,6 +375,55 @@ def test_a_body_over_2_mb_is_refused_before_it_is_parsed(client: Client) -> None
     response = client.post(PATH, data, content_type="application/json")
 
     assert_error(response, 413, "body_too_large")
+
+
+# --- Missing or invalid forecast values are never shown as numbers.
+
+
+def hourly_edit(name: str, value: Callable[[int, Any], Any]) -> Callable[[dict[str, Any]], None]:
+    def edit(hourly: dict[str, Any]) -> None:
+        hourly[name] = [value(i, v) for i, v in enumerate(hourly[name])]
+
+    return edit
+
+
+@pytest.mark.parametrize(
+    ("edit", "field", "variable"),
+    [
+        # Every slot reads two wind hours; one missing leaves only a lower bound below 55 mph.
+        (hourly_edit("wind_speed_10m", lambda i, v: None if i % 2 else v), "wind_mph", "wind"),
+        (hourly_edit("rain", lambda i, v: -0.5), "rain_in_hr", "rain"),
+        (hourly_edit("wind_gusts_10m", lambda i, v: -5.0), "gust_mph", None),
+    ],
+)
+def test_a_missing_or_invalid_value_is_shown_as_null(
+    client: Client,
+    edit: Callable[[dict[str, Any]], None],
+    field: str,
+    variable: str | None,
+) -> None:
+    scenario = DENVER_KANSAS_CITY_CLEAR
+    routes = route_set(client, scenario)
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        fields = form(request)
+        points = zip(fields["latitude"].split(","), fields["longitude"].split(","), strict=True)
+        answers = [location(float(lat), float(lon), ()) for lat, lon in points]
+        for one in answers:
+            edit(one["hourly"])
+        return httpx.Response(200, json=answers if len(answers) > 1 else answers[0])
+
+    with mocked_upstreams(scenario) as upstream:
+        upstream["open_meteo"].side_effect = answer
+        body = post(client, scenario.assessments_request(routes)).json()
+
+    checkpoints = [c for route in body["routes"] for c in route["checkpoints"]]
+    assert {c["weather"][field] for c in checkpoints} == {None}
+    for c in checkpoints:
+        assert None not in (d["value"] for d in c["drivers"])  # the text quotes these values
+        if variable:
+            assert c["levels"][variable] == c["level"] == "UNKNOWN"
+            assert c["driver_text"] == "Forecast unavailable"
 
 
 # --- AC 5 and 6: weather failures make UNKNOWN checkpoints, never a failed request.

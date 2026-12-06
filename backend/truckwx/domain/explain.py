@@ -242,14 +242,12 @@ NO_WEATHER: Final = ShownWeather(None, None, None, None)
 
 def shown_value(
     value: float, decimals: int, level_of: Callable[[float], RiskLevel | None]
-) -> float | None:
-    """`value` at `decimals`, never showing a number of another band than its level.
+) -> float:
+    """A valid `value` at `decimals`, never showing a number of another band than its level.
 
     Half up as usual; but 54.96 mph is Severe, so it shows as 54.9, not 55.0 (No Travel),
     and 1.004 in/hr of rain is No Travel (strictly above 1.00), so it shows as 1.01.
     """
-    if not math.isfinite(value):
-        return None
     exact, step = Decimal(repr(value)), Decimal(1).scaleb(-decimals)
     level = level_of(value)
     half_up = float(exact.quantize(step, rounding=ROUND_HALF_UP))
@@ -259,14 +257,33 @@ def shown_value(
     return down if level_of(down) == level else float(exact.quantize(step, rounding=ROUND_CEILING))
 
 
-def shown_weather(slot: SlotWeather, load_lb: int) -> ShownWeather:
-    """The slot's forecast at display precision, each value inside its own risk band."""
-    gust = round_half_up(slot.gust_mph, WIND_DECIMALS) if math.isfinite(slot.gust_mph) else None
+def shown_weather(slot: SlotWeather, risk: Classification, load_lb: int) -> ShownWeather:
+    """The slot's forecast at display precision, each value inside its own risk band.
+
+    A variable without a level of its own (missing, invalid, or a combined value that is
+    only a lower bound below No Travel) is None: no number stands beside an UNKNOWN level.
+    A wind lower bound that already gives No Travel has a level, so it is shown.
+    """
+
+    def shown(
+        level: RiskLevel | None,
+        value: float,
+        decimals: int,
+        level_of: Callable[[float], RiskLevel | None],
+    ) -> float | None:
+        return None if level is None else shown_value(value, decimals, level_of)
+
+    gust = slot.gust_mph  # display only (A-01): shown when it is a valid speed
     return ShownWeather(
-        wind_mph=shown_value(slot.wind_mph, WIND_DECIMALS, lambda v: classify_wind(v, load_lb)[0]),
-        gust_mph=gust,
-        rain_in_hr=shown_value(slot.rain_in_hr, PRECIP_DECIMALS, classify_rain),
-        snow_in_hr=shown_value(slot.snow_in_hr, PRECIP_DECIMALS, classify_snow),
+        wind_mph=shown(
+            risk.wind_level,
+            slot.wind_mph,
+            WIND_DECIMALS,
+            lambda v: classify_wind(v, load_lb)[0],
+        ),
+        gust_mph=round_half_up(gust, WIND_DECIMALS) if math.isfinite(gust) and gust >= 0 else None,
+        rain_in_hr=shown(risk.rain_level, slot.rain_in_hr, PRECIP_DECIMALS, classify_rain),
+        snow_in_hr=shown(risk.snow_level, slot.snow_in_hr, PRECIP_DECIMALS, classify_snow),
     )
 
 
