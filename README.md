@@ -262,6 +262,60 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
   needs a paid key (`OPEN_METEO_API_KEY`). Data is CC BY 4.0: "Weather data by
   Open-Meteo.com".
 
+### Geoapify (place search)
+
+`backend/truckwx/clients/geoapify.py` and `backend/truckwx/services/places.py`, served as
+`GET /api/v1/places?q=` (3–100 characters after trimming).
+
+- **Request.** `GET /v1/geocode/autocomplete` with `limit=5`, `format=json` and
+  `filter=countrycode:us|rect:-124.85,24.40,-66.88,49.39` (the lower 48, A-08). The client
+  also drops any result that is not in the US or not inside that rectangle: part of Canada
+  lies inside it, and Hawaii and Alaska lie outside.
+- **Timezone.** Each result gets its IANA zone (`America/Chicago`) from `timezonefinder`,
+  offline and keyless, with full-resolution zone boundaries; El Paso is `America/Denver`
+  and Phoenix `America/Phoenix`. The finder loads its data once per process (about 1 s).
+- **Key.** `GEOAPIFY_API_KEY`, backend only. Geoapify takes it in the query string and
+  httpx logs request URLs at INFO, so the `httpx` and `httpcore` loggers are capped at
+  WARNING; upstream error messages never include the URL or the response body.
+- **Free-plan limits:** 3,000 credits a day (one autocomplete request costs one credit),
+  up to 5 requests a second, no card. Answers are cached for 24 hours under the
+  normalised query (case and extra spaces ignored, key `geo:v1:{sha1}`), so a repeated
+  query costs nothing; failures are not cached. An upstream 429 becomes our `503
+  upstream_quota_exhausted` with `Retry-After`.
+- **Attribution.** The free plan requires a visible "Powered by Geoapify" link where the
+  results are shown, and the data needs "© OpenStreetMap contributors". The frontend shows
+  both next to the place search (STORY-13).
+
+## API errors and rate limits
+
+Every error response has one shape (rule.md §6):
+`{"error": {"code": "<snake_case>", "message": "<user-facing>", "details": {…}}}`, with
+`details` only where a row needs it (ARCHITECTURE §2.5). DRF's own errors use it too, for
+example `405 method_not_allowed`. Invalid input is `400 invalid_input` with
+`details.fields`; an upstream timeout is `504 upstream_timeout`, an upstream 5xx or bad
+answer `502 upstream_unavailable`, an upstream 429 `503 upstream_quota_exhausted` (each with
+`details.upstream`). Only a bug is a `500 internal_error`: its `details.request_id` is logged
+with the stack trace, which never reaches the client.
+
+Per-client-IP limits (NFR-R4) answer `429 rate_limited` with `details.retry_after_s` and a
+`Retry-After` header:
+
+| Scope | Endpoints | Limit |
+|---|---|---|
+| `places` | `/places` | 300 per 10 minutes |
+| `routes` | `/routes` | 30 per 10 minutes |
+| `scoring` | `/assessments` and `/heatmap`, counted together | 240 per 10 minutes |
+
+- **Client IP.** DRF's `NUM_PROXIES=1` takes the last `X-Forwarded-For` address, the one
+  the hosting proxy sets, so addresses a client puts in front are ignored. Without a proxy
+  in front (a local container), the client controls that header and can pick its own
+  address, so the limits only hold behind the proxy.
+- **Per instance.** The request history lives in the process cache, like the place and
+  weather caches. Each server instance counts on its own and starts empty: with several
+  warm instances a client can make up to that many times the limit, and a new instance
+  forgets earlier requests. At demo traffic one instance serves most requests; a shared
+  store (e.g. Redis) is the upgrade if exact limits are needed.
+
 ## Route summary and recommendation
 
 The decision logic lives in `backend/truckwx/domain/` (`summary.py`, `recommend.py`,
