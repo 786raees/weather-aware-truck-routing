@@ -67,6 +67,13 @@ Provide the shared API plumbing (error handler, throttles, deadline wiring) and
   portland, seattle, boise, amarillo): all 200, p50 ≈ 445 ms (330–754 ms). A repeated
   (cached) `dall` answered in 8.6 ms. The key appeared in no response and no server log
   line.
+- Geoapify filter, review round 3 (2026-12-06, live, seconds per call straight to Geoapify
+  with `limit=5`): `countrycode:us|rect:…` → `countrycode:us` alone. "100 main st" 9.6 / 9.3
+  → 1.1 / 0.8; "250 main st" 8.9 → 0.9; "1600 pennsylvania" 8.2 / 7.6 → 6.7 / 6.8 (slow
+  with any filter); dall 0.58 → 0.53; denv 0.54 → 0.36; brooklyn 0.64 → 0.58; new york
+  0.41 → 0.95. Through `/api/v1/places` after the change (fresh cache): 1600 pennsylvania
+  7.0, 100 main st 0.9, 250 main st 1.1, dall 0.33, denv 0.42, brooklyn 0.66, new york 1.2,
+  nevada 1.2; all 200.
 - AC 11, deployed run: pending. Production deploys only from `main`, and previews carry no
   API keys by design, so the p50 over 10 distinct queries and the cold start with the
   `timezonefinder` import are measured on https://truckwx.vercel.app as part of the merge.
