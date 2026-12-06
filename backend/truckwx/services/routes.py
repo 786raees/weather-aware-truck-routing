@@ -236,11 +236,19 @@ def _payload(label: str, candidate: _Candidate) -> dict[str, Any]:
     }
 
 
-def _notice(count: int) -> dict[str, str] | None:
+def _notice(count: int, complete: bool) -> dict[str, str] | None:
+    """None for 3 routes. "Only N exist" only when every call answered (`complete`): a call
+    still in flight, dropped at the budget or the cap, or failed may have held another."""
     if count == MAX_ROUTES:
         return None
-    routes = "1 distinct route exists" if count == 1 else f"{count} distinct routes exist"
-    return {"code": "fewer_routes", "message": f"Only {routes} between these places."}
+    if complete:
+        routes = "1 distinct route exists" if count == 1 else f"{count} distinct routes exist"
+        return {"code": "fewer_routes", "message": f"Only {routes} between these places."}
+    routes = "the 1 route" if count == 1 else f"the {count} routes"
+    return {
+        "code": "fewer_routes_in_time",
+        "message": f"Showing {routes} found in time; more may exist.",
+    }
 
 
 def _take(
@@ -356,16 +364,15 @@ def find_routes(origin: LonLat, destination: LonLat, deadline: Deadline) -> dict
                 kept = select(pool, memo)
         # Grace: fewer than 2 routes is no comparison, so wait on for the calls in flight
         # until there are 2, the alternatives answer, or the grace cap.
-        awaiting_alts = main is not alts
+        alts_used = main is alts
         while len(kept) < MIN_ROUTES:
-            if awaiting_alts and alts.done():
-                awaiting_alts = False
-                if _succeeded(alts):
-                    pool.extend(alts.result())
-                    _take(open_vias, pool, errors)
-                    kept = select(pool, memo)
-                    break
-            in_flight = [*open_vias, *([alts] if awaiting_alts else [])]
+            if not alts_used and _succeeded(alts):
+                alts_used = True
+                pool.extend(alts.result())
+                _take(open_vias, pool, errors)
+                kept = select(pool, memo)
+                break
+            in_flight = [*open_vias, *([] if alts.done() else [alts])]
             if not in_flight or _left(grace_end) <= 0:
                 break
             wait(in_flight, timeout=_left(grace_end), return_when=FIRST_COMPLETED)
@@ -382,5 +389,7 @@ def find_routes(origin: LonLat, destination: LonLat, deadline: Deadline) -> dict
         executor.shutdown(wait=False, cancel_futures=True)
     return {
         "routes": [_payload(label, c) for label, c in zip(LABELS, kept, strict=False)],
-        "notice": _notice(len(kept)),
+        # Every call answered: the alternatives were used and no via call is still out (a
+        # failed via side with routes missing was raised above).
+        "notice": _notice(len(kept), complete=alts_used and not open_vias),
     }
