@@ -33,9 +33,12 @@ OVERLAP_STEP_MI: Final = 0.1  # routes are compared at points this far apart
 VIA_SHARE: Final = 0.12
 VIA_MIN_MI: Final = 40.0
 VIA_MAX_MI: Final = 150.0
-# The retry per side moves the via-point out by 25 : 12, so it is further out than the first
-# try at every distance, including where the 40-150 mi clamp applied.
+# The retry's clamp is twice the first try's, so the retry is always at least twice as far
+# out, never the same call again. At 300 mi off the midpoint of a 1,500 mi trip the detour
+# adds about 8%, well inside the 1.5x rule.
 VIA_RETRY_SHARE: Final = 0.25
+VIA_RETRY_MIN_MI: Final = 80.0
+VIA_RETRY_MAX_MI: Final = 300.0
 SIDES: Final = (1, -1)  # left, then right, of the origin-destination line
 # Tiers order the candidates: the main call's routes are preferred, then first via tries.
 MAIN, VIA, RETRY = 0, 1, 2
@@ -164,9 +167,12 @@ def via_point(origin: LonLat, destination: LonLat, offset_mi: float, side: int) 
 
 
 def via_offsets_mi(origin: LonLat, destination: LonLat) -> tuple[float, float]:
-    """The first and retry via-point offsets for this trip."""
-    first = min(VIA_MAX_MI, max(VIA_MIN_MI, VIA_SHARE * haversine_mi(origin, destination)))
-    return first, first * VIA_RETRY_SHARE / VIA_SHARE
+    """The first and retry via-point offsets for this trip, each clamped."""
+    distance = haversine_mi(origin, destination)
+    return (
+        min(VIA_MAX_MI, max(VIA_MIN_MI, VIA_SHARE * distance)),
+        min(VIA_RETRY_MAX_MI, max(VIA_RETRY_MIN_MI, VIA_RETRY_SHARE * distance)),
+    )
 
 
 def _via_route(

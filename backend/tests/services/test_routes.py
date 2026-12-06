@@ -394,16 +394,28 @@ def test_points_just_inside_and_outside_the_tolerance() -> None:
 
 @pytest.mark.parametrize(
     ("distance_mi", "first", "retry"),
-    [(100, 40.0, 40.0 * 0.25 / 0.12), (500, 60.0, 125.0), (1500, 150.0, 150.0 * 0.25 / 0.12)],
+    [
+        (100, 40.0, 80.0),  # both floors: 12% is 12 mi, 25% is 25 mi
+        (500, 60.0, 125.0),  # 12% and 25%
+        (1_250, 150.0, 300.0),  # both ceilings, reached at the same distance
+        (2_000, 150.0, 300.0),
+    ],
 )
-def test_via_offsets_are_clamped_to_40_150_mi_and_retries_go_further(
+def test_via_offsets_are_12_and_25_percent_with_their_own_clamps(
     distance_mi: float, first: float, retry: float
 ) -> None:
     destination = (LON, LAT0 + distance_mi / MILES_PER_DEGREE_LAT)
 
-    offsets = routes.via_offsets_mi((LON, LAT0), destination)
+    assert routes.via_offsets_mi((LON, LAT0), destination) == pytest.approx(
+        (first, retry), rel=1e-3
+    )
 
-    assert offsets == pytest.approx((first, retry), rel=1e-3)
+
+def test_the_retry_is_at_least_twice_as_far_out_at_every_distance() -> None:
+    for distance_mi in range(2, 3_000, 7):
+        destination = (LON, LAT0 + distance_mi / MILES_PER_DEGREE_LAT)
+        first, retry = routes.via_offsets_mi((LON, LAT0), destination)
+        assert retry >= 2 * first - 1e-9, distance_mi
 
 
 def wiggly_route(length_mi: float, vertices: int) -> list[tuple[float, float]]:
