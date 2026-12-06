@@ -888,17 +888,26 @@ another account).
   - Build: `npm ci --prefix frontend`, then `npm run build --prefix frontend`. The output,
     `frontend/dist`, is served from Vercel's CDN.
   - Function: `api/index.py` puts `backend/` on `sys.path` and exposes `config.wsgi` as
-    `app`. Python 3.12 (Vercel's default, the same as `requires-python`). Dependencies come
-    from `api/requirements.txt`, a pinned export of `backend/uv.lock`; CI fails if it drifts.
-    `excludeFiles` keeps the frontend, tests and docs out of the bundle (932 KB, against a
-    500 MB Python limit).
+    `app`. Dependencies come from `api/requirements.txt`, a pinned export of
+    `backend/uv.lock`; CI fails if it drifts. `tzdata` is a direct dependency, so
+    `zoneinfo` never relies on the image's zone files.
+  - Python 3.12 is pinned in `api/.python-version`. The builder reads the pin next to the
+    entry point, not at the repo root (a root pin was uploaded and ignored), and the CLI
+    builder ignores a pin whose version is not installed, so CI installs 3.12 first.
+    Checked once on a temporary preview function: Python 3.12.16, and US zones load from
+    the `tzdata` package with the system zone files hidden.
+  - `excludeFiles` keeps the frontend, tests and docs out of the function. Its payload,
+    including the installed packages that `vercel build` keeps in `.vercel/python` and maps
+    in, is 47.3 MB uncompressed (6,179 files) against the 500 MB Python limit. CI measures
+    it on every push.
   - `maxDuration: 60` s: above the 25 s search deadline (NFR-P6) plus a cold start. The
     Hobby ceiling with Fluid compute (on for this project) is 300 s.
-  - Rewrites: `/api/(.*)` → the function; any other path → `/index.html` (SPA fallback).
-    Vercel checks the filesystem before rewrites, so built files are served as files.
-  - Headers: `/assets/*` get `public, max-age=31536000, immutable`. Everything else keeps
-    Vercel's `max-age=0, must-revalidate`, so a deploy is picked up. Vercel serves brotli or
-    gzip by `Accept-Encoding`.
+  - `routes` (Vercel's routing phases; `rewrites` and `headers` cannot tell a file hit
+    from a miss): `/api` and `/api/*` → the function; then the filesystem; a missing
+    `/assets/*` file → a plain 404; any other path → `/index.html` (SPA fallback). In the
+    `hit` phase only, `/assets/*` get `public, max-age=31536000, immutable`, so a 404 is
+    never cached for a year. Everything else keeps Vercel's `max-age=0, must-revalidate`,
+    so a deploy is picked up. Vercel serves brotli or gzip by `Accept-Encoding`.
 - Function limits that shape the backend: read-only filesystem with a writable `/tmp`
   (500 MB, per instance, not persistent); in-process caches and counters are per instance
   (§2.4); default region `iad1` (Washington, D.C.).
@@ -944,8 +953,9 @@ another account).
 | fly, render, netlify | Not installed |
 
 The project pins Python 3.12 through `requires-python = ">=3.12,<3.13"` in
-`pyproject.toml`; CI uses `uv python install 3.12`. `.python-version` is git-ignored, so
-it is not the pin. Node 22 LTS is pinned through `engines` and `.nvmrc`.
+`pyproject.toml`; CI uses `uv python install 3.12`. `.python-version` is git-ignored
+except `api/.python-version`, which pins the Vercel function (§7.1). Node 22 LTS is pinned
+through `engines` and `.nvmrc`.
 
 ### 7.2 Environment variables
 
@@ -1010,16 +1020,18 @@ Reports are uploaded as artifacts.
 The `backend` job also lints `api/` and fails if `api/requirements.txt` differs from a
 fresh `uv export` of the lock.
 
-**Job `deploy`** (push to `main` only; `needs` backend, frontend, e2e and rules):
+**Job `deploy`** (every push; `needs` backend, frontend, e2e and rules):
 ```
+setup-python from api/.python-version, setup-uv
 vercel pull --yes --environment=production
-vercel build --prod
-find .vercel/output/functions -name '*.func' -exec du -sh {} +   # bundle size
-vercel deploy --prebuilt --prod
-node frontend/scripts/smoke-deploy.mjs https://truckwx.vercel.app
+vercel build --prod                     # log kept for the next check
+check: build log says Python 3.12, .vc-config runtime is python3.12,
+       payload (function folder + mapped packages) < 500 MB
+vercel deploy --prebuilt --prod         # main only
+node frontend/scripts/smoke-deploy.mjs https://truckwx.vercel.app   # main only
 ```
-Vercel's Git integration is not connected, so a red `main` never deploys and every deploy
-is smoke-checked. Repo secrets: `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`. On a
+Branches get the build checks before merge; only `main` deploys. Vercel's Git integration
+is not connected, so a red `main` never deploys and every deploy is smoke-checked. Repo secrets: `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`. On a
 Hobby team Vercel only deploys commits whose author is the owner's linked GitHub login
 (Account Settings → Authentication → Login Connections). The manual fallback is
 `vercel deploy --prod` from a clean checkout (remote build).
@@ -1165,7 +1177,7 @@ safety tool should not under-read inside the hour the truck is driving.
 | R3 | **Custom WebGL heatmap complexity.** Shader bugs, or MapLibre custom-layer API differences between majors. | Medium / high (40% of the grade is UI smoothness) | Build it early (story 8) behind a small interface (`setData`, `setHour`, `setVariable`, `setVisible`); pin the MapLibre version; unit-test the CPU-side lattice math; deck.gl `SolidPolygonLayer` is the documented fallback behind the same interface. |
 | R4 | OpenFreeMap has no SLA. | Low / medium | The style URL is env-configurable; CARTO Positron fallback; the map shows a "basemap unavailable" notice while routes and heatmap still render on a blank background. |
 | R5 | Recommendation edge case: a route that is mostly UNKNOWN can rank first because UNKNOWN is excluded (A-16). | Low / medium | Low-confidence badge above 10%; coverage sentence always shown (FR-14); `avg_risk=None` sorts last. Flagged for the PM. |
-| R6 | **Cold start after idle on Vercel**, or production put behind Deployment Protection by mistake. | Low / medium | A 932 KB bundle with Django only; first response after ≥ 20 min idle measured and recorded in the README; every deploy is smoke-checked against the public production URL; a warm-up script before review (STORY-20). |
+| R6 | **Cold start after idle on Vercel**, or production put behind Deployment Protection by mistake. | Low / medium | A 47 MB function payload (Django and a few packages); first response after ≥ 20 min idle measured and recorded in the README; every deploy is smoke-checked against the public production URL; a warm-up script before review (STORY-20). |
 
 ---
 
