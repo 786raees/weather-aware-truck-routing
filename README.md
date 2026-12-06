@@ -404,7 +404,8 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
   to compute a 700–1,000 mi truck request with two alternatives (a summary-only request),
   and sending the geometry adds about 1 s from here; a via-point call takes 1–2.5 s and
   now runs alongside the main call. Our processing (decoding, overlap checks,
-  simplification) of a Denver–Chicago-sized answer is held under 1 s by a `perf` test.
+  simplification) of a Denver–Chicago-sized answer takes about 0.3 s on CI; a `perf` test
+  holds the best of 10 runs under 1.5 s.
   Server-side `/routes` p50 over the five reference trips was 4.1–4.5 s from this laptop
   (5.1 s before the via calls ran in parallel; NFR-P3 asks for 3 s), almost all of it the
   main TomTom call. To measure it, `/routes` sends `Server-Timing: app;dur=<ms>` (server time
