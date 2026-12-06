@@ -59,7 +59,11 @@ weather work.
    together (ADR-13, amended for the 2.7 s budget). Alternatives back within the budget are
    the answer, topped up from via routes when short; otherwise at the budget route A plus
    the via routes back are the answer, late answers dropped and not awaited; route A late
-   → the first main call to answer. Fixture returning 1 route → the two via-point routes
+   → the first main call to answer. Grace: fewer than 2 distinct routes at the budget →
+   calls in flight are waited for until there are 2, the alternatives answer, or the
+   4.5 s cap (virtual clock: a via at 3.0 s → 2 routes at 3.0 s; nothing by 4.5 s → 1
+   route at 4.5 s; alternatives at 3.8 s → 3 routes at 3.8 s; 2 routes at the budget →
+   answered at 2.7 s). Fixture returning 1 route → the two via-point routes
    are used; distinct results → 3 routes; if both via routes overlap > 90% with the first
    → one wider retry (the 5-call cap leaves room for one, and only if it can be back
    within the budget), then `notice.code == "fewer_routes"` and the
@@ -84,7 +88,8 @@ weather work.
     Denver CO, Chicago IL → Atlanta GA, Los Angeles CA → Phoenix AZ, Denver CO → Chicago IL and
     Seattle WA → Salt Lake City UT, `/routes` returns 3 routes (or a correct `fewer_routes`
     notice) with pairwise overlap < 90%, and p50 latency ≤ 3 s across the five (NFR-P3,
-    server side). Record the results table in the PR notes.
+    server side); no search takes longer than the 4.5 s grace cap plus processing.
+    Record the results table in the PR notes.
 
 ## Design acceptance
 

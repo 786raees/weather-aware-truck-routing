@@ -356,8 +356,11 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
   are the better routes), topped up from the via routes when short. Otherwise the answer
   at 2.7 s is route A plus the distinct via routes already back. Calls not back in time
   are dropped, never waited for; if route A itself is late, the first main call to answer
-  is used. The trade-off: when TomTom is slow, a search returns fewer routes more often
-  (with the "only N" notice), but it no longer waits for TomTom.
+  is used. One route is no comparison, though: with fewer than 2 distinct routes at the
+  budget, the calls still in flight are waited for until there are 2, the alternatives
+  answer, or `ROUTES_GRACE_CAP_S` = 4.5 s. The trade-off: when TomTom is slow, a search
+  returns fewer routes more often (with the "only N" notice), but it no longer waits for
+  TomTom past 4.5 s.
 - **Via-point retry (A-17).** If fewer than 3 remain once all four calls are back, the
   first side whose via route was dropped (or had no route) is retried once at 25% of the
   distance (at least 80 mi, at most 300 mi, so always further out). It only starts if the

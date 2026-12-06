@@ -409,6 +409,11 @@ cell is used. Lattice nodes are already at 0.5° steps.
      preferred; otherwise route A and the via routes already back are the answer. Calls
      not back by the budget are dropped, never waited for. If route A is not back by the
      budget, the first main call to answer is used, whenever it does.
+   - Grace: one route is no comparison. With fewer than `MIN_ROUTES` = 2 distinct routes
+     at the budget, the calls still in flight (alternatives, via-points, a retry already
+     started) are waited for until there are 2, the alternatives answer, or
+     `ROUTES_GRACE_CAP_S` = 4.5 s; then the answer is what is there, with the "only N"
+     notice. With 2 or more at the budget nothing changes.
    - US only (A-08): `avoid=borderCrossings` keeps the main call in the US, but a
      via-point across the border forces a crossing. So `tomtom.py` drops any route with a
      non-US country section, with no country section, or with a vertex outside the
@@ -695,7 +700,7 @@ and the free tier allows 600 calls per minute and 10,000 per day per IP.
 
 | Step | Cold | Warm |
 |---|---|---|
-| `/routes` (4 TomTom calls in parallel; 5 when a retry runs) | ≤ 2.7 s budget + ≤ 0.3 s processing (TomTom takes 2.3–6.6 s for alternatives, about 1 s for one route) | same; routing is never cached |
+| `/routes` (4 TomTom calls in parallel; 5 when a retry runs) | p50 ≤ 2.7 s budget + ≤ 0.3 s processing; worst case 4.5 s grace cap when fewer than 2 routes are back at the budget (TomTom takes 2.3–6.6 s for alternatives, about 1 s for one route) | same; routing is never cached |
 | `/assessments`: 124 points = 2 chunks run in parallel (verified: about 0.9 s per 100 points) | 1.0–1.5 s | < 150 ms |
 | `/heatmap`: 260 nodes = 3 chunks, sharing the 3-slot semaphore with the checkpoint chunks | 1.5–2.5 s | < 300 ms |
 | Classification for heatmap: 260 × 49 × 4 ≈ 51k scalar calls | ≈ 100 ms | ≈ 100 ms |
@@ -1252,9 +1257,19 @@ safety tool should not under-read inside the hour the truck is driving.
   `ROUTES_BUDGET_S` = 2.7 s, topped up from via routes when short; otherwise answer at the
   budget with route A plus the distinct via routes back. Drop late answers; never wait
   for them. One retry fits the 5-call cap and runs only if it can be back in time.
+- *Grace (added before review, product ruling):* a 1-route answer defeats the feature
+  (comparing routes by weather risk). With fewer than 2 distinct routes at the budget,
+  wait for the calls in flight until there are 2, the alternatives answer, or
+  `ROUTES_GRACE_CAP_S` = 4.5 s. The p50 target is unchanged; the worst case is bounded
+  by the cap. Measured on the eight trips: median 2.71 s (2.77 s over the five reference
+  trips), p90 3.31 s, max 4.51 s; one trip (Seattle → Salt Lake City) used the grace and
+  reached the cap with route A only, its via routes back in the grace being duplicates
+  or over 1.5x and the alternatives arriving at 4.6 s. In the run before, it got
+  TomTom's 3 alternatives at 3.98 s and Detroit → Buffalo got them at 3.18 s.
 - *Trade-off:* TomTom's own alternatives are the better routes, but they are given up
-  whenever TomTom takes longer than the budget; the answer then has fewer routes more
-  often (an honest "only N" notice). Latency is bounded instead of following TomTom's.
+  whenever TomTom takes longer than the budget and 2 or more routes are back; the answer
+  then has fewer routes more often (an honest "only N" notice). Latency is bounded
+  instead of following TomTom's: 2.7 s plus processing normally, 4.5 s at worst.
 - *Cost:* 4 TomTom calls per search instead of 3. TomTom's free tier is 20,000 Routing
   requests a month (about 666 a day) at 5 requests a second (pricing and QPS pages,
   checked 2026-12-06): about 166 searches a day at 4 calls, below NFR-R5's former 200
