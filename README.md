@@ -234,8 +234,9 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
 - **Quota guard.** Before a chunk is sent, its calls are counted against all three windows.
   Checkpoints may fill each window up to 90% (a 10% safety margin); the heatmap stops at
   70%, so the recommendation keeps the remaining budget. A refused chunk is not sent and its
-  points come back as `Failure("quota")`. A paid key has no window caps, so the guard is
-  off when `OPEN_METEO_API_KEY` is set.
+  points come back as `Failure("quota")`: UNKNOWN checkpoints for `/assessments`, a `503`
+  with `Retry-After` for `/heatmap` (see "Heatmap"). A paid key has no window caps, so the
+  guard is off when `OPEN_METEO_API_KEY` is set.
 - **Cache.** One entry per point rounded to 0.01° (about 1 km, finer than any model grid
   Open-Meteo blends): key `wx:v1:{lat:.2f},{lon:.2f}`, value the full 8-day series stored as
   float32 arrays (about 4 KB), TTL 30 minutes. Duplicate points in a request are fetched
@@ -612,14 +613,19 @@ sample → ETA → forecast hour → classify → summarise → rank → explain
 
 ### Frontend API fixtures
 
-`frontend/src/test/fixtures/api/<name>.json` hold the real `/routes` and `/assessments`
-answers for `reference` (Dallas → Denver: Moderate, High and Severe, a load-rule
+`frontend/src/test/fixtures/api/<name>.json` hold the real `/routes`, `/assessments` and
+`/heatmap` answers for `reference` (Dallas → Denver: Moderate, High and Severe, a load-rule
 escalation and one UNKNOWN), `all_no_travel`, `partial` (3 UNKNOWN of 26 checkpoints),
 `withheld`, `fewer_routes`, `fewer_routes_in_time` (the alternatives call fails and a
 via-point finds route B), `low_confidence` (the winner has 17.9% UNKNOWN) and
-`long_trip` (Seattle → Miami, over 48 h of driving). A management command runs both views
-over hand-built TomTom routes and edited recorded Open-Meteo forecasts
-(`backend/tests/api/scenarios.py`), with the clock frozen:
+`long_trip` (Seattle → Miami, over 48 h of driving, its heatmap on the 1.0° lattice). The
+reference heatmap has one node at 47.2 mph off every route (No Travel with the 42,000 lb
+load) and one node without data. A management command runs the three views over
+hand-built TomTom routes and edited recorded Open-Meteo forecasts
+(`backend/tests/api/scenarios.py`), with the clock frozen. A heatmap the quota guard refuses
+(the long trip's checkpoints and nodes do not fit one free-tier minute) is asked again after
+its `Retry-After`, as the browser does, so each fixture holds the heatmap the user ends up
+seeing:
 
 ```bash
 cd backend
@@ -629,6 +635,74 @@ DJANGO_SETTINGS_MODULE=tests.settings uv run python manage.py export_api_fixture
 
 CI runs `--check`: a backend change that changes a response fails until the fixtures are
 regenerated and committed. The files are generated, so Prettier skips them.
+
+## Heatmap (`POST /api/v1/heatmap`)
+
+`backend/truckwx/services/heatmap.py` returns the forecast risk around the shown routes for
+the 49 slider positions, so the browser renders and scrubs the heatmap with no further
+request (FR-19, FR-20, ARCHITECTURE §3.5 and §4).
+
+- **Request.** `{"routes", "departure_at", "timezone", "load_lb", "scenario"}`, validated
+  exactly like `/assessments` (the same route-set and trip checks, without `interval_mi`).
+  Only the routes' coordinates are used.
+- **Corridor.** The union of 30 mi buffers around every route (`CORRIDOR_HALF_WIDTH_MI`,
+  A-11), drawn in an equal-area projection (EPSG:5070, `pyproj` and `shapely`), so a mile
+  is the same everywhere in the lower 48. The response sends it as a GeoJSON
+  `MultiPolygon` in lon/lat, simplified to 0.5 mi; the frontend clips the field to it.
+- **Lattice.** A global 0.5° grid with its origin at 24°N, 125°W (ADR-07): node `(i, j)` is
+  at `(24 + 0.5 i, −125 + 0.5 j)`. A node is in the heatmap when its cell (the 0.5° square
+  centred on it) touches the corridor, so every node lies within 30 mi plus half a cell
+  diagonal of a route. Every search uses the same nodes, so their cached forecasts serve
+  any trip through the area for 30 minutes. A 1,000 mi trip has about 240 nodes (Denver →
+  Chicago over three routes: 236). Above `HEATMAP_MAX_NODES` = 450 the step doubles to
+  1.0° (every other 0.5° node, so the cache keys are still shared) and `lattice.step_deg`
+  says so; the Seattle → Miami fixture has 277 nodes at 1.0°.
+- **Hours.** `hours[k]` for `k` = 0…48 is the forecast hour that contains departure + `k` h
+  (A-06), in the trip's zone: departing 08:15 CT, `hours[6].slot_start` is 14:00 CT. Each
+  node is classified for each hour by the same domain classifier as the checkpoints, with
+  the user's load, into four layers: `overall` (the checkpoint rule: max of the three, with
+  the partial-data rule) and `wind`, `rain`, `snow` (the level that variable alone gives,
+  wind after the load rules). The frontend never classifies.
+- **Encoding.** Little-endian typed arrays, base64 in JSON:
+  - `nodes`: Uint16 per node, its local cell index `(i − i_min) × cols + (j − j_min)`,
+    ascending;
+  - `levels`: Uint8 `[layer 4][hour 49][node N]`, layers `overall, wind, rain, snow`;
+    0–4 = `LOW` … `NO_TRAVEL`, 5 = UNKNOWN;
+  - `values`: Int16 `[variable 4][hour 49][node N]`, variables `wind, gust` (×10 mph),
+    `rain` (×1000 in/hr), `snow` (×100 in/hr); −32768 = missing. They are the numbers a
+    checkpoint card shows for the same forecast (each inside its own level's band,
+    missing beside an UNKNOWN level; gusts have no level and show whenever valid), so a
+    47.2 mph node decodes to 472.
+  - `coverage`: `nodes` and `unknown_nodes`, the nodes with an UNKNOWN overall level in at
+    least one hour.
+  The reference fixture's heatmap is 131 KB raw; a 448-node heatmap with distinct weather
+  at every node and hour (the least compressible case) stays under NFR-P8's 500 KB gzip,
+  which a test checks.
+- **Missing weather (NFR-R3).** A failed chunk, a node without data or an hour past the
+  forecast is UNKNOWN (level 5, values missing) in every layer, never Low; the answer is
+  still `200`.
+- **Quota (FR-24).** Lattice nodes are fetched at the heatmap's 70% quota threshold, after
+  the checkpoints' 90%, so the recommendation always goes first. If the guard (or an
+  Open-Meteo 429) refuses any node, `/heatmap` answers `503 upstream_quota_exhausted` with
+  `retry_after_s` and `Retry-After`: the seconds until every window too full for the refused
+  nodes rolls over (the rest of the minute after an upstream 429). The nodes fetched before
+  the refusal are cached, so the browser's one retry costs only the rest. A cold trip whose
+  checkpoints and nodes exceed the free tier's 420-call heatmap share of a minute (the
+  Seattle → Miami fixture: about 375 checkpoints and 277 nodes) always takes that retry.
+- **Cold-search budget (NFR-R5).** A cold 1,000 mi search costs about 124 checkpoint calls
+  plus about 240 node calls, so the free tier's 10,000 calls a day allow about 25 fully
+  cold reference searches; a warm or overlapping search costs nothing, and
+  `OPEN_METEO_API_KEY` lifts the caps.
+- **Latency (NFR-P4).** In-process against live TomTom and Open-Meteo, Dallas → Denver (165
+  nodes), cache emptied before each of 5 runs, `/assessments` and `/heatmap` sent at once as
+  the browser sends them (2026-12-06): cold `/heatmap` p50 1.44 s (max 2.95 s), both
+  together p50 1.46 s wall, so with `/routes` (p50 2.78 s) the full result is ready 4.23 s
+  after the search starts (p50, target 6 s); a load change re-runs both in 0.43 s (p50,
+  NFR-P4 warm target 1.5 s). A `perf` test repeats the cold pair against Open-Meteo answering
+  in its recorded 0.9 s per call and requires it under 6 − 2.74 s (it takes about 1.6 s);
+  another keeps classifying and encoding 260 nodes × 49 hours × 4 layers of distinct
+  weather under 300 ms. `/heatmap` sends `Server-Timing`, and
+  `backend/scripts/measure_assessments.py` measures both endpoints together.
 
 ## Decisions
 
