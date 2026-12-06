@@ -18,7 +18,7 @@ before the stories that depend on it start.
 
 | Concern | Decision |
 |---|---|
-| Routing | **TomTom Routing API** (Calculate Route): `travelMode=truck`, with per-point travel time and road numbers. Four calls start at once (route A alone, route A with `maxAlternatives=2`, and a via-point each side) and the answer is whatever is back within a 2.7 s budget (ADR-13). |
+| Routing | **TomTom Routing API** (Calculate Route): `travelMode=truck`, with per-point travel time and road numbers. Four calls start at once (route A alone, route A with `maxAlternatives=2`, and a via-point each side) and the answer is whatever is back within a 2.7 s budget, 4.5 s at worst (ADR-13); at most 5 HTTP requests a search. |
 | Geocoding / autocomplete | **Geoapify Autocomplete**, limited to the US and the lower-48 bounding box. |
 | Timezone from coordinates | **`timezonefinder` 9.x** (offline, on the backend). |
 | Hourly forecast | **Open-Meteo Forecast API**. No key on the free tier. An optional paid key is a config switch. |
@@ -340,7 +340,7 @@ Typed exceptions come from `clients/errors.py`. Nothing outside `clients/` impor
 
 | Client | Call | Unit handling (client layer only) |
 |---|---|---|
-| `tomtom.py` | `GET /routing/1/calculateRoute/{o}:{d}/json` with `travelMode=truck`, `vehicleCommercial=true`, `vehicleWeight={TRUCK_GROSS_KG}`, `vehicleLength/Width/Height` (53 ft trailer combo constants), `maxAlternatives=2`, `traffic=false`, `routeRepresentation=polyline`, `extendedRouteRepresentation=travelTime`, `sectionType=importantRoadStretch` and `sectionType=country`, `avoid=borderCrossings`, `computeTravelTimeFor=none`. Route A alone: the same request with `maxAlternatives=0`. Via-point fallback: `{o}:{via}:{d}` with `maxAlternatives=0`, same parameters. | m → mi and kg ↔ lb through `domain/units.py` constants. Drops any route with a non-US or no `COUNTRY` section, or a vertex outside the lower-48 rectangle; none left → `NoRouteFound`. Output: `RouteCandidate(coords, cum_s, length_mi, duration_s, roads)`. |
+| `tomtom.py` | `GET /routing/1/calculateRoute/{o}:{d}/json` with `travelMode=truck`, `vehicleCommercial=true`, `vehicleWeight={TRUCK_GROSS_KG}`, `vehicleLength/Width/Height` (53 ft trailer combo constants), `maxAlternatives=2`, `traffic=false`, `routeRepresentation=polyline`, `extendedRouteRepresentation=travelTime`, `sectionType=importantRoadStretch`, `sectionType=country` and `sectionType=ferry`, `avoid=borderCrossings` and `avoid=ferries`, `computeTravelTimeFor=none`. Route A alone: the same request with `maxAlternatives=0`. Via-point fallback: `{o}:{via}:{d}` with `maxAlternatives=0`, same parameters. | m → mi and kg ↔ lb through `domain/units.py` constants. Drops any route with a `FERRY` section, a non-US or no `COUNTRY` section, or a vertex outside the lower-48 rectangle (both avoids are only preferences: live, Isle Royale → Duluth still took the ferry); none left → `NoRouteFound`. Output: `RouteCandidate(coords, cum_s, length_mi, duration_s, roads)`. |
 | `geoapify.py` | `GET /v1/geocode/autocomplete?text=…&filter=countrycode:us&limit=8&format=json` | None. The client keeps at most 5 results inside the lower-48 rectangle `-124.85,24.40,-66.88,49.39` (A-08). The rectangle is not sent upstream: as a `rect:` filter it made Geoapify take 8–10 s on street addresses against about 1 s without it (measured 2026-12-06). |
 | `open_meteo.py` | `POST /v1/forecast` (form-encoded, verified working) with `latitude=…&longitude=…` lists of ≤ 100 points, `hourly=wind_speed_10m,wind_gusts_10m,rain,showers,snowfall`, `wind_speed_unit=mph`, `precipitation_unit=inch`, `timeformat=unixtime`, `timezone=GMT`, `forecast_days=8`. The host and `apikey` switch to `customer-api.open-meteo.com` when `OPEN_METEO_API_KEY` is set. | Units requested in mph and in/hr, so the factor is 1. The client asserts the response's `hourly_units` (`mph`, `inch`) and raises `UpstreamBadResponse` on a mismatch. |
 
@@ -407,19 +407,24 @@ cell is used. Lattice nodes are already at 0.5° steps.
    - The answer is due at `ROUTES_BUDGET_S` = 2.7 s after the request starts (NFR-P3's
      3 s, less about 0.3 s for our processing). Alternatives back within the budget are
      preferred; otherwise route A and the via routes already back are the answer. Calls
-     not back by the budget are dropped, never waited for. If route A is not back by the
-     budget, the first main call to answer is used, whenever it does.
+     not back by the budget are dropped, never waited for, and not prepared once the
+     search has answered. If route A is not back by the budget, the first main call to
+     answer is used, up to the cap.
    - Grace: one route is no comparison. With fewer than `MIN_ROUTES` = 2 distinct routes
      at the budget, the calls still in flight (alternatives, via-points, a retry already
      started) are waited for until there are 2, the alternatives answer, or
-     `ROUTES_GRACE_CAP_S` = 4.5 s; then the answer is what is there, with the "only N"
-     notice. With 2 or more at the budget nothing changes.
-   - US only (A-08): `avoid=borderCrossings` keeps the main call in the US, but a
-     via-point across the border forces a crossing. So `tomtom.py` drops any route with a
-     non-US country section, with no country section, or with a vertex outside the
-     lower-48 rectangle. A via try whose route is dropped counts as a failed try (it is
-     retried like a via-point with no route); a main call with no route left is
-     `NoRouteFound` → 422 `no_route`.
+     `ROUTES_GRACE_CAP_S` = 4.5 s; then the answer is what is there, with the notice
+     below. With 2 or more at the budget nothing changes.
+   - Hard cap: `ROUTES_GRACE_CAP_S` ends every search. With no main route by then, the
+     distinct via routes already back are the answer; with none at all the search is
+     `UpstreamTimeout` → 504 `upstream_timeout` `{"upstream": "routing"}` at about 4.5 s,
+     never the 25 s `search_deadline_exceeded`.
+   - US only, no ferries (A-08): `avoid=borderCrossings` keeps the main call in the US,
+     but a via-point across the border forces a crossing, and `avoid=ferries` is only a
+     preference. So `tomtom.py` drops any route with a ferry section, a non-US country
+     section, no country section, or a vertex outside the lower-48 rectangle. A via try
+     whose route is dropped counts as a failed try (it is retried like a via-point with
+     no route); a main call with no route left is `NoRouteFound` → 422 `no_route`.
 2. Drop candidates slower than 1.5 × the fastest.
 3. Drop near-duplicates. Overlap is the share of a route's length within 0.1 mi of the
    other (both resampled every 0.1 mi; a grid of 0.1 mi cells answers "is it near"). Two
@@ -428,18 +433,25 @@ cell is used. Lattice nodes are already at 0.5° steps.
 4. Candidates are taken in order: the main calls' routes first, then first via tries, then
    the retry; each by duration. Via routes only fill a gap. If the alternatives give 3 in
    time, the via calls are not waited for and their answers are dropped.
-   - If fewer than 3 remain once all four calls are back, the first side whose via route
-     was dropped (or failed) is retried once at ±25% (clamped to 80–300 mi, so always
-     further out than the first try). The 5-call cap leaves room for one retry, and it
-     only starts if the budget still has as long left as the first round took; an answer
-     after the budget is dropped.
-   - That is at most 5 TomTom calls per search (NFR-R5). The shared client may still
-     retry one call once on a timeout, 5xx or 429 (rule.md §8).
+   - If fewer than 3 remain once all four calls are back, one side whose via route was
+     dropped (or failed) is retried once at ±25% (clamped to 80–300 mi, so always further
+     out than the first try): a side whose try errored goes before one that only found a
+     duplicate, then left before right. It only starts if the budget still has as long
+     left as the first round took; an answer after the budget is dropped.
+   - At most 5 TomTom HTTP requests per search, the shared client's retries included
+     (NFR-R5). The four first calls leave one spare request: route A's client retry
+     (timeout, 5xx or 429 with `Retry-After` ≤ 2 s; rule.md §8) or the via retry,
+     whichever asks first. The alternatives and via calls never retry in the client.
    - A failed via call is only an error when its route was needed. Each side keeps only
      its latest attempt's error: a retry that answers (with a route or an honest "no
      route") clears the side's earlier failure. If the result is still short and a side's
      latest attempt failed, the request fails with that error rather than claim "only N
      routes exist".
+   - Notice when fewer than 3 (FR-06, A-17): `fewer_routes`, "Only N distinct routes
+     exist between these places.", only when every call answered (the alternatives were
+     used, both via-points and any retry started are back). If a call was still out or
+     dropped at the budget or the cap, or the alternatives failed, it is
+     `fewer_routes_in_time`, "Showing the N routes found in time; more may exist."
 5. Label the survivors **A, B, C by ascending duration**. `roads` = the two longest
    `importantRoadStretch` road numbers ("I-40 W").
 6. Simplify the geometry with RDP at 30 m, keeping each vertex's `cum_s`, so the browser
@@ -563,7 +575,9 @@ Response `200`:
 ```
 - `coordinates` is `[lon, lat]` rounded to 5 dp. `cum_s` runs parallel to it.
 - `notice` is `{"code": "fewer_routes", "message": "Only 2 distinct routes exist between these places."}`
-  when fewer than 3 routes are found.
+  when fewer than 3 routes are found and every routing call answered, or
+  `{"code": "fewer_routes_in_time", "message": "Showing the 2 routes found in time; more may exist."}`
+  when a call did not answer in time or failed (§2.4).
 - The browser sends this route set back unchanged in the next two calls. The server
   validates it:
   - ≤ 3 routes;
@@ -700,7 +714,7 @@ and the free tier allows 600 calls per minute and 10,000 per day per IP.
 
 | Step | Cold | Warm |
 |---|---|---|
-| `/routes` (4 TomTom calls in parallel; 5 when a retry runs) | p50 ≤ 2.7 s budget + ≤ 0.3 s processing; worst case 4.5 s grace cap when fewer than 2 routes are back at the budget (TomTom takes 2.3–6.6 s for alternatives, about 1 s for one route) | same; routing is never cached |
+| `/routes` (4 TomTom calls in parallel; at most 5 HTTP requests with any retry) | p50 ≤ 2.7 s budget + ≤ 0.3 s processing; hard worst case 4.5 s: the cap ends every search, a 504 routing timeout when no route is back (TomTom takes 2.3–6.6 s for alternatives, about 1 s for one route). Live 2026-12-06, 8 trips: median 2.74 s, max 3.98 s | same; routing is never cached |
 | `/assessments`: 124 points = 2 chunks run in parallel (verified: about 0.9 s per 100 points) | 1.0–1.5 s | < 150 ms |
 | `/heatmap`: 260 nodes = 3 chunks, sharing the 3-slot semaphore with the checkpoint chunks | 1.5–2.5 s | < 300 ms |
 | Classification for heatmap: 260 × 49 × 4 ≈ 51k scalar calls | ≈ 100 ms | ≈ 100 ms |
@@ -1256,7 +1270,8 @@ safety tool should not under-read inside the hour the truck is driving.
   usable via routes in the sweep). Answer from the alternatives if they are back within
   `ROUTES_BUDGET_S` = 2.7 s, topped up from via routes when short; otherwise answer at the
   budget with route A plus the distinct via routes back. Drop late answers; never wait
-  for them. One retry fits the 5-call cap and runs only if it can be back in time.
+  for them or prepare them. One retry fits the 5-request cap and runs only if it can be
+  back in time.
 - *Grace (added before review, product ruling):* a 1-route answer defeats the feature
   (comparing routes by weather risk). With fewer than 2 distinct routes at the budget,
   wait for the calls in flight until there are 2, the alternatives answer, or
@@ -1266,17 +1281,29 @@ safety tool should not under-read inside the hour the truck is driving.
   reached the cap with route A only, its via routes back in the grace being duplicates
   or over 1.5x and the alternatives arriving at 4.6 s. In the run before, it got
   TomTom's 3 alternatives at 3.98 s and Detroit → Buffalo got them at 3.18 s.
+- *Hard cap, honest notices and the request cap (review round 3):* the cap now ends every
+  search, including one where route A itself is late: the via routes back are the answer,
+  or with none a 504 routing timeout at about 4.5 s. "Only N distinct routes exist" is
+  said only when every call answered; otherwise the notice is `fewer_routes_in_time`
+  ("Showing the N routes found in time; more may exist."). The 5-call cap is now 5 HTTP
+  requests: only route A may use the client's retry, on the one spare request. Ferries
+  are avoided and checked. Live on the eight trips (2026-12-06, in-process, laptop
+  outside the US): median 2.74 s over the five reference trips and over all eight, max
+  3.98 s (Seattle → Salt Lake City, 3 routes); 3 routes on 5 of 8; Dallas → Denver and
+  Denver → Chicago answered at the budget with 2 and `fewer_routes_in_time`; El Paso →
+  San Diego with 2 and `fewer_routes` (every call answered, at 1.90 s).
 - *Trade-off:* TomTom's own alternatives are the better routes, but they are given up
   whenever TomTom takes longer than the budget and 2 or more routes are back; the answer
-  then has fewer routes more often (an honest "only N" notice). Latency is bounded
-  instead of following TomTom's: 2.7 s plus processing normally, 4.5 s at worst.
+  then has fewer routes more often, with a notice that says they were the ones found in
+  time. Latency is bounded instead of following TomTom's: 2.7 s plus processing
+  normally, 4.5 s at worst.
 - *Cost:* 4 TomTom calls per search instead of 3. TomTom's free tier is 20,000 Routing
   requests a month (about 666 a day) at 5 requests a second (pricing and QPS pages,
   checked 2026-12-06): about 166 searches a day at 4 calls, below NFR-R5's former 200
-  (amended in the PRD), and about 133 when the retry runs. One search stays within
-  5 QPS; two searches in the same second can get a 429, which the shared client retries
-  once when `Retry-After` ≤ 2 s. A paid TomTom plan raises the quota without code
-  changes: only `TOMTOM_API_KEY` changes.
+  (amended in the PRD), and about 133 when the spare request is used. One search stays
+  within 5 QPS; two searches in the same second can get a 429, which route A's call
+  retries once on the spare request when `Retry-After` ≤ 2 s. A paid TomTom plan raises
+  the quota without code changes: only `TOMTOM_API_KEY` changes.
 - *Rejected:* waiting for TomTom's alternatives (latency follows TomTom: 2.3–6.6 s);
   via-points only with no alternatives call (both slower and worse, above).
 
