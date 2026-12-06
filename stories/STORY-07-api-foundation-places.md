@@ -74,6 +74,14 @@ Provide the shared API plumbing (error handler, throttles, deadline wiring) and
   0.41 → 0.95. Through `/api/v1/places` after the change (fresh cache): 1600 pennsylvania
   7.0, 100 main st 0.9, 250 main st 1.1, dall 0.33, denv 0.42, brooklyn 0.66, new york 1.2,
   nevada 1.2; all 200.
+- Review round 4 (2026-12-06, live, local `runserver`, fresh cache): dallas → "Dallas, TX,
+  USA", "Dallas County, TX, USA" (1.2 s); boise → "Boise, ID, USA", "Boise County, ID, USA";
+  new mexico → `[]`; new mex, north caro, west virg → 5 places each, one call; brooklyn,
+  walmart dallas, nevada, 1600 pennsylvania (6.7 s), 100 main st all 200. 301st request from
+  one IP → 429 with `Retry-After`; another IP 200; spoofed `X-Forwarded-For` still 429. The
+  key appeared in no response and no server log line. A real local server dripping its
+  headers or body is cut off within 0.5 s of a 1 s deadline (tests); before the fix the same
+  test never ended.
 - AC 11, deployed run: pending. Production deploys only from `main`, and previews carry no
   API keys by design, so the p50 over 10 distinct queries and the cold start with the
   `timezonefinder` import are measured on https://truckwx.vercel.app as part of the merge.
