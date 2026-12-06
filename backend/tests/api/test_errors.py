@@ -127,3 +127,20 @@ def test_upstream_failures_are_logged_without_a_stack_trace(
     assert record.levelno == logging.WARNING
     assert "geocoding answered 503" in record.getMessage()
     assert record.exc_info is None
+
+
+@pytest.mark.parametrize("wait", [0, None])
+def test_retry_after_is_never_below_one_second_for_our_throttle(wait: float | None) -> None:
+    response = raising(exceptions.Throttled(wait=wait))
+
+    error = assert_error(response, 429, "rate_limited")
+    assert error["details"] == {"retry_after_s": 1}
+    assert response["Retry-After"] == "1"
+
+
+def test_retry_after_is_never_below_one_second_for_an_upstream_limit() -> None:
+    response = raising(UpstreamRateLimited("geocoding", 0))
+
+    error = assert_error(response, 503, "upstream_quota_exhausted")
+    assert error["details"]["retry_after_s"] == 1
+    assert response["Retry-After"] == "1"

@@ -27,6 +27,7 @@ logger = logging.getLogger(__name__)
 
 # Sent when the upstream's 429 named no wait; long enough to clear a per-second limit.
 DEFAULT_RETRY_AFTER_S: Final = 60
+MIN_RETRY_AFTER_S: Final = 1  # "Try again in 0 s" invites an immediate, still-limited retry
 SERVICE_NAMES: Final = {
     "routing": "Route service",
     "geocoding": "Place search",
@@ -66,7 +67,10 @@ def _upstream_response(exc: UpstreamError) -> Response:
             {"upstream": exc.upstream},
         )
     if isinstance(exc, UpstreamRateLimited):
-        wait = exc.retry_after_s if exc.retry_after_s is not None else DEFAULT_RETRY_AFTER_S
+        wait = max(
+            MIN_RETRY_AFTER_S,
+            exc.retry_after_s if exc.retry_after_s is not None else DEFAULT_RETRY_AFTER_S,
+        )
         return error_response(
             503,
             "upstream_quota_exhausted",
@@ -90,7 +94,7 @@ def _api_response(exc: exceptions.APIException, response: Response) -> Response:
             400, "invalid_input", "Some fields are invalid.", {"fields": detail}, headers
         )
     if isinstance(exc, exceptions.Throttled):
-        wait = math.ceil(exc.wait or 0)
+        wait = max(MIN_RETRY_AFTER_S, math.ceil(exc.wait or 0))
         headers["Retry-After"] = str(wait)
         return error_response(
             429,
