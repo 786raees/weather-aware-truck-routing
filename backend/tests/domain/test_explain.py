@@ -7,13 +7,24 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from tests.domain.decision import NT, H, L, M, S, U, checkpoints, levels, risk, route, summary
+from tests.domain.explain_text import (
+    AVG_REASON,
+    COVERAGE_REASON,
+    DURATION_REASON,
+    LEVELS,
+    MILES_REASON,
+    NO_FORECAST_REASON,
+    NUMBERLESS_REASON,
+    minutes,
+    num,
+)
 from truckwx.domain.explain import MAX_REASONS, Explanation, explain
 from truckwx.domain.recommend import DecidingKey, Recommendation, State, recommend
 from truckwx.domain.risk import Classification, Driver, RiskLevel
 from truckwx.domain.sampling import mile_marks
 from truckwx.domain.summary import Place, RouteSummary, round_mi, shown_mi, summarize
 from truckwx.domain.thresholds import DEFAULT_INTERVAL_MI
-from truckwx.domain.units import MINUTES_PER_HOUR, SECONDS_PER_HOUR
+from truckwx.domain.units import SECONDS_PER_HOUR
 
 SNAPSHOTS = Path(__file__).parent / "snapshots"
 TZ = ZoneInfo("America/Chicago")
@@ -247,52 +258,6 @@ def test_small_travel_time_differences(extra_minutes: float, longer: str) -> Non
 
 # --- Every number in the text is a summary value at the precision it is shown at (AC 11).
 
-NUM = r"[\d,]+(?:\.\d+)?"
-DURATION = r"(?:(?P<{0}h>\d+) h (?P<{0}m>\d{{2}}) min|(?P<{0}only>\d+) min)"
-TIME = r"(?P<time>\w{3} \d{1,2}:\d{2} [AP]M [A-Z]{3,4}), (?P<cause>[a-z ]+)"
-TRADE_OFF = (
-    rf"(?:Route (?P<tw>[A-Z]) is {DURATION.format('lg')} longer\."
-    rf"|Route (?P<fw>[A-Z]) is also {DURATION.format('fa')} faster\."
-    rf"|Both take {DURATION.format('bo')}\.)"
-)
-MILES_REASON = re.compile(
-    rf"Route (?P<lo>[A-Z]) has (?P<lost>{NUM}) mi rated (?P<level>[A-Za-z ]+), "
-    rf"first at mile (?P<mile>{NUM}) \({TIME}\), against (?P<won>{NUM}) mi on "
-    rf"Route (?P<w>[A-Z])\. {TRADE_OFF}"
-)
-AVG_REASON = re.compile(
-    rf"Route (?P<lo>[A-Z]) has an average risk of (?P<lost>{NUM}) against (?P<won>{NUM}) on "
-    rf"Route (?P<w>[A-Z]), and reaches (?P<level>[A-Za-z ]+) at mile (?P<mile>{NUM}) "
-    rf"\({TIME}\)\. {TRADE_OFF}"
-)
-NO_FORECAST_REASON = re.compile(
-    rf"Route (?P<lo>[A-Z]) has no forecast for any of its miles\. {TRADE_OFF}"
-)
-DURATION_REASON = re.compile(
-    rf"Route (?P<lo>[A-Z]) has the same weather risk and is {DURATION.format('dr')} longer\."
-)
-NUMBERLESS_REASON = re.compile(
-    r"Route [A-Z] has the same weather risk (?:and is under a minute longer|and travel time "
-    r"as Route [A-Z], which is listed first)\."
-)
-COVERAGE_REASON = re.compile(
-    r"Route (?P<w>[A-Z]) has (?P<wp>\d+(?:\.\d)?)% of miles without forecast "
-    r"\(Route (?P<o>[A-Z]): (?P<op>\d+(?:\.\d)?)%\)\."
-)
-LEVELS = {"No Travel": NT, "Severe": S, "High": H, "Moderate": M}
-
-
-def _num(text: str) -> float:
-    return float(text.replace(",", ""))
-
-
-def _minutes(match: re.Match[str], prefix: str) -> int | None:
-    if match[f"{prefix}only"] is not None:
-        return int(match[f"{prefix}only"])
-    if match[f"{prefix}h"] is not None:
-        return int(match[f"{prefix}h"]) * MINUTES_PER_HOUR + int(match[f"{prefix}m"])
-    return None
-
 
 def _shown_minutes(s: RouteSummary) -> int:
     return s.duration_min
@@ -312,12 +277,12 @@ def _shown_cause(place: Place) -> str:
 def _check_trade_off(m: re.Match[str], won: RouteSummary, lost: RouteSummary, w: str) -> None:
     if m["tw"]:
         assert m["tw"] == w
-        assert _minutes(m, "lg") == _shown_minutes(won) - _shown_minutes(lost) > 0
+        assert minutes(m, "lg") == _shown_minutes(won) - _shown_minutes(lost) > 0
     elif m["fw"]:
         assert m["fw"] == w
-        assert _minutes(m, "fa") == _shown_minutes(lost) - _shown_minutes(won) > 0
+        assert minutes(m, "fa") == _shown_minutes(lost) - _shown_minutes(won) > 0
     else:
-        assert _minutes(m, "bo") == _shown_minutes(won) == _shown_minutes(lost)
+        assert minutes(m, "bo") == _shown_minutes(won) == _shown_minutes(lost)
 
 
 @pytest.mark.parametrize("name", list(FIXTURES))
@@ -332,9 +297,9 @@ def test_every_number_in_the_text_is_a_shown_summary_value(name: str) -> None:
             level = LEVELS[m["level"]]
             won, lost = by_label[m["w"]], by_label[m["lo"]]
             assert won is winner
-            assert _num(m["lost"]) == shown_mi(lost.miles_by_level[level])
-            assert _num(m["won"]) == shown_mi(won.miles_by_level[level])
-            assert _num(m["mile"]) == round_mi(lost.first_at[level].mile)
+            assert num(m["lost"]) == shown_mi(lost.miles_by_level[level])
+            assert num(m["won"]) == shown_mi(won.miles_by_level[level])
+            assert num(m["mile"]) == round_mi(lost.first_at[level].mile)
             assert m["time"] == _shown_time(lost.first_at[level].eta)
             assert m["cause"] == _shown_cause(lost.first_at[level])
             _check_trade_off(m, winner, by_label[m["lo"]], winner_label)
@@ -343,9 +308,9 @@ def test_every_number_in_the_text_is_a_shown_summary_value(name: str) -> None:
             assert won is winner
             assert lost.worst is not None
             level, place = lost.worst
-            assert (_num(m["lost"]), _num(m["won"])) == (lost.avg_risk, won.avg_risk)
+            assert (num(m["lost"]), num(m["won"])) == (lost.avg_risk, won.avg_risk)
             assert LEVELS[m["level"]] is level
-            assert _num(m["mile"]) == round_mi(place.mile)
+            assert num(m["mile"]) == round_mi(place.mile)
             assert m["time"] == _shown_time(place.eta)
             assert m["cause"] == _shown_cause(place)
             _check_trade_off(m, winner, by_label[m["lo"]], winner_label)
@@ -354,7 +319,7 @@ def test_every_number_in_the_text_is_a_shown_summary_value(name: str) -> None:
             _check_trade_off(m, winner, by_label[m["lo"]], winner_label)
         elif m := DURATION_REASON.fullmatch(reason):
             lost = by_label[m["lo"]]
-            assert _minutes(m, "dr") == _shown_minutes(lost) - _shown_minutes(winner)
+            assert minutes(m, "dr") == _shown_minutes(lost) - _shown_minutes(winner)
         elif m := COVERAGE_REASON.fullmatch(reason):
             # The same percentage the route card shows.
             for label, pct in ((m["w"], m["wp"]), (m["o"], m["op"])):
