@@ -18,8 +18,8 @@ from truckwx.domain.thresholds import (
     MILES_DECIMALS,
     MIN_SHOWN_MI,
     MIN_SHOWN_PCT,
+    PCT_NOISE_DECIMALS,
     PERCENT_DECIMALS,
-    SHARE_DECIMALS,
 )
 from truckwx.domain.units import SECONDS_PER_MINUTE
 
@@ -56,9 +56,8 @@ def shown_pct(share: float) -> float:
     """
     if share in (0, 1):
         return 100.0 * share
-    return min(
-        100 - MIN_SHOWN_PCT, max(MIN_SHOWN_PCT, round_half_up(100 * share, PERCENT_DECIMALS))
-    )
+    pct = round_half_up(round_half_up(100 * share, PCT_NOISE_DECIMALS), PERCENT_DECIMALS)
+    return min(100 - MIN_SHOWN_PCT, max(MIN_SHOWN_PCT, pct))
 
 
 def round_minutes(seconds: float) -> int:
@@ -118,17 +117,9 @@ class RouteSummary:
         return math.fsum(self.miles_by_level.values()) / self.length_mi
 
     @property
-    def unknown_share(self) -> float:
-        """UNKNOWN share at SHARE_DECIMALS, only for the low-confidence bound.
-
-        Rounding keeps floating-point error from crossing the bound; it is not used for
-        shown shares, where 0.001 mi of 3,000 mi would round to zero.
-        """
-        return round_half_up(self.unknown_mi / self.length_mi, SHARE_DECIMALS)
-
-    @property
     def unknown_pct(self) -> float:
-        """UNKNOWN miles as a percentage, as compared and shown (see shown_pct)."""
+        """UNKNOWN miles as a percentage: the one value that is shown, compared between
+        routes and checked against the low-confidence bound (see shown_pct)."""
         return shown_pct(self.unknown_mi / self.length_mi)
 
     @property

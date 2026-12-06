@@ -85,7 +85,7 @@ class Recommendation:
     # Indices into the summaries, best first.
     order: tuple[int, ...]
     state: State
-    # Some route has more than LOW_CONFIDENCE_UNKNOWN_SHARE of its miles UNKNOWN.
+    # Some route shows more than LOW_CONFIDENCE_UNKNOWN_SHARE of its miles UNKNOWN.
     low_confidence: bool
     # For each route in order[1:], the field that ranked it behind order[0].
     deciding: tuple[DecidingKey, ...]
@@ -109,6 +109,7 @@ def recommend(summaries: Sequence[RouteSummary]) -> Recommendation:
     return Recommendation(
         order=order,
         state=state,
-        low_confidence=any(s.unknown_share > LOW_CONFIDENCE_UNKNOWN_SHARE for s in summaries),
+        # Decided on the shown percentage, so the card and the flag never disagree.
+        low_confidence=any(s.unknown_pct > 100 * LOW_CONFIDENCE_UNKNOWN_SHARE for s in summaries),
         deciding=tuple(deciding_key(keys[order[0]], keys[i]) for i in order[1:]),
     )

@@ -51,10 +51,11 @@ MILES_DECIMALS: Final = 1
 # The smallest nonzero mile amount shown or ranked: nonzero miles never round to zero.
 MIN_SHOWN_MI: Final = 10**-MILES_DECIMALS
 AVG_RISK_DECIMALS: Final = 2
-# Shares of a route's miles are compared at this many decimals: far finer than any shown
-# value, coarse enough that float error (10.07 / 100.7 mi) cannot cross the 10% bound.
-SHARE_DECIMALS: Final = 6
-# UNKNOWN miles are compared and shown as a percentage at this many decimals (FR-14).
+# A percentage drops float error below this many decimals before its half is rounded, so
+# 60.3 of 600 mi (10.049999...% in floats) shows as 10.1%, like 10.05%.
+PCT_NOISE_DECIMALS: Final = 9
+# UNKNOWN miles are compared, shown and checked against the low-confidence bound as a
+# percentage at this many decimals (FR-13, FR-14).
 PERCENT_DECIMALS: Final = 1
 # The smallest nonzero percentage shown: 0% and 100% only ever mean exactly that.
 MIN_SHOWN_PCT: Final = 10**-PERCENT_DECIMALS

@@ -291,9 +291,23 @@ def test_exactly_ten_percent_unknown_is_never_low_confidence(
     assert recommend([over]).low_confidence
 
 
-def test_low_confidence_boundary_shares() -> None:
-    assert summary(low=540, unknown=60).unknown_share == 0.10
-    assert summary(low=539.4, unknown=60.6).unknown_share == pytest.approx(0.101)
+@pytest.mark.parametrize(
+    ("length_mi", "unknown_mi", "shown", "low_confidence"),
+    [
+        (100, 10.04, 10.0, False),
+        (100, 10.05, 10.1, True),
+        (100, 10.1, 10.1, True),
+        # 60.3 / 600 is 0.10049999... in floating point; it is 10.05% and shows as 10.1%.
+        (600, 60.3, 10.1, True),
+        (600, 60.24, 10.0, False),
+    ],
+)
+def test_low_confidence_is_decided_on_the_shown_percentage(
+    length_mi: float, unknown_mi: float, shown: float, low_confidence: bool
+) -> None:
+    s = summary(low=length_mi - unknown_mi, unknown=unknown_mi)
+    assert s.unknown_pct == shown
+    assert recommend([s]).low_confidence is low_confidence
 
 
 def test_a_single_route() -> None:

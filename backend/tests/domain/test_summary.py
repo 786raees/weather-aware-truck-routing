@@ -53,7 +53,6 @@ def test_fr12_fixture_route() -> None:
         H: Place(75.0, eta(75), WIND, False),
     }
     assert s.coverage == 1.0
-    assert s.unknown_share == 0
     assert s.unknown_pct == 0
     assert s.no_travel_stretches == ()
 
@@ -97,7 +96,6 @@ def test_avg_risk_is_none_when_every_checkpoint_is_unknown() -> None:
     assert s.miles_by_level == dict.fromkeys(RiskLevel, 0.0)
     assert s.unknown_mi == 100
     assert s.coverage == 0
-    assert s.unknown_share == 1
     assert s.unknown_pct == 100
 
 
@@ -230,7 +228,17 @@ def test_shown_mi_is_zero_only_for_zero(miles: float) -> None:
 
 @pytest.mark.parametrize(
     ("share", "pct"),
-    [(0, 0), (1, 100), (0.0004, 0.1), (0.001, 0.1), (0.185, 18.5), (0.5, 50), (0.9996, 99.9)],
+    [
+        (0, 0),
+        (1, 100),
+        (0.0004, 0.1),
+        (0.001, 0.1),
+        (0.185, 18.5),
+        (0.5, 50),
+        (0.9996, 99.9),
+        # 0.10049999... in floating point: the half still rounds up.
+        (60.3 / 600, 10.1),
+    ],
 )
 def test_shown_pct(share: float, pct: float) -> None:
     assert shown_pct(share) == pct
@@ -243,7 +251,6 @@ def test_shown_pct_is_zero_or_full_only_when_exact(share: float) -> None:
 
 
 def test_a_tiny_unknown_share_of_a_long_route_shows_as_a_tenth() -> None:
-    # 0.001 of 3,000 mi rounds to 0 at six decimals, but it is not zero miles.
+    # 0.001 of 3,000 mi is 0.00003%, but it is not zero miles.
     s = summary(low=2999.999, unknown=0.001)
-    assert s.unknown_share == 0
     assert s.unknown_pct == 0.1
