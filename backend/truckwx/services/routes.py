@@ -14,7 +14,7 @@ from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from functools import cached_property
-from threading import Semaphore
+from threading import Event, Semaphore
 from time import monotonic
 from typing import Any, Final
 
@@ -103,7 +103,11 @@ class _Candidate:
         return simplify(self.route.coords, self.route.cum_s, SIMPLIFY_TOLERANCE_MI)
 
 
-def _ready(routes: list[RouteCandidate], tier: int) -> list[_Candidate]:
+def _ready(routes: list[RouteCandidate], tier: int, answered: Event) -> list[_Candidate]:
+    """Candidates with their samples and line built, or none once the search has answered:
+    a late answer is dropped, so preparing it would only spend CPU."""
+    if answered.is_set():
+        return []
     candidates = [_Candidate(route, tier) for route in routes]
     for candidate in candidates:
         _ = candidate.cells, candidate.simplified
@@ -208,14 +212,16 @@ def _via_route(
     offset_mi: float,
     side: int,
     tier: int,
+    answered: Event,
     deadline: Deadline,
 ) -> _Candidate | None:
-    """The one route through the via-point, or None when there is none (off-road, water)."""
+    """The one route through the via-point; None when there is none (off-road, water) or the
+    search has already answered."""
     via = via_point(origin, destination, offset_mi, side)
     try:
         # Speculative: a failed via call is retried further out, never sent again as is.
         found = tomtom.calculate([origin, via, destination], 0, deadline, may_retry=_never)
-        return _ready(found[:1], tier)[0]
+        return next(iter(_ready(found[:1], tier, answered)), None)
     except NoRouteFound:
         return None
 
@@ -228,10 +234,11 @@ def _main_call(
     waypoints: list[LonLat],
     max_alternatives: int,
     may_retry: Callable[[], bool],
+    answered: Event,
     deadline: Deadline,
 ) -> list[_Candidate]:
     found = tomtom.calculate(waypoints, max_alternatives, deadline, may_retry=may_retry)
-    return _ready(found, MAIN)
+    return _ready(found, MAIN, answered)
 
 
 def _payload(label: str, candidate: _Candidate) -> dict[str, Any]:
@@ -342,19 +349,29 @@ def find_routes(origin: LonLat, destination: LonLat, deadline: Deadline) -> dict
     # call is deadline-capped.
     executor = ThreadPoolExecutor(max_workers=MAX_CALLS)
     spare = Semaphore(MAX_CALLS - FIRST_CALLS)
+    answered = Event()  # set once the search has its answer; late calls skip preparing
 
     def take_spare() -> bool:
         return spare.acquire(blocking=False)
 
     try:
         # Only route A may use the client's retry, and only while the spare request is left.
-        fast = executor.submit(_main_call, [origin, destination], 0, take_spare, deadline)
+        fast = executor.submit(
+            _main_call, [origin, destination], 0, take_spare, answered, deadline
+        )
         alts = executor.submit(
-            _main_call, [origin, destination], tomtom.MAX_ALTERNATIVES, _never, deadline
+            _main_call,
+            [origin, destination],
+            tomtom.MAX_ALTERNATIVES,
+            _never,
+            answered,
+            deadline,
         )
         # Via-point calls whose answer is not taken yet, with their side.
         open_vias = {
-            executor.submit(_via_route, origin, destination, first_mi, side, VIA, deadline): side
+            executor.submit(
+                _via_route, origin, destination, first_mi, side, VIA, answered, deadline
+            ): side
             for side in SIDES
         }
         main = _main_routes(fast, alts, budget_end, grace_end)
@@ -386,7 +403,7 @@ def find_routes(origin: LonLat, destination: LonLat, deadline: Deadline) -> dict
             ):
                 side = failed[0]
                 retry = executor.submit(
-                    _via_route, origin, destination, retry_mi, side, RETRY, deadline
+                    _via_route, origin, destination, retry_mi, side, RETRY, answered, deadline
                 )
                 open_vias[retry] = side
                 wait(open_vias, timeout=_left(budget_end))
@@ -416,6 +433,7 @@ def find_routes(origin: LonLat, destination: LonLat, deadline: Deadline) -> dict
             raise UpstreamTimeout(tomtom.UPSTREAM, "no route came back by the grace cap")
     finally:
         # Late calls are left to finish on their own and their answers dropped.
+        answered.set()
         executor.shutdown(wait=False, cancel_futures=True)
     return {
         "routes": [_payload(label, c) for label, c in zip(LABELS, kept, strict=False)],
