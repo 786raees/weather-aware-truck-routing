@@ -4,4 +4,5 @@ from truckwx.api import views
 
 urlpatterns = [
     path("health", views.health, name="health"),
+    path("places", views.places, name="places"),
 ]

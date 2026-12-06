@@ -1,11 +1,15 @@
 from django.conf import settings
 from django.http import HttpRequest, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
-from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view, throttle_classes
 from rest_framework.request import Request
 from rest_framework.response import Response
 
 from truckwx import __version__
+from truckwx.api.serializers import PlacesQuery
+from truckwx.api.throttling import PlacesThrottle
+from truckwx.services import places as places_service
+from truckwx.services.deadline import Deadline
 
 
 def _key_status(key: str) -> str:
@@ -35,3 +39,12 @@ def not_found(request: HttpRequest) -> JsonResponse:
         {"error": {"code": "not_found", "message": "No API endpoint at this path."}},
         status=404,
     )
+
+
+@api_view(["GET"])
+@throttle_classes([PlacesThrottle])
+def places(request: Request) -> Response:
+    """Lower-48 place suggestions with their IANA timezone (ARCHITECTURE §3.2)."""
+    query = PlacesQuery(data=request.query_params)
+    query.is_valid(raise_exception=True)
+    return Response({"results": places_service.search(query.validated_data["q"], Deadline())})
