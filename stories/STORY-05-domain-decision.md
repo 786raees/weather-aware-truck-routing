@@ -57,7 +57,9 @@ All via `cd backend && uv run pytest tests/domain -q`.
    UNKNOWN, B 50 mi Severe, C 50 mi High → order C, B, A, and the headline makes no weather
    claim about A.
 7. States: all three routes have NT miles → `LEAST_RISK`; A all UNKNOWN and B 100% NT →
-   `LEAST_RISK` with a headline that makes no claim about A; a 600.08 mi route whose only No
+   `LEAST_RISK` with a headline that never names A ("No route with a forecast is clear of
+   No Travel conditions at this departure time. Route B has the least risk of the routes
+   with a forecast."); A is named only in its own reason line; a 600.08 mi route whose only No
    Travel checkpoint is the destination (0.04 mi) shows 0.1 mi, loses to a clean slower route
    and is `LEAST_RISK` beside a no-forecast route; every checkpoint UNKNOWN →
    `WITHHELD`; UNKNOWN share exactly 10% → not low confidence; 10.1% → `low_confidence`.
@@ -68,7 +70,9 @@ All via `cd backend && uv run pytest tests/domain -q`.
    "Based on 25-mi checkpoints and a 42,000 lb load." for that input.
 10. Coverage sentence: winner 18% UNKNOWN, runner-up 2% → reasons include
     "Route B has 18% of miles without forecast (Route A: 2%)." even when 3 other reasons exist;
-    winner with the best coverage → no coverage sentence.
+    winner with the best coverage → no coverage sentence. Shares show 0% or 100% only when
+    exact: winner 0.04%, runner-up 0% → "Route B has 0.1% of miles without forecast
+    (Route A: 0.0%)."
 11. Every number in explanation text equals the corresponding pre-rounded summary value
     (test parses numbers out of the text and compares).
 12. 100% branch coverage and `mypy --strict`; purity test passes.
