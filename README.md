@@ -296,9 +296,10 @@ The decision logic lives in `backend/truckwx/domain/` (`summary.py`, `recommend.
   the card, in the coverage sentence, between routes and for the low-confidence flag
   (10.04% shows as 10.0% and is not low confidence; 10.05% shows as 10.1% and is). It
   follows the rule for miles: 0% only when exactly 0 and 100% only when exactly 100, so a
-  nonzero share shows at least 0.1% and a partial one at most 99.9%. On a tie the
-  sentence names the higher-ranked route ("Route B has 10.5% of miles without forecast
-  (Route A: 9.4%).").
+  nonzero share shows at least 0.1% and a partial one at most 99.9%: 10.46% against 9.4%
+  reads "Route B has 10.5% of miles without forecast (Route A: 9.4%)." When the
+  best-covered other routes tie at the shown value (2.04% and 2% both show 2%), the
+  sentence names the higher-ranked one.
 - **States.** *Recommended* when the best-ranked route has no No Travel miles. *Least
   risk* when it has some, judged on the same shown value that ranks them (a destination
   checkpoint owning 0.04 mi shows as 0.1 mi, so it counts): a route with No Travel miles is
@@ -317,9 +318,10 @@ The decision logic lives in `backend/truckwx/domain/` (`summary.py`, `recommend.
   checkpoints and a 42,000 lb load."). Numbers are the summary values the route cards show
   (miles 0.1, average risk 0.01, whole minutes, coverage percentages), and times are shown
   in the trip's time zone with its abbreviation ("Tue 3:10 PM CST").
-- **Rounding.** Every ranked or shown value is rounded half up by one helper,
-  `round_half_up` in `summary.py` (150 s is 3 min, 18.25% is 18.3%), not by Python's
-  `round()`, which sends halves to the even digit.
+- **Rounding.** Every rounded value is rounded half up by one helper, `round_half_up` in
+  `summary.py` (150 s is 3 min, 18.25% is 18.3%, an average of 0.125 is 0.13), not by
+  Python's `round()`, which sends halves to the even digit. Travel time is compared in
+  raw seconds.
 
 ## Decisions
 
