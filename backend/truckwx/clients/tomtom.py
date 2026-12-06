@@ -17,6 +17,7 @@ from django.conf import settings
 
 from truckwx.clients import http
 from truckwx.clients.errors import NoRouteFound, UpstreamBadResponse
+from truckwx.clients.geoapify import EAST, NORTH, SOUTH, WEST
 from truckwx.domain.geometry import LonLat, cumulative_miles
 from truckwx.domain.thresholds import DURATION_TOLERANCE_S, TRUCK_GROSS_LB
 from truckwx.domain.units import KILOGRAMS_PER_POUND, METERS_PER_MILE
@@ -43,8 +44,12 @@ PARAMS: Final = {
     "traffic": "false",  # ETAs are planned ahead of time, not from live traffic (A-10)
     "routeRepresentation": "polyline",
     "extendedRouteRepresentation": "travelTime",
-    "sectionType": "importantRoadStretch",
+    # Road numbers for the route cards, and the countries a route crosses (US only, A-08).
+    "sectionType": ["importantRoadStretch", "country"],
     "computeTravelTimeFor": "none",
+    # Without it TomTom may cut through Mexico or Canada (live: Brownsville -> Laredo on
+    # MEX-2 through Matamoros).
+    "avoid": "borderCrossings",
 }
 # Error codes TomTom answers with HTTP 400 when no drivable route exists (verified live: an
 # island destination gives NO_ROUTE_FOUND, a point far from any road MAP_MATCHING_FAILURE).
@@ -133,6 +138,19 @@ def _candidate(route: Any) -> RouteCandidate:  # noqa: ANN401 - untrusted JSON, 
     )
 
 
+def _stays_in_us(route: Any, coords: Sequence[LonLat]) -> bool:  # noqa: ANN401
+    """Safety net behind `avoid=borderCrossings`: only US country sections, inside the
+    lower-48 box. A route without country sections is not trusted."""
+    countries = {
+        section.get("countryCode")
+        for section in route.get("sections", [])
+        if section["sectionType"] == "COUNTRY"
+    }
+    return countries == {"USA"} and all(
+        WEST <= lon <= EAST and SOUTH <= lat <= NORTH for lon, lat in coords
+    )
+
+
 def _error_code(response: httpx.Response) -> str | None:
     try:
         return str(response.json()["detailedError"]["code"])
@@ -145,8 +163,9 @@ def calculate(
 ) -> list[RouteCandidate]:
     """Truck routes through `waypoints` (origin, any via-points, destination), best first.
 
-    Raises `NoRouteFound`, the other typed errors from `clients/errors.py`, or
-    `SearchDeadlineExceeded`.
+    Routes that leave the US are dropped; when none is left that is `NoRouteFound`, so a
+    via-point try abroad counts as a failed try. Raises `NoRouteFound`, the other typed
+    errors from `clients/errors.py`, or `SearchDeadlineExceeded`.
     """
     locations = ":".join(f"{lat},{lon}" for lon, lat in waypoints)
     response = http.request(
@@ -167,9 +186,15 @@ def calculate(
     if response.status_code != 200:
         raise UpstreamBadResponse(UPSTREAM, f"answered {response.status_code}")
     try:
-        routes = [_candidate(route) for route in response.json()["routes"]]
+        answered = response.json()["routes"]
+        parsed = [(route, _candidate(route)) for route in answered]
+        routes = [
+            candidate for route, candidate in parsed if _stays_in_us(route, candidate.coords)
+        ]
     except (ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
         raise UpstreamBadResponse(UPSTREAM, f"malformed route: {exc!r}") from exc
-    if not routes:
+    if not answered:
         raise UpstreamBadResponse(UPSTREAM, "answered without a route")
+    if not routes:
+        raise NoRouteFound(UPSTREAM, "every route leaves the US")
     return routes

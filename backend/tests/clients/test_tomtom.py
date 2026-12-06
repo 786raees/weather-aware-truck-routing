@@ -60,21 +60,27 @@ def test_request_asks_for_an_80000_lb_truck_and_three_routes(
     assert request.url.path == (
         "/routing/1/calculateRoute/32.7763,-96.7969:39.7392,-104.9849/json"
     )
-    assert dict(request.url.params) == {
-        "travelMode": "truck",
-        "vehicleCommercial": "true",
-        "vehicleWeight": "36287",  # 80,000 lb
-        "vehicleLength": "21.95",
-        "vehicleWidth": "2.59",
-        "vehicleHeight": "4.11",
-        "maxAlternatives": "2",
-        "traffic": "false",
-        "routeRepresentation": "polyline",
-        "extendedRouteRepresentation": "travelTime",
-        "sectionType": "importantRoadStretch",
-        "computeTravelTimeFor": "none",
-        "key": KEY,
-    }
+    assert sorted(request.url.params.multi_items()) == sorted(
+        [
+            *{
+                "travelMode": "truck",
+                "vehicleCommercial": "true",
+                "vehicleWeight": "36287",  # 80,000 lb
+                "vehicleLength": "21.95",
+                "vehicleWidth": "2.59",
+                "vehicleHeight": "4.11",
+                "maxAlternatives": "2",
+                "traffic": "false",
+                "routeRepresentation": "polyline",
+                "extendedRouteRepresentation": "travelTime",
+                "computeTravelTimeFor": "none",
+                "avoid": "borderCrossings",  # never through Mexico or Canada (A-08)
+                "key": KEY,
+            }.items(),
+            ("sectionType", "importantRoadStretch"),
+            ("sectionType", "country"),
+        ]
+    )
 
 
 def test_truck_weight_is_the_80000_lb_gross_profile_in_kg() -> None:
@@ -93,6 +99,7 @@ def test_via_point_request_lists_three_locations_and_no_alternatives(
         "/routing/1/calculateRoute/32.7763,-96.7969:36.5,-100.5:39.7392,-104.9849/json"
     )
     assert request.url.params["maxAlternatives"] == "0"
+    assert request.url.params["avoid"] == "borderCrossings"
 
 
 def test_routes_parse_to_internal_units_in_provider_order(respx_mock: respx.MockRouter) -> None:
@@ -171,7 +178,7 @@ def test_roads_are_the_two_longest_numbers_in_driving_order(
 
 def test_routes_without_road_numbers_have_no_roads(respx_mock: respx.MockRouter) -> None:
     raw = route(STRAIGHT, 30_000, roads=(("I-25 N", 0, 100),))
-    del raw["sections"][0]["roadNumbers"]
+    del raw["sections"][-1]["roadNumbers"]
     raw["sections"].append(
         {"startPointIndex": 0, "endPointIndex": 9, "sectionType": "TRAVEL_MODE"}
     )
@@ -180,6 +187,30 @@ def test_routes_without_road_numbers_have_no_roads(respx_mock: respx.MockRouter)
     (candidate,) = calculate()
 
     assert candidate.roads == ()
+
+
+# Like the live Brownsville -> Laredo route C: in the US, then on MEX-2, then back.
+THROUGH_MEXICO = route(
+    STRAIGHT, 31_000, countries=(("USA", 0, 46), ("MEX", 46, 900), ("USA", 900, 1000))
+)
+NO_COUNTRIES = {**route(STRAIGHT, 32_000), "sections": []}
+OUTSIDE_THE_BOX = route([(lon, lat - 9.0) for lon, lat in STRAIGHT], 33_000)  # into Mexico
+
+
+@pytest.mark.parametrize("abroad", [THROUGH_MEXICO, NO_COUNTRIES, OUTSIDE_THE_BOX])
+def test_a_route_that_leaves_the_us_is_dropped(
+    respx_mock: respx.MockRouter, abroad: dict[str, object]
+) -> None:
+    answer(respx_mock, route(STRAIGHT, 30_000), abroad)
+
+    assert [r.duration_s for r in calculate()] == [30_000]
+
+
+def test_when_every_route_leaves_the_us_there_is_no_route(respx_mock: respx.MockRouter) -> None:
+    answer(respx_mock, THROUGH_MEXICO, OUTSIDE_THE_BOX)
+
+    with pytest.raises(NoRouteFound):
+        calculate()
 
 
 @pytest.mark.parametrize("code", ["NO_ROUTE_FOUND", "MAP_MATCHING_FAILURE"])

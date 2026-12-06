@@ -337,7 +337,8 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
 - **Request.** `GET /routing/1/calculateRoute/{origin}:{destination}/json` with
   `maxAlternatives=2`, the polyline, per-point travel times
   (`extendedRouteRepresentation=travelTime`) and road numbers
-  (`sectionType=importantRoadStretch`). TomTom lists travel times only where they are not
+  (`sectionType=importantRoadStretch`), with `avoid=borderCrossings` and the countries each
+  route crosses (`sectionType=country`). TomTom lists travel times only where they are not
   linear between neighbours; the client fills each vertex in between by distance along
   the road, so every vertex has its time from the origin (`cum_s`), ending at the route's
   duration.
@@ -360,6 +361,16 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
   If fewer than 3 remain, the response carries `notice: {"code": "fewer_routes",
   "message": "Only 2 distinct routes exist between these places."}`; a duplicate is never
   shown to fill the count.
+- **US only (A-08).** `avoid=borderCrossings` keeps the main call in the US (live, without
+  it Brownsville TX → Laredo TX got a route on MEX-2 through Matamoros). It cannot help a
+  via-point that lands across the border, though: south of El Paso or north of Detroit the
+  via route has to cross. So the client drops every route that has a non-US country
+  section, has no country section at all, or leaves the lower-48 rectangle. A via try
+  whose route is dropped counts as a failed try (the retry goes further out); if every
+  route of the main call were dropped it would be `422 no_route`. Checked live on
+  2026-12-06: Brownsville → Laredo 3 routes, El Paso → San Diego 2 (a third is over 1.5×
+  the fastest), Detroit → Buffalo 3, every one in the US; each trip had one or two via
+  routes through Mexico or Canada dropped.
 - **Payload.** Each route is simplified with Ramer-Douglas-Peucker at 30 m, keeping each
   kept vertex's time; coordinates are `[lon, lat]` at 5 decimals. On the five reference
   trips a route had 280 (374 mi) to 1,423 (1,020 mi) vertices, and a three-route response

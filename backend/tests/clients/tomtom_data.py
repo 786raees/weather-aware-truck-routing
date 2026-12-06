@@ -70,15 +70,17 @@ def route(
     duration_s: float,
     *,
     roads: tuple[tuple[str, int, int], ...] = (),
+    countries: tuple[tuple[str, int, int], ...] | None = None,
     legs: int = 1,
     length_m: float | None = None,
     progress_every: int = 100,
 ) -> dict[str, Any]:
     """One TomTom route over `coords` at constant speed.
 
-    `roads` are `(number, startPointIndex, endPointIndex)`. `progress` lists every
-    `progress_every`-th vertex plus the last, as TomTom leaves out vertices whose time is
-    linear between neighbours. With `legs=2` the points split in two legs sharing the
+    `roads` are `(number, startPointIndex, endPointIndex)`; `countries` are
+    `(countryCode, startPointIndex, endPointIndex)`, by default one US section. `progress`
+    lists every `progress_every`-th vertex plus the last, as TomTom leaves out vertices
+    whose time is linear between neighbours. With `legs=2` the points split in two legs sharing the
     middle vertex, like a via-point route.
     """
     n = len(coords)
@@ -112,14 +114,25 @@ def route(
         "summary": summary,
         "legs": [{"summary": summary, "points": lp} for lp in leg_points],
         "sections": [
-            {
-                "startPointIndex": start,
-                "endPointIndex": end,
-                "sectionType": "IMPORTANT_ROAD_STRETCH",
-                "importantRoadStretchIndex": 1,
-                "roadNumbers": [{"text": number}],
-            }
-            for number, start, end in roads
+            *(
+                {
+                    "startPointIndex": start,
+                    "endPointIndex": end,
+                    "sectionType": "COUNTRY",
+                    "countryCode": code,
+                }
+                for code, start, end in (countries or (("USA", 0, n - 1 + (legs == 2)),))
+            ),
+            *(
+                {
+                    "startPointIndex": start,
+                    "endPointIndex": end,
+                    "sectionType": "IMPORTANT_ROAD_STRETCH",
+                    "importantRoadStretchIndex": 1,
+                    "roadNumbers": [{"text": number}],
+                }
+                for number, start, end in roads
+            ),
         ],
         "progress": progress,
     }

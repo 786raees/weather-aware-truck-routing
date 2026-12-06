@@ -44,7 +44,12 @@ weather work.
 
 1. TomTom request (respx-asserted) contains `travelMode=truck`, `vehicleCommercial=true`,
    `vehicleWeight=36287` (80,000 lb → kg via the `units.py` constant), `maxAlternatives=2`,
-   `traffic=false`, `extendedRouteRepresentation=travelTime`, `key` from env.
+   `traffic=false`, `extendedRouteRepresentation=travelTime`, `avoid=borderCrossings`
+   (main and via calls), `sectionType=country`, `key` from env. *Amended in review round 1
+   (QA F1):* a returned route with a non-US country section, no country section, or a
+   vertex outside the lower-48 rectangle is dropped; a via try whose route is dropped counts
+   as a failed try. Live: Brownsville TX → Laredo TX, El Paso TX → San Diego CA and Detroit
+   MI → Buffalo NY return routes with no MEX- or Canadian roads.
 2. Fixture with 3 distinct routes → 200 with routes `A`, `B`, `C` sorted by `duration_s`,
    `coordinates` `[lon, lat]` at 5 dp, `cum_s` same length and non-decreasing, `roads` like
    `["US-287 N", "I-25 N"]`, `notice: null`, `profile.gross_weight_lb == 80000`.

@@ -302,6 +302,18 @@ def test_a_via_point_without_a_route_counts_as_a_failed_try(tomtom: Any) -> None
     assert len(result["routes"]) == 3
 
 
+def test_a_via_route_through_mexico_counts_as_a_failed_try(tomtom: Any) -> None:  # noqa: ANN401
+    through_mexico = body(
+        route(WEST, FAST_S * 1.2, legs=2, countries=(("USA", 0, 200), ("MEX", 200, 1002)))
+    )
+    fake = tomtom(ONE, left=through_mexico, right=EAST_VIA, left_retry=WEST_VIA)
+
+    result = find()
+
+    assert sorted(fake.asked) == ["left", "left_retry", "main", "right"]
+    assert len(result["routes"]) == 3
+
+
 def test_no_route_for_the_trip_itself_is_raised(tomtom: Any) -> None:  # noqa: ANN401
     no_route = httpx.Response(400, json=NO_ROUTE_BODY)
     tomtom(no_route, left=no_route, right=no_route)
@@ -446,6 +458,11 @@ def test_the_retry_is_at_least_twice_as_far_out_at_every_distance() -> None:
         assert retry >= 2 * first - 1e-9, distance_mi
 
 
+# Far enough south that a 1,430 mi route due north still ends inside the lower 48 (49.39 N):
+# routes that leave it are dropped as abroad.
+WIGGLY_LAT0 = 25.0
+
+
 def wiggly_route(length_mi: float, vertices: int) -> list[tuple[float, float]]:
     """A road that bends at several scales, with metre-scale jitter, like TomTom polylines.
 
@@ -455,7 +472,7 @@ def wiggly_route(length_mi: float, vertices: int) -> list[tuple[float, float]]:
     coords = []
     for i in range(vertices):
         mile = length_mi * i / (vertices - 1)
-        lat = LAT0 + mile / MILES_PER_DEGREE_LAT
+        lat = WIGGLY_LAT0 + mile / MILES_PER_DEGREE_LAT
         east = (
             20 * math.sin(mile / 97)
             + 4 * math.sin(mile / 23)
