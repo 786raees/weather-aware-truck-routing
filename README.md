@@ -394,7 +394,10 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
   simplification) of a Denver–Chicago-sized answer is held under 1 s by a `perf` test.
   Server-side `/routes` p50 over the five reference trips was 4.1–4.5 s from this laptop
   (5.1 s before the via calls ran in parallel; NFR-P3 asks for 3 s), almost all of it the
-  main TomTom call.
+  main TomTom call. To measure it, `/routes` sends `Server-Timing: app;dur=<ms>` (server time
+  without the network) and `backend/scripts/measure_routes.py` runs the five trips:
+  `uv run python scripts/measure_routes.py --base-url https://truckwx.vercel.app` against a
+  deployment, or in-process with `TOMTOM_API_KEY` set in the environment.
 
 ## API errors and rate limits
 

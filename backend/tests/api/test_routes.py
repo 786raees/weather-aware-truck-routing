@@ -82,6 +82,16 @@ def test_three_routes_with_profile_and_attribution(
     assert result["attribution"] == "Routing © TomTom"
 
 
+def test_server_time_is_reported_for_nfr_p3(client: Client, respx_mock: respx.MockRouter) -> None:
+    respx_mock.get(url__regex=URL_PATTERN).respond(200, json=THREE_ROUTES)
+
+    response = post(client, trip())
+
+    name, duration = response["Server-Timing"].split(";dur=")
+    assert name == "app"
+    assert 0 <= int(duration) < 60_000
+
+
 def test_fewer_routes_notice_reaches_the_client(
     client: Client, respx_mock: respx.MockRouter
 ) -> None:

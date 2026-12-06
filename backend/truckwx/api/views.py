@@ -1,3 +1,5 @@
+import time
+
 from django.conf import settings
 from django.http import HttpRequest, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
@@ -58,16 +60,21 @@ def places(request: Request) -> Response:
 @throttle_classes([RoutesThrottle])
 def routes(request: Request) -> Response:
     """Up to 3 distinct truck routes, A/B/C by travel time (ARCHITECTURE §3.3). Never cached."""
+    started = time.perf_counter()
     query = RoutesRequest(data=request.data)
     query.is_valid(raise_exception=True)
     origin, destination = query.validated_data["origin"], query.validated_data["destination"]
     body = routes_service.find_routes(
         (origin["lon"], origin["lat"]), (destination["lon"], destination["lat"]), Deadline()
     )
+    elapsed_ms = (time.perf_counter() - started) * 1000
     return Response(
         {
             **body,
             "profile": {"mode": "truck", "gross_weight_lb": TRUCK_GROSS_LB},
             "attribution": routes_service.ATTRIBUTION,
-        }
+        },
+        # Server time without the network, so NFR-P3 can be measured from anywhere
+        # (scripts/measure_routes.py).
+        headers={"Server-Timing": f"app;dur={elapsed_ms:.0f}"},
     )
