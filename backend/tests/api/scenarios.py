@@ -28,6 +28,7 @@ import respx
 from tests.clients.open_meteo_data import FORECAST_URL, RECORDED, form
 from tests.clients.tomtom_data import NO_ROUTE_BODY, URL_PATTERN, body, route
 from tests.domain.routes import MILES_PER_DEGREE_LAT
+from truckwx.domain.thresholds import DEFAULT_INTERVAL_MI
 from truckwx.services import routes as routes_service
 
 # The frozen "now" of every scenario: 30 min before the 08:00 CST departure. The recorded
@@ -36,7 +37,7 @@ NOW: Final = datetime(2026, 12, 8, 13, 30, tzinfo=UTC)
 DEPARTURE: Final = "2026-12-08T08:00:00-06:00"
 TIMEZONE: Final = "America/Chicago"
 LOAD_LB: Final = 42_000
-INTERVAL_MI: Final = 25
+INTERVAL_MI: Final = DEFAULT_INTERVAL_MI
 STEP_MI: Final = 0.5  # vertex spacing before simplification
 # Real roads are not straight: a gentle sideways wave keeps a realistic vertex count after
 # the 30 m simplification.

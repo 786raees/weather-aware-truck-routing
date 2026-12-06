@@ -12,8 +12,8 @@ out the network between this machine and the server.
     # checkpoints no earlier search touched within 30 min is cold.
     uv run python scripts/measure_assessments.py --base-url https://truckwx.vercel.app
 
-Each run makes 4-5 TomTom calls and, cold, about 90 Open-Meteo calls for the 25 mi
-checkpoints plus about 200 for the 10 mi ones. Runs start a minute apart so the free
+Each run makes 4-5 TomTom calls and, cold, about 90 Open-Meteo calls for the default
+checkpoints plus about 200 for the finest interval. Runs start a minute apart so the free
 tier's 600 calls a minute are never reached. The key is never printed.
 """
 
@@ -31,13 +31,16 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from measure_routes import server_ms
+
+from truckwx.domain.thresholds import CHECKPOINT_INTERVALS_MI, DEFAULT_INTERVAL_MI
 
 ORIGIN = {"lat": 32.7767, "lon": -96.7970, "label": "Dallas, TX"}
 DESTINATION = {"lat": 39.7392, "lon": -104.9903, "label": "Denver, CO"}
 TIMEZONE = "America/Chicago"
 LOAD_LB, NEW_LOAD_LB = 42_000, 20_000
-INTERVAL_MI, NEW_INTERVAL_MI = 25, 10
+INTERVAL_MI, NEW_INTERVAL_MI = DEFAULT_INTERVAL_MI, min(CHECKPOINT_INTERVALS_MI)
 RUN_SPACING_S = 65.0
 
 # (path, body) -> (status, Server-Timing header, body)
@@ -64,7 +67,6 @@ def remote(base_url: str) -> tuple[PathPost, Callable[[], None]]:
 def in_process() -> tuple[PathPost, Callable[[], None]]:
     if not os.environ.get("TOMTOM_API_KEY"):
         sys.exit("Set TOMTOM_API_KEY in the environment, or pass --base-url.")
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "tests.settings")
     import django
 
@@ -105,7 +107,10 @@ def main() -> None:
     args = parser.parse_args()
     post, empty_cache = remote(args.base_url) if args.base_url else in_process()
     rows = []
-    print("| Run | /routes (s) | /assessments cold (s) | load change (s) | interval 25->10 (s) |")
+    print(
+        "| Run | /routes (s) | /assessments cold (s) | load change (s) |"
+        f" interval {INTERVAL_MI}->{NEW_INTERVAL_MI} (s) |"
+    )
     print("|---|---|---|---|---|")
     for run in range(args.runs):
         if run:
