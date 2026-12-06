@@ -2,6 +2,7 @@
 
 | | |
 |---|---|
+| Status | Done — merged to main in d1f99bb |
 | Branch | `story/STORY-03-domain-risk` |
 | Depends on | STORY-01 |
 | External prerequisites | None |

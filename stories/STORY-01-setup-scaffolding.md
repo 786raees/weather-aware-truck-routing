@@ -2,6 +2,7 @@
 
 | | |
 |---|---|
+| Status | Done — merged to main in 24354bb |
 | Branch | `story/STORY-01-setup-scaffolding` |
 | Depends on | — |
 | External prerequisites | None (no API keys needed) |

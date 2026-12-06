@@ -2,6 +2,7 @@
 
 | | |
 |---|---|
+| Status | Done — merged to main in 88bed05 |
 | Branch | `story/STORY-04-domain-route-math` |
 | Depends on | STORY-03 |
 | External prerequisites | None |
