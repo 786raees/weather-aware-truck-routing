@@ -144,3 +144,23 @@ def test_retry_after_is_never_below_one_second_for_an_upstream_limit() -> None:
     error = assert_error(response, 503, "upstream_quota_exhausted")
     assert error["details"]["retry_after_s"] == 1
     assert response["Retry-After"] == "1"
+
+
+@pytest.mark.parametrize(
+    ("exc", "message"),
+    [
+        # PRD FR-24 (and FR-01 for place search): the words the user sees.
+        (exceptions.Throttled(wait=37), "Too many searches. Try again in 37 s."),
+        (UpstreamRateLimited("weather", 42), "Too many searches. Try again in 42 s."),
+        (UpstreamUnavailable("geocoding"), "Place search is unavailable. Try again."),
+        (UpstreamTimeout("geocoding"), "Place search is unavailable. Try again."),
+        (UpstreamUnavailable("routing"), "Route service is unavailable. Try again."),
+        (UpstreamTimeout("routing"), "Route service is unavailable. Try again."),
+        (NoRouteFound("routing"), "No drivable route between these places."),
+        (SamePlace(), "Origin and destination are the same place."),
+    ],
+)
+def test_messages_use_the_prd_wording(exc: Exception, message: str) -> None:
+    response = raising(exc)
+
+    assert response.data["error"]["message"] == message

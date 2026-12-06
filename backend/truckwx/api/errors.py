@@ -54,6 +54,11 @@ def error_response(
     return Response({"error": error}, status=status_code, headers=headers)
 
 
+def _too_many(wait_s: int) -> str:
+    """FR-24 gives ours and the upstream's rate limit the same message."""
+    return f"Too many searches. Try again in {wait_s} s."
+
+
 def _upstream_response(exc: UpstreamError) -> Response:
     if isinstance(exc, NoRouteFound):
         return error_response(422, "no_route", "No drivable route between these places.")
@@ -63,7 +68,7 @@ def _upstream_response(exc: UpstreamError) -> Response:
         return error_response(
             504,
             "upstream_timeout",
-            f"{service} did not answer in time. Try again.",
+            f"{service} is unavailable. Try again.",  # FR-24: same words as a failure
             {"upstream": exc.upstream},
         )
     if isinstance(exc, UpstreamRateLimited):
@@ -74,7 +79,7 @@ def _upstream_response(exc: UpstreamError) -> Response:
         return error_response(
             503,
             "upstream_quota_exhausted",
-            f"{service} is over its usage limit. Try again in {wait} s.",
+            _too_many(wait),
             {"upstream": exc.upstream, "retry_after_s": wait},
             {"Retry-After": str(wait)},
         )
@@ -99,7 +104,7 @@ def _api_response(exc: exceptions.APIException, response: Response) -> Response:
         return error_response(
             429,
             "rate_limited",
-            f"Too many requests. Try again in {wait} s.",
+            _too_many(wait),
             {"retry_after_s": wait},
             headers,
         )
