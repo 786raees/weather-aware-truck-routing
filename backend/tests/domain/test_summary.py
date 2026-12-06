@@ -241,3 +241,11 @@ def test_shown_pct(share: float, pct: float) -> None:
 def test_shown_pct_is_zero_or_full_only_when_exact(share: float) -> None:
     assert (shown_pct(share) == 0) == (share == 0)
     assert (shown_pct(share) == 100) == (share == 1)
+
+
+def test_a_tiny_unknown_share_of_a_long_route_shows_as_a_tenth() -> None:
+    # 0.001 of 3,000 mi rounds to 0 at six decimals, but it is not zero miles.
+    s = summary(low=2999.999, unknown=0.001)
+    assert s.unknown_share == 0
+    assert s.unknown_pct == 0.1
+    assert s.unknown_pct_whole == 0

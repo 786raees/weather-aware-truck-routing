@@ -119,12 +119,17 @@ class RouteSummary:
 
     @property
     def unknown_share(self) -> float:
+        """UNKNOWN share at SHARE_DECIMALS, only for the low-confidence bound.
+
+        Rounding keeps floating-point error from crossing the bound; it is not used for
+        shown shares, where 0.001 mi of 3,000 mi would round to zero.
+        """
         return round_half_up(self.unknown_mi / self.length_mi, SHARE_DECIMALS)
 
     @property
     def unknown_pct(self) -> float:
         """UNKNOWN miles as a percentage, as compared and shown (see shown_pct)."""
-        return shown_pct(self.unknown_share)
+        return shown_pct(self.unknown_mi / self.length_mi)
 
     @property
     def unknown_pct_whole(self) -> int:
@@ -133,7 +138,7 @@ class RouteSummary:
         It can read 0 or 100 when the share is not exactly that; the explanation then
         shows `unknown_pct` with one decimal instead.
         """
-        return int(round_half_up(100 * self.unknown_share))
+        return int(round_half_up(100 * self.unknown_mi / self.length_mi))
 
     @property
     def duration_min(self) -> int:
