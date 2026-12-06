@@ -5,6 +5,7 @@ hour and 10,000 a day per IP; a chunk is sent only when every window stays under
 times the caller's threshold, so the API is never the one to refuse us.
 """
 
+import math
 import threading
 import time
 from typing import Final
@@ -51,3 +52,20 @@ def reserve(calls: int, threshold: float) -> bool:
         for key, (seconds, _) in keys.items():
             cache.set(key, spent.get(key, 0) + calls, timeout=seconds)
     return True
+
+
+def wait_s(calls: int, threshold: float) -> int:
+    """Seconds until every window too full for `calls` at `threshold` has rolled over.
+
+    When none is (the upstream itself answered 429), the minute window's rollover: the free
+    tier's tightest limit is per minute.
+    """
+    now = time.time()
+    spent = cache.get_many([_key(name, seconds, now) for name, (seconds, _) in WINDOWS.items()])
+    full = [
+        seconds
+        for name, (seconds, limit) in WINDOWS.items()
+        if not settings.OPEN_METEO_API_KEY
+        and spent.get(_key(name, seconds, now), 0) + calls > limit * threshold
+    ]
+    return max(math.ceil(seconds - now % seconds) for seconds in full or [SECONDS_PER_MINUTE])
