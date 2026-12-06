@@ -2,6 +2,7 @@
 
 | | |
 |---|---|
+| Status | Done — merged to main in 3530b5b |
 | Branch | `story/STORY-09-assessments-api` |
 | Depends on | STORY-05, STORY-06, STORY-08 |
 | External prerequisites | None for AC 1–12 (fake routing + recorded Open-Meteo fixtures). AC 13 needs `TOMTOM_API_KEY`. |
@@ -93,9 +94,30 @@ a new load or interval never calls the routing API.
 
   p50: cold `/assessments` 1.17 s (target 1.5 s), load change 0.03 s (target 1 s),
   interval change 1.13 s (target 3 s), `/routes` + cold `/assessments` 3.99 s (NFR-P4's 6 s
-  also covers `/heatmap`, which runs alongside). No checkpoint was UNKNOWN. The same run on
-  the deployed app waits for the merge: only `main` deploys, and the deployment has no
-  `/routes` before STORY-08 is merged.
+  also covers `/heatmap`, which runs alongside). No checkpoint was UNKNOWN.
+
+- AC 13, production run (2026-12-07, after the merge to `main` and the green deploy):
+  `uv run python scripts/measure_assessments.py --base-url https://truckwx.vercel.app`,
+  Dallas → Denver at 25 mi, fresh departures, runs 65 s apart. Server time (`Server-Timing`):
+
+  | Run | /routes | /assessments cold | load change | interval 25 → 10 |
+  |---|---|---|---|---|
+  | 1 | 2.75 s (3 routes) | 0.21 s (0 UNKNOWN) | 0.02 s | 0.64 s |
+  | 2 | 2.78 s (3 routes) | 0.02 s (0 UNKNOWN) | 0.02 s | 0.04 s |
+  | 3 | 2.75 s (3 routes) | 0.02 s (0 UNKNOWN) | 0.02 s | 0.04 s |
+  | 4 | 2.75 s (3 routes) | 0.02 s (0 UNKNOWN) | 0.07 s | 0.04 s |
+  | 5 | 2.75 s (3 routes) | 0.02 s (0 UNKNOWN) | 0.02 s | 0.04 s |
+
+  p50: `/routes` 2.75 s, `/assessments` 0.02 s, load change 0.02 s (target 1 s), interval
+  change 0.04 s (target 3 s); `/routes` + `/assessments` 2.77 s against NFR-P4's 6 s (which
+  also covers `/heatmap`, not measured here). Targets met, but read the numbers with care:
+  the weather cache is per instance and cannot be emptied from outside, so only run 1 could
+  have been cold, and even it was not clearly so. Its 0.21 s is far below the 1.1-1.8 s of
+  the local cold runs, so the instance probably already held the Dallas → Denver checkpoints
+  from earlier traffic, and run 1's 0.64 s interval change is the only sign of real
+  Open-Meteo fetches. Runs 2-5 are warm. This table shows the deployed app meets the
+  targets warm and that the routing call dominates; the cold figure that counts is the local
+  one above. Round trip from this machine was not measured, only server time.
 
 ## Design acceptance
 
