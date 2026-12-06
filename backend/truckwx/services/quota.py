@@ -21,6 +21,9 @@ _lock = threading.Lock()  # check-then-add across three counters must be one ste
 
 
 def _key(name: str, seconds: int, now: float) -> str:
+    # Fixed windows: a burst across a boundary can pass twice a window's share (1,080 calls
+    # around a minute mark); the worst outcome is an upstream 429, which only makes that
+    # chunk's points Failure("quota"), so a sliding window is not worth the extra state.
     return f"quota:om:{name}:{int(now // seconds)}"
 
 
