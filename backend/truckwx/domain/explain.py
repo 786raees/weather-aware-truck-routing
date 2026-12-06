@@ -5,16 +5,21 @@ route cards (miles 0.1, average risk 0.01, whole minutes), so a sentence and a c
 disagree. Times are shown in the trip's zone, which the caller passes in.
 """
 
+import math
 import string
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, tzinfo
+from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal
 from typing import Final
 
+from truckwx.domain.classify import classify_rain, classify_snow, classify_wind
 from truckwx.domain.eta import require_aware
+from truckwx.domain.forecast import SlotWeather
 from truckwx.domain.recommend import DecidingKey, Recommendation, State
-from truckwx.domain.risk import RiskLevel
-from truckwx.domain.summary import Place, RouteSummary, round_mi, shown_mi
+from truckwx.domain.risk import Classification, Driver, RiskLevel, UnknownReason
+from truckwx.domain.summary import Place, RouteSummary, round_half_up, round_mi, shown_mi
+from truckwx.domain.thresholds import PRECIP_DECIMALS, WIND_DECIMALS
 from truckwx.domain.units import MINUTES_PER_HOUR
 
 # Routes are labelled A, B, C, ... in the order they are given.
@@ -40,6 +45,11 @@ _MILES_KEYS: Final = {
     DecidingKey.HIGH: RiskLevel.HIGH,
 }
 _WEEKDAYS: Final = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+UNKNOWN_TEXT: Final = {
+    UnknownReason.FORECAST_UNAVAILABLE: "Forecast unavailable",
+    UnknownReason.BEYOND_FORECAST_RANGE: "Beyond forecast range",
+}
+UNITS: Final = {Driver.WIND: "mph", Driver.RAIN: "in/hr", Driver.SNOW: "in/hr"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -208,3 +218,80 @@ class _Text:
             f"{self._route(self.winner)} has {_pct(won.unknown_pct)}% of miles without "
             f"forecast ({self._route(best)}: {_pct(other.unknown_pct)}%)."
         ]
+
+
+@dataclass(frozen=True, slots=True)
+class ShownWeather:
+    """A checkpoint's forecast values as the API shows them; None when missing."""
+
+    wind_mph: float | None
+    gust_mph: float | None
+    rain_in_hr: float | None
+    snow_in_hr: float | None
+
+    def value(self, driver: Driver) -> float | None:
+        return {
+            Driver.WIND: self.wind_mph,
+            Driver.RAIN: self.rain_in_hr,
+            Driver.SNOW: self.snow_in_hr,
+        }[driver]
+
+
+NO_WEATHER: Final = ShownWeather(None, None, None, None)
+
+
+def shown_value(
+    value: float, decimals: int, level_of: Callable[[float], RiskLevel | None]
+) -> float | None:
+    """`value` at `decimals`, never showing a number of another band than its level.
+
+    Half up as usual; but 54.96 mph is Severe, so it shows as 54.9, not 55.0 (No Travel),
+    and 1.004 in/hr of rain is No Travel (strictly above 1.00), so it shows as 1.01.
+    """
+    if not math.isfinite(value):
+        return None
+    exact, step = Decimal(repr(value)), Decimal(1).scaleb(-decimals)
+    level = level_of(value)
+    half_up = float(exact.quantize(step, rounding=ROUND_HALF_UP))
+    if level_of(half_up) == level:
+        return half_up
+    down = float(exact.quantize(step, rounding=ROUND_FLOOR))
+    return down if level_of(down) == level else float(exact.quantize(step, rounding=ROUND_CEILING))
+
+
+def shown_weather(slot: SlotWeather, load_lb: int) -> ShownWeather:
+    """The slot's forecast at display precision, each value inside its own risk band."""
+    gust = round_half_up(slot.gust_mph, WIND_DECIMALS) if math.isfinite(slot.gust_mph) else None
+    return ShownWeather(
+        wind_mph=shown_value(slot.wind_mph, WIND_DECIMALS, lambda v: classify_wind(v, load_lb)[0]),
+        gust_mph=gust,
+        rain_in_hr=shown_value(slot.rain_in_hr, PRECIP_DECIMALS, classify_rain),
+        snow_in_hr=shown_value(slot.snow_in_hr, PRECIP_DECIMALS, classify_snow),
+    )
+
+
+def _value(number: float) -> str:
+    # The shown value without trailing zeros: 47.0 mph reads "47 mph", 0.30 in/hr "0.3".
+    return f"{number:f}".rstrip("0").rstrip(".")
+
+
+def driver_text(risk: Classification, weather: ShownWeather, load_lb: int) -> str:
+    """What set a checkpoint's level (FR-10), with the shown values.
+
+    "Wind 47.2 mph with 42,000 lb load → No Travel (load rule)"; an UNKNOWN checkpoint gets
+    its reason ("Forecast unavailable").
+    """
+    if risk.level is None:
+        assert risk.unknown_reason is not None  # Classification guarantees it
+        return UNKNOWN_TEXT[risk.unknown_reason]
+    parts = []
+    for driver in risk.drivers:
+        value = weather.value(driver)
+        assert value is not None  # a variable that set the level has a value
+        part = f"{driver} {_value(value)} {UNITS[driver]}"
+        if driver is Driver.WIND and risk.wind_load_escalated:
+            part += f" with {load_lb:,} lb load"
+        parts.append(part)
+    causes = ", ".join(parts[:-1]) + " and " + parts[-1] if len(parts) > 1 else parts[0]
+    rule = " (load rule)" if risk.load_escalated else ""
+    return f"{causes[0].upper()}{causes[1:]} → {LEVEL_NAMES[risk.level]}{rule}"
