@@ -28,6 +28,7 @@ jobs:
       - run: uv run ruff check --config pyproject.toml . ../api
       - run: uv run mypy truckwx/domain
       - run: uv run pytest --cov
+      - run: uv run pytest -m perf
       - name: Vercel requirements match the lock
         # api/requirements.txt is what the Vercel function installs; it must not drift.
         run: |

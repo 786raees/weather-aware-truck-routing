@@ -37,7 +37,10 @@ strict = true
 DJANGO_SETTINGS_MODULE = "tests.settings"
 pythonpath = ["."]
 testpaths = ["tests"]
-addopts = "--strict-markers"
+# Timing tests fail on a busy shared machine, so the default run leaves them out; CI runs
+# them as their own step with `pytest -m perf`.
+addopts = "--strict-markers -m 'not perf'"
+markers = ["perf: wall-clock timing budget, run in CI with `pytest -m perf`"]
 
 [tool.coverage.run]
 branch = true

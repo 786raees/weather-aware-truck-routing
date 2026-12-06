@@ -111,6 +111,7 @@ def test_provider_length_one_percent_longer_scales_the_mile_markers() -> None:
     assert mid.lat == pytest.approx(expected_lat, abs=1e-6)
 
 
+@pytest.mark.perf
 def test_sampling_three_long_routes_is_fast() -> None:
     routes = [straight_route(1500.0, vertices=10_000, lon=-100.0 + i) for i in range(3)]
     departure = DEPARTURE + timedelta(hours=1)

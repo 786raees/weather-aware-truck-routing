@@ -138,6 +138,7 @@ uv run ruff format --check --config pyproject.toml . ../api
 uv run ruff check --config pyproject.toml . ../api   # ../api: the Vercel entry
 uv run mypy truckwx/domain
 uv run pytest --cov           # 100% branch coverage enforced on truckwx/domain
+uv run pytest -m perf         # timing budgets (left out of the default run; CI runs them)
 
 cd frontend
 npm run typecheck
