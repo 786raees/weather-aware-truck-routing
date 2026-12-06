@@ -1,12 +1,15 @@
 import gzip
 import json
 import logging
-from collections.abc import Iterator
+import threading
+import time
+from typing import Any
 
 import httpx
 import pytest
 import respx
 
+from tests.drip_server import BODY_FOREVER, HEADERS_FOREVER, drip_server
 from truckwx.clients import http
 from truckwx.clients.errors import UpstreamRateLimited, UpstreamTimeout, UpstreamUnavailable
 from truckwx.services.deadline import Deadline, SearchDeadlineExceeded
@@ -192,48 +195,48 @@ def test_request_urls_stay_out_of_info_logs(
     assert "upstream.test" not in caplog.text
 
 
-class Drip(httpx.SyncByteStream):
-    """A body that sends one byte every 3 s on a fake clock, for up to 10 minutes."""
-
-    def __init__(self, now: list[float]) -> None:
-        self.now = now
-
-    def __iter__(self) -> Iterator[bytes]:
-        for _ in range(200):
-            self.now[0] += 3.0  # under any read timeout, so httpx alone would never stop it
-            yield b" "
-
-
-def test_a_dripping_body_times_out_within_the_attempt_cap(respx_mock: respx.MockRouter) -> None:
-    now = [0.0]
-    route = respx_mock.get(URL).mock(side_effect=lambda r: httpx.Response(200, stream=Drip(now)))
-
-    with pytest.raises(UpstreamTimeout):
-        http.request(
-            http.make_client(),
-            "GET",
-            URL,
-            upstream="geocoding",
-            deadline=Deadline(25, clock=lambda: now[0]),
-            attempt_timeout_s=4,
-        )
-    assert route.call_count == 2
-    assert now[0] <= 2 * (4 + 3)  # each attempt stopped within one chunk of its 4 s
-
-
-def test_a_dripping_body_cannot_outlast_the_search_deadline(
-    respx_mock: respx.MockRouter,
-) -> None:
-    now = [0.0]
-    respx_mock.get(URL).mock(side_effect=lambda r: httpx.Response(200, stream=Drip(now)))
-
-    with pytest.raises(SearchDeadlineExceeded):
-        send(Deadline(25, clock=lambda: now[0]))
-    assert now[0] <= 25 + 3
-
-
 def test_a_compressed_body_is_decoded(respx_mock: respx.MockRouter) -> None:
     body = gzip.compress(json.dumps({"ok": True}).encode())
     respx_mock.get(URL).respond(200, content=body, headers={"Content-Encoding": "gzip"})
 
     assert send().json() == {"ok": True}
+
+
+MARGIN_S = 0.5  # scheduling slack on a busy machine; a drip without the limit runs forever
+
+
+def timed(url: str, deadline: Deadline, **kwargs: Any) -> tuple[type[Exception], float]:  # noqa: ANN401
+    """Call a real server; return the exception type raised and the wall-clock seconds."""
+    start = time.monotonic()
+    with pytest.raises(Exception) as info:
+        http.request(
+            http.make_client(), "GET", url, upstream="weather", deadline=deadline, **kwargs
+        )
+    return info.type, time.monotonic() - start
+
+
+@pytest.mark.parametrize(
+    "server", [HEADERS_FOREVER, BODY_FOREVER], ids=["dripping-headers", "dripping-body"]
+)
+def test_a_dripping_server_is_cut_off_at_the_deadline(server: tuple[bytes, bytes]) -> None:
+    threads_before = threading.active_count()
+    with drip_server(*server) as url:
+        raised, elapsed = timed(url, Deadline(1.0))
+
+    assert raised is SearchDeadlineExceeded  # the request's own budget ran out
+    assert 1.0 <= elapsed < 1.0 + MARGIN_S
+    assert threading.active_count() == threads_before  # the client started no threads
+
+
+@pytest.mark.parametrize(
+    "server", [HEADERS_FOREVER, BODY_FOREVER], ids=["dripping-headers", "dripping-body"]
+)
+def test_each_attempt_is_cut_off_at_its_own_cap(
+    server: tuple[bytes, bytes], sleeps: list[float]
+) -> None:
+    with drip_server(*server) as url:
+        raised, elapsed = timed(url, Deadline(5.0), attempt_timeout_s=0.4)
+
+    assert raised is UpstreamTimeout  # two capped attempts, deadline not spent
+    assert len(sleeps) == 1  # one retry
+    assert 0.8 <= elapsed < 0.8 + MARGIN_S

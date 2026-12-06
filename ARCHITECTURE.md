@@ -316,9 +316,11 @@ A test greps for this (`tests/domain/test_purity.py`).
 All clients use one factory in `clients/http.py`:
 - `httpx.Client(timeout=httpx.Timeout(connect=5, read=min(15, deadline.remaining()), write=5, pool=2))`;
 - HTTP/1.1 keep-alive, with one shared client per upstream per process;
-- the whole attempt, not only each read, is bounded: the body is streamed and the deadline
-  checked per chunk, because httpx restarts the read timeout with every chunk and an
-  upstream dripping a byte every few seconds would otherwise never time out (NFR-P6);
+- the whole attempt, not only each read, is bounded on the wall clock: the client's httpcore
+  network backend caps every connect, TLS handshake, read and write to what is left of the
+  attempt, because httpx restarts its timeout with every read and an upstream dripping its
+  headers or body a byte at a time would otherwise never time out (NFR-P6). No thread is
+  started; tests run it against a real local socket that drips;
 - **one retry**, and only for a timeout, 5xx or 429 (rule.md §8):
   - backoff `0.4 s × jitter`;
   - a 429 is retried only when `Retry-After` ≤ 2 s and the deadline allows it.

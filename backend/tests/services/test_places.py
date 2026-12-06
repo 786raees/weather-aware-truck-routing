@@ -1,6 +1,5 @@
 import hashlib
 import time
-from collections.abc import Iterator
 
 import httpx
 import pytest
@@ -8,6 +7,7 @@ import respx
 from pytest_django.fixtures import Settings
 
 from tests.clients.geoapify_data import AUTOCOMPLETE_URL, DALLAS_ID, KEY, load
+from tests.drip_server import BODY_FOREVER, HEADERS_FOREVER, drip_server
 from truckwx.clients.errors import UpstreamTimeout, UpstreamUnavailable
 from truckwx.services import places
 from truckwx.services.deadline import PLACES_DEADLINE_S, Deadline
@@ -201,24 +201,18 @@ def test_a_spent_places_deadline_is_a_geocoding_timeout_too(
     assert info.value.upstream == "geocoding"
 
 
-class Drip(httpx.SyncByteStream):
-    """A body that sends one byte every 3 s on a fake clock; each read alone is quick."""
+@pytest.mark.parametrize(
+    "server", [HEADERS_FOREVER, BODY_FOREVER], ids=["dripping-headers", "dripping-body"]
+)
+def test_a_dripping_geocoder_is_cut_off_at_the_places_deadline(
+    settings: Settings, server: tuple[bytes, bytes]
+) -> None:
+    with drip_server(*server) as url:
+        settings.GEOAPIFY_BASE_URL = url  # the shared client, a real socket, the wall clock
+        start = time.monotonic()
+        with pytest.raises(UpstreamTimeout) as info:
+            places.search("dall", Deadline(1.0))
+        elapsed = time.monotonic() - start
 
-    def __init__(self, now: list[float]) -> None:
-        self.now = now
-
-    def __iter__(self) -> Iterator[bytes]:
-        for _ in range(200):
-            self.now[0] += 3.0
-            yield b" "
-
-
-def test_a_dripping_upstream_is_a_geocoding_timeout(respx_mock: respx.MockRouter) -> None:
-    now = [0.0]
-    respx_mock.get(AUTOCOMPLETE_URL).mock(
-        side_effect=lambda request: httpx.Response(200, stream=Drip(now))
-    )
-
-    with pytest.raises(UpstreamTimeout):
-        places.search("dall", Deadline(PLACES_DEADLINE_S, clock=lambda: now[0]))
-    assert now[0] <= PLACES_DEADLINE_S + 3  # within one chunk of the places budget
+    assert info.value.upstream == "geocoding"
+    assert 1.0 <= elapsed < 1.5
