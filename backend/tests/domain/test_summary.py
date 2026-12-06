@@ -254,3 +254,10 @@ def test_a_tiny_unknown_share_of_a_long_route_shows_as_a_tenth() -> None:
     # 0.001 of 3,000 mi is 0.00003%, but it is not zero miles.
     s = summary(low=2999.999, unknown=0.001)
     assert s.unknown_pct == 0.1
+
+
+def test_avg_risk_rounds_an_exact_half_up() -> None:
+    # 12.5 of 100 known miles Moderate: 0.125 exactly, which round() would send to 0.12.
+    s = route([M, L, L, L, L])
+    assert s.miles_by_level[M] == 12.5
+    assert s.avg_risk == 0.13

@@ -535,3 +535,10 @@ def test_coverage_names_the_higher_ranked_route_on_a_shown_tie(
     assert recommendation.order == (1, 2, 0)
     result = explain([a, b, c], recommendation, INTERVAL_MI, LOAD_LB, TZ)
     assert result.reasons[-1] == "Route B has 5% of miles without forecast (Route C: 2%)."
+
+
+def test_the_average_risk_reason_shows_the_half_rounded_up() -> None:
+    a = route([M, L, L, L, L])
+    b = route([L] * 5)
+    result = explain([a, b], recommend([a, b]), INTERVAL_MI, LOAD_LB, TZ)
+    assert result.reasons[0].startswith("Route A has an average risk of 0.13 against 0.00 ")
