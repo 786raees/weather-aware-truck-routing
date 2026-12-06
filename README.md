@@ -340,14 +340,18 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
   within 0.1 mi of the other (both are sampled every 0.1 mi); the slower one is dropped.
   The survivors are labelled A, B, C by ascending travel time, each with the two road
   numbers it uses for the most miles, in driving order (`["US-287 N", "I-25 N"]`).
-- **Via-point fallback (A-17).** While fewer than 3 remain, a via-point is placed left,
-  then right, of the origin–destination midpoint, offset by 12% of the straight-line
-  distance (at least 40 mi, at most 150 mi), and TomTom is asked for one route through it.
-  A side whose route is dropped (or that has no route) is tried once more, 25/12 as far
-  out (25% of the distance for trips of 333–1,250 mi). That is at most 5 TomTom calls per
-  search, and calls stop as soon as 3 routes are found. If fewer than 3 remain, the
-  response carries `notice: {"code": "fewer_routes", "message": "Only 2 distinct routes
-  exist between these places."}`; a duplicate is never shown to fill the count.
+- **Via-point fallback (A-17), run speculatively (ARCHITECTURE ADR-13).** Alongside the
+  main call, two calls ask TomTom for one route each through a via-point left and right of
+  the origin–destination midpoint, offset by 12% of the straight-line distance (at least
+  40 mi, at most 150 mi). The main call's routes are preferred; via routes only fill a gap,
+  and when the main call alone gives 3 the via answers are not waited for and are
+  dropped. If still short, each side whose via route was dropped (or that had no route) is
+  retried once at 25% of the distance (at least 80 mi, at most 300 mi: twice the first
+  try's bounds, so the retry is always at least twice as far out), both sides in parallel.
+  That is at most 5 TomTom calls per search. A via call that fails (timeout, 5xx, 429)
+  only fails the search if its route was needed. If fewer than 3 remain, the response
+  carries `notice: {"code": "fewer_routes", "message": "Only 2 distinct routes exist
+  between these places."}`; a duplicate is never shown to fill the count.
 - **Payload.** Each route is simplified with Ramer-Douglas-Peucker at 30 m, keeping each
   kept vertex's time; coordinates are `[lon, lat]` at 5 decimals. On the five reference
   trips a route had 280 (374 mi) to 1,423 (1,020 mi) vertices, and a three-route response
@@ -366,9 +370,11 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
 - **Key.** `TOMTOM_API_KEY`, backend only. TomTom takes it in the query string, so it is
   kept out of logs the same way as the Geoapify key, and tests check it never reaches a
   response or a log line.
-- **Limits** (ARCHITECTURE ADR-01): the free tier allows 20,000 routing requests a month and
-  5 requests a second, no card. A search costs 1 to 5 calls (most cost 1). Our own
-  per-IP limit for `/routes` is 30 per 10 minutes.
+- **Limits** (TomTom pricing and QPS pages, checked 2026-12-06): the free tier allows
+  20,000 Routing requests a month (about 666 a day) and 5 requests a second, no card. A
+  search costs 3 calls (main + two speculative via-points), or up to 5 when retries run,
+  so the free tier covers about 220 searches a day. Our own per-IP limit for `/routes` is
+  30 per 10 minutes.
 - **Terms.** Our reading of TomTom's terms (§11.4): results may not be cached on a server to
   serve several users. So nothing caches routes on the server: two identical searches make
   two TomTom calls. The browser keeps the route set it was given and sends it back for
@@ -377,10 +383,12 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
   never recorded results. Attribution: "Routing © TomTom" (`attribution` in the response).
 - **Latency** (measured 2026-12-06 from a laptop outside the US). TomTom takes about 2.3 s
   to compute a 700–1,000 mi truck request with two alternatives (a summary-only request),
-  and sending the geometry adds about 1 s from here; a via-point call takes 1.5–2.5 s.
-  Our processing of three such routes (filtering, simplification) adds about 0.5 s, and a
-  `perf` test holds it under 1 s. Server-side `/routes` p50 over the five reference trips
-  was 5.1 s from this laptop (NFR-P3 asks for 3 s), almost all of it TomTom's answer.
+  and sending the geometry adds about 1 s from here; a via-point call takes 1–2.5 s and
+  now runs alongside the main call. Our processing (decoding, overlap checks,
+  simplification) of a Denver–Chicago-sized answer is held under 1 s by a `perf` test.
+  Server-side `/routes` p50 over the five reference trips was 4.1–4.5 s from this laptop
+  (5.1 s before the via calls ran in parallel; NFR-P3 asks for 3 s), almost all of it the
+  main TomTom call.
 
 ## API errors and rate limits
 
