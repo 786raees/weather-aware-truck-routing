@@ -36,6 +36,7 @@ function fakeApp(overrides = {}) {
   return createServer((req, res) => {
     const handler = routes[req.url];
     if (handler) return handler(req, res);
+    if (req.url.startsWith('/assets/')) return send(res, 404, 'text/plain', 'Not Found');
     if (req.url.startsWith('/api/')) {
       const error = { error: { code: 'not_found', message: 'No API endpoint at this path.' } };
       return send(res, 404, 'application/json', JSON.stringify(error));
@@ -67,6 +68,7 @@ describe('smoke-deploy', () => {
       'spa-fallback',
       'health',
       'api-error-shape',
+      'missing-asset',
       'hashed-asset',
     ]);
     expect(failures(results)).toEqual([]);
@@ -112,7 +114,33 @@ describe('smoke-deploy', () => {
       res.writeHead(404, { 'content-type': 'text/html' }).end('<h1>Page not found</h1>');
     const results = await smoke(await start({ '/api/v1/does-not-exist-api': debugPage }));
 
-    expect(failures(results)).toEqual([['api-error-shape', 'no "error" object']]);
+    expect(failures(results)).toEqual([['api-error-shape', 'not JSON']]);
+  });
+
+  test('an API error that is not served as JSON fails', async () => {
+    const error = JSON.stringify({ error: { code: 'not_found', message: 'No API endpoint.' } });
+    const asText = (req, res) => res.writeHead(404, { 'content-type': 'text/plain' }).end(error);
+    const results = await smoke(await start({ '/api/v1/does-not-exist-api': asText }));
+
+    expect(failures(results)).toEqual([['api-error-shape', 'not JSON']]);
+  });
+
+  test('a missing asset answered with the SPA shell fails', async () => {
+    const shell = (req, res) =>
+      res
+        .writeHead(200, { 'content-type': 'text/html', 'cache-control': 'public, immutable' })
+        .end(INDEX);
+    const results = await smoke(await start({ '/assets/smoke-missing-00000000.js': shell }));
+
+    expect(failures(results)).toEqual([['missing-asset', 'status 200, expected 404']]);
+  });
+
+  test('a missing asset 404 cached as immutable fails', async () => {
+    const immutable404 = (req, res) =>
+      res.writeHead(404, { 'cache-control': 'public, max-age=31536000, immutable' }).end();
+    const results = await smoke(await start({ '/assets/smoke-missing-00000000.js': immutable404 }));
+
+    expect(failures(results)).toEqual([['missing-asset', 'cached as immutable']]);
   });
 
   test('a health response off the contract fails', async () => {
@@ -126,7 +154,7 @@ describe('smoke-deploy', () => {
   test('an unreachable host fails every check without throwing', async () => {
     const results = await smoke('http://127.0.0.1:1');
 
-    expect(results).toHaveLength(5);
+    expect(results).toHaveLength(6);
     expect(results.every((r) => !r.ok)).toBe(true);
     expect(results[0].problem).toMatch(/^request failed/);
   });

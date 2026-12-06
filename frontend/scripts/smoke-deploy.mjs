@@ -8,6 +8,8 @@ const HEALTH_UPSTREAMS = {
   geocoding: ['configured', 'missing'],
   weather: ['configured_free', 'configured_paid'],
 };
+// A hashed-looking name no build produces: a missing asset must 404, never the SPA shell.
+const MISSING_ASSET = '/assets/smoke-missing-00000000.js';
 // Matches the hashed files WhiteNoise marks immutable (WHITENOISE_IMMUTABLE_FILE_TEST).
 const HASHED_ASSET = /(?:src|href)="(\/assets\/[^"]+-[A-Za-z0-9_-]{8}\.\w+)"/;
 
@@ -80,18 +82,24 @@ export async function smoke(baseUrl, fetchImpl = fetch) {
     return shell(response, body) ?? (asset ? null : 'no hashed /assets/ file referenced');
   });
   await check('spa-fallback', '/some/deep/link', {}, shell);
+  const json = (response) =>
+    header(response, 'content-type').startsWith('application/json') ? null : 'not JSON';
   await check('health', '/api/v1/health', {}, (response, body) => {
-    const json = header(response, 'content-type').startsWith('application/json');
-    return (
-      expectStatus(response, 200) ?? (json ? null : 'not JSON') ?? healthProblem(parseJson(body))
-    );
+    return expectStatus(response, 200) ?? json(response) ?? healthProblem(parseJson(body));
   });
   await check(
     'api-error-shape',
     '/api/v1/does-not-exist-api',
     {},
-    (response, body) => expectStatus(response, 404) ?? errorShapeProblem(parseJson(body)),
+    (response, body) =>
+      expectStatus(response, 404) ?? json(response) ?? errorShapeProblem(parseJson(body)),
   );
+  await check('missing-asset', MISSING_ASSET, {}, (response) => {
+    return (
+      expectStatus(response, 404) ??
+      (header(response, 'cache-control').includes('immutable') ? 'cached as immutable' : null)
+    );
+  });
   if (asset) {
     await check('hashed-asset', asset, { 'accept-encoding': 'br, gzip' }, (response) => {
       const encoding = header(response, 'content-encoding');
