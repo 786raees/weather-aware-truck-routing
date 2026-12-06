@@ -26,10 +26,11 @@ weather work.
   duration_s, roads)`; no-route body → `NoRouteFound`.
 - `services/routes.py`: drop > 1.5× fastest; overlap filter (> 90% within 0.1 mi → drop);
   via-point fallback (midpoint ±20% of O–D distance, clamped 40–200 mi, one retry at ±25%
-  clamped 80–300 mi, ≤ 5 TomTom calls total); four calls at once (route A alone, route A
-  with alternatives, a via-point each side) answered within a 2.7 s budget (ARCHITECTURE
-  ADR-13, amended 2026-12-06 for NFR-P3); A/B/C by ascending duration; two longest road numbers; RDP simplify at 30 m
-  keeping `cum_s`; `notice` `fewer_routes` when < 3.
+  clamped 80–300 mi, ≤ 5 TomTom HTTP requests total, retries included); four calls at once
+  (route A alone, route A with alternatives, a via-point each side) answered within a
+  2.7 s budget, 4.5 s at worst (ARCHITECTURE ADR-13, amended 2026-12-06 for NFR-P3); A/B/C
+  by ascending duration; two longest road numbers; RDP simplify at 30 m keeping `cum_s`;
+  `notice` `fewer_routes` or `fewer_routes_in_time` when < 3.
 - `POST /api/v1/routes` serializer (origin/destination lat/lon within lower-48 rectangle,
   label), `same_place` when < 1 mi apart, `profile` and `attribution` fields. **No server-side
   routing cache.**
@@ -51,35 +52,51 @@ weather work.
    (QA F1):* a returned route with a non-US country section, no country section, or a
    vertex outside the lower-48 rectangle is dropped; a via try whose route is dropped counts
    as a failed try. Live: Brownsville TX → Laredo TX, El Paso TX → San Diego CA and Detroit
-   MI → Buffalo NY return routes with no MEX- or Canadian roads.
+   MI → Buffalo NY return routes with no MEX- or Canadian roads. *Amended in review round
+   3 (QA 7):* also `avoid=ferries` and `sectionType=ferry`; a route with a ferry section is
+   dropped the same way, so Isle Royale MI → Duluth MN is 422 `no_route` (live).
 2. Fixture with 3 distinct routes → 200 with routes `A`, `B`, `C` sorted by `duration_s`,
    `coordinates` `[lon, lat]` at 5 dp, `cum_s` same length and non-decreasing, `roads` like
    `["US-287 N", "I-25 N"]`, `notice: null`, `profile.gross_weight_lb == 80000`.
 3. Route A's call, the alternatives call and both first via-point calls are in flight
-   together (ADR-13, amended for the 2.7 s budget). Alternatives back within the budget are
-   the answer, topped up from via routes when short; otherwise at the budget route A plus
-   the via routes back are the answer, late answers dropped and not awaited; route A late
-   → the first main call to answer. Grace: fewer than 2 distinct routes at the budget →
-   calls in flight are waited for until there are 2, the alternatives answer, or the
-   4.5 s cap (virtual clock: a via at 3.0 s → 2 routes at 3.0 s; nothing by 4.5 s → 1
-   route at 4.5 s; alternatives at 3.8 s → 3 routes at 3.8 s; 2 routes at the budget →
-   answered at 2.7 s). Fixture returning 1 route → the two via-point routes
-   are used; distinct results → 3 routes; if both via routes overlap > 90% with the first
-   → one wider retry (the 5-call cap leaves room for one, and only if it can be back
-   within the budget), then `notice.code == "fewer_routes"` and the
-   message "Only 1 distinct route exists between these places." (singular/plural
-   correct); never a duplicate route. A via-point failure fails the search only when its
-   side's latest try failed and routes are missing (review round 1, QA F2): left 503 then
-   left retry OK, right duplicates → 200 with 2 routes and "Only 2 distinct routes…".
+   together (ADR-13, amended for the 2.7 s budget). Alternatives back within the budget
+   are the answer, topped up from via routes when short; otherwise at the budget route A
+   plus the via routes back are the answer, late answers dropped and not awaited; route A
+   late → the first main call to answer, up to the cap. Grace: fewer than 2 distinct
+   routes at the budget → calls in flight are waited for until there are 2, the
+   alternatives answer, or the 4.5 s cap (virtual clock: a via at 3.0 s → 2 routes at 3.0
+   s; nothing by 4.5 s → 1 route at 4.5 s; alternatives at 3.8 s → 3 routes at 3.8 s; 2
+   routes at the budget → answered at 2.7 s). *Hard cap (review round 3):* 4.5 s ends
+   every search: route A at 8.0 s, alternatives at 9.0 s, vias at 1.0 s → the via routes
+   at 4.5 s; no via route either → `UpstreamTimeout` (`routing`) at 4.5 s, and via the API
+   a never-answering TomTom → 504 `upstream_timeout` `{"upstream": "routing"}` in under 6
+   s, not 25 s. Late answers are not prepared once the search answered, and the response
+   does not wait for them (real-thread test). Fixture returning 1 route → the two
+   via-point routes are used; distinct results → 3 routes; if both via routes overlap >
+   90% with the first → one wider retry (the 5-request cap leaves room for one, and only
+   if it can be back within the budget; a side whose try errored is retried before a side
+   with a duplicate), then `notice.code == "fewer_routes"` and the message "Only 1
+   distinct route exists between these places." (singular/plural correct); never a
+   duplicate route. *Honest notice (review round 3):* `fewer_routes` only when every call
+   (alternatives, both vias, the retry if started) answered; with a call still out,
+   dropped at the budget or the cap, or the alternatives failed → `fewer_routes_in_time`,
+   "Showing the N routes found in time; more may exist." A via-point failure fails the
+   search only when its side's latest try failed and routes are missing (review round 1,
+   QA F2): left 503 then left retry OK, right duplicates → 200 with 2 routes and "Only 2
+   distinct routes…".
 4. A candidate with duration 1.6× the fastest is dropped; one at 1.5× is kept.
 5. Overlap: two fixtures sharing 91% of length → one dropped; 89% → both kept.
-6. Total TomTom calls per request ≤ 5 in every fixture path (counted; 4 per search, 5 with
-   the retry; late calls count even when their answer is dropped).
+6. Total TomTom HTTP requests per search ≤ 5 in every fixture path, the shared client's
+   retries included (counted per HTTP request; 4 per search, 5 with route A's client
+   retry or the via retry, never both; late calls count even when their answer is
+   dropped). The alternatives and via calls are never retried by the client: all-5xx and
+   429 with `Retry-After: 1` send exactly 5 requests (route A twice).
 7. Same place: origin and destination 0.5 mi apart → 400 `same_place`; 1.5 mi → proceeds.
 8. Origin outside the lower-48 rectangle → 400 `invalid_input` with field error.
 9. TomTom no-route body → 422 `no_route` with message "No drivable route between these
    places."; timeout → 504 `upstream_timeout` (`upstream: routing`); 5xx → 502; 429 → 503
-   with `Retry-After`.
+   with `Retry-After`; each with ≤ 5 HTTP requests. No route at all by the 4.5 s cap → 504
+   `upstream_timeout` (`upstream: routing`).
 10. Two identical requests make the same TomTom calls twice (route A, alternatives and two
     via-point calls each; no routing cache; NFR-R2, rule.md §8).
 11. RDP simplification of a 1,000 mi fixture keeps ≤ 4,000 vertices per route, keeps the first
@@ -87,8 +104,10 @@ weather work.
 12. **Live (once `TOMTOM_API_KEY` exists; manual, results not committed):** for Dallas TX →
     Denver CO, Chicago IL → Atlanta GA, Los Angeles CA → Phoenix AZ, Denver CO → Chicago IL and
     Seattle WA → Salt Lake City UT, `/routes` returns 3 routes (or a correct `fewer_routes`
-    notice) with pairwise overlap < 90%, and p50 latency ≤ 3 s across the five (NFR-P3,
-    server side); no search takes longer than the 4.5 s grace cap plus processing.
+    or `fewer_routes_in_time` notice) with pairwise overlap < 90%, and p50 latency ≤ 3 s
+    across the five (NFR-P3, server side); no search takes longer than the 4.5 s hard cap
+    plus processing. Round 3 run (2026-12-06, in-process, with the three border trips):
+    median 2.74 s, max 3.98 s; 3 routes on 5 of 8, the rest 2 with the right notice.
     Record the results table in the PR notes.
 
 ## Design acceptance
