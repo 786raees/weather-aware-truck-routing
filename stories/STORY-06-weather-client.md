@@ -2,6 +2,7 @@
 
 | | |
 |---|---|
+| Status | Done — merged to main in bc2f658 |
 | Branch | `story/STORY-06-weather-client` |
 | Depends on | STORY-04 |
 | External prerequisites | None (Open-Meteo free tier needs no key; tests use recorded fixtures). Optional `OPEN_METEO_API_KEY` only switches host. |
