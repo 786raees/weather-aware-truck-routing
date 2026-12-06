@@ -2,6 +2,7 @@
 
 | | |
 |---|---|
+| Status | Done — merged to main in db54db3 |
 | Branch | `story/STORY-05-domain-decision` |
 | Depends on | STORY-03, STORY-04 |
 | External prerequisites | None |

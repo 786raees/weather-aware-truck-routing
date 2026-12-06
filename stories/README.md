@@ -26,7 +26,7 @@ says "Hobby", it now means the Vercel Hobby deployment.
 | [STORY-02](STORY-02-deploy-skeleton.md) | Deploy skeleton on Vercel | 01 | NFR-R6, NFR-R7, §3.6, §6.2 | Vercel Hobby (AC 6) | Done |
 | [STORY-03](STORY-03-domain-risk.md) | Domain: risk classification | 01 | FR-10, FR-11, FR-04 | — | Done |
 | [STORY-04](STORY-04-domain-route-math.md) | Domain: sampling, attribution, ETA, forecast hour | 03 | FR-07, FR-08, FR-09, FR-11, FR-19/20 slot rule | — | Done |
-| [STORY-05](STORY-05-domain-decision.md) | Domain: summary, recommendation, explanation | 03, 04 | FR-12, FR-13, FR-14, FR-15 | — | Not started |
+| [STORY-05](STORY-05-domain-decision.md) | Domain: summary, recommendation, explanation | 03, 04 | FR-12, FR-13, FR-14, FR-15 | — | Done |
 | [STORY-06](STORY-06-weather-client.md) | Weather client and service (Open-Meteo) | 04 | FR-09, FR-11, FR-24, NFR-P6, NFR-R1/R2/R3/R5 | — | Done |
 | [STORY-07](STORY-07-api-foundation-places.md) | API foundation and place search | 06 | FR-01, FR-02, FR-24, NFR-P6, NFR-P9, NFR-R1/R2/R4, §3.6 | Geoapify key (AC 11) | Not started |
 | [STORY-08](STORY-08-routing-api.md) | Routing: TomTom, three distinct routes, `/routes` | 04, 07 | FR-06, FR-07, FR-24, NFR-P3, NFR-R1/R2/R5 | TomTom key (AC 12) | Not started |
