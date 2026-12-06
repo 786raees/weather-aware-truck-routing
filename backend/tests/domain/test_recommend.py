@@ -300,6 +300,11 @@ def test_exactly_ten_percent_unknown_is_never_low_confidence(
         # 60.3 / 600 is 0.10049999... in floating point; it is 10.05% and shows as 10.1%.
         (600, 60.3, 10.1, True),
         (600, 60.24, 10.0, False),
+        # 10.049999...% in floating point, still 10.05%: a plain round() would show 10.0%.
+        (640, 64.32, 10.1, True),
+        (20, 2.01, 10.1, True),
+        (80, 8.04, 10.1, True),
+        (700, 70.35, 10.1, True),
     ],
 )
 def test_low_confidence_is_decided_on_the_shown_percentage(
