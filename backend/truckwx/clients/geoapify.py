@@ -6,7 +6,8 @@ so are whole states and countries, which are not a place to drive to.
 """
 
 import logging
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, replace
 from typing import Any, Final
 
 from django.conf import settings
@@ -56,13 +57,21 @@ def _title(result: Any) -> str:  # noqa: ANN401 - untrusted JSON
     return result["address_line1"]  # street addresses have no `name`
 
 
-def _label(result: Any) -> str:  # noqa: ANN401 - untrusted JSON
+def _label(result: Any, detailed: bool = False) -> str:  # noqa: ANN401 - untrusted JSON
+    """ "Dallas, TX, USA"; `detailed` adds what tells same-named results apart."""
     # `formatted` can lead with a township or hide the place's own name
     # ("South Chicago Township, Chicago, IL"; "San Diego, CA" for Tijuana River Valley).
+    title, state = _title(result), result.get("state_code")
     if result.get("result_type") in AREA_TYPES:
-        parts = [_title(result), result.get("state_code")]
+        parts = [title, result.get("county") if detailed else None, state]
     else:  # an address or a point of interest: "1600 Pennsylvania Avenue, Orlando, FL"
-        parts = [_title(result), result.get("city"), result.get("state_code")]
+        street = result.get("street") if detailed else None
+        if detailed and (not street or street in title):  # the title already names the street
+            street = None
+            postcode = result.get("postcode")
+            if postcode:
+                state = f"{state} {postcode}" if state else postcode
+        parts = [title, street, result.get("city"), state]
     kept: list[str] = []
     for part in parts:
         if part and part not in kept:  # "Old Boston, Old Boston, TX" -> "Old Boston, TX"
@@ -112,13 +121,23 @@ def autocomplete(text: str, deadline: Deadline) -> list[Place]:
         raise UpstreamBadResponse(UPSTREAM, f"malformed autocomplete: {exc!r}") from exc
     if not isinstance(results, list):
         raise UpstreamBadResponse(UPSTREAM, f"results is a {type(results).__name__}")
-    places = []
+    unique: dict[tuple[str, float, float], tuple[Any, Place]] = {}
     for index, result in enumerate(results):
         try:
             place = _place(result)
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             logger.warning("skipped malformed geoapify result %d: %r", index, exc)
             continue
-        if place is not None:
-            places.append(place)
-    return places[:MAX_RESULTS]
+        if place is not None:  # Geoapify can list one place twice ("Brooklyn, OH" x2)
+            key = (place.label, round(place.lat, 4), round(place.lon, 4))  # about 10 m
+            unique.setdefault(key, (result, place))
+    clashes = Counter(place.label for _, place in unique.values())
+    distinct: dict[str, Place] = {}
+    for result, place in unique.values():
+        detail = _label(result, detailed=True) if clashes[place.label] > 1 else place.label
+        distinct.setdefault(detail, place)  # still alike: the same place to the user, keep one
+    left = Counter(place.label for place in distinct.values())
+    return [
+        replace(place, label=detail) if left[place.label] > 1 else place
+        for detail, place in distinct.items()
+    ][:MAX_RESULTS]

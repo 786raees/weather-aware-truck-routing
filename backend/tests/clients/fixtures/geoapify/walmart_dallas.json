@@ -1,0 +1,284 @@
+{
+ "results": [
+  {
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "name": "Walmart",
+   "other_names": {
+    "brand": "Walmart"
+   },
+   "country": "United States",
+   "country_code": "us",
+   "state": "Texas",
+   "county": "Dallas County",
+   "city": "Dallas",
+   "postcode": "75244",
+   "street": "Campwood Lane",
+   "iso3166_2": "US-TX",
+   "lon": -96.8393925,
+   "lat": 32.9225788,
+   "state_code": "TX",
+   "result_type": "amenity",
+   "formatted": "Walmart, Campwood Lane, Dallas, TX 75244, United States of America",
+   "address_line1": "Walmart",
+   "address_line2": "Campwood Lane, Dallas, TX 75244, United States of America",
+   "category": "service.vehicle.charging_station",
+   "timezone": {
+    "name": "America/Chicago",
+    "offset_STD": "-06:00",
+    "offset_DST": "-05:00",
+    "offset_STD_seconds": -21600,
+    "offset_DST_seconds": -18000,
+    "abbreviation_STD": "CST",
+    "abbreviation_DST": "CDT"
+   },
+   "plus_code": "8645W5F6+26",
+   "plus_code_short": "W5F6+26, 75244 Dallas, United States",
+   "rank": {
+    "importance": 7.641489280532566e-05,
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "517e00529bb83558c059d0fde60f17764040f00103f90100f5d54c03000000c0020192030757616c6d617274",
+   "bbox": {
+    "lon1": -96.8394425,
+    "lat1": 32.9225288,
+    "lon2": -96.8393425,
+    "lat2": 32.9226288
+   }
+  },
+  {
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "name": "Walmart",
+   "other_names": {
+    "brand": "Walmart"
+   },
+   "country": "United States",
+   "country_code": "us",
+   "state": "Texas",
+   "county": "Dallas County",
+   "city": "Dallas",
+   "postcode": "75211",
+   "street": "North Cockrell Hill Road",
+   "iso3166_2": "US-TX",
+   "lon": -96.8964566,
+   "lat": 32.7636475,
+   "state_code": "TX",
+   "result_type": "amenity",
+   "formatted": "Walmart, North Cockrell Hill Road, Dallas, TX 75211, United States of America",
+   "address_line1": "Walmart",
+   "address_line2": "North Cockrell Hill Road, Dallas, TX 75211, United States of America",
+   "category": "service.vehicle.charging_station",
+   "timezone": {
+    "name": "America/Chicago",
+    "offset_STD": "-06:00",
+    "offset_DST": "-05:00",
+    "offset_STD_seconds": -21600,
+    "offset_DST_seconds": -18000,
+    "abbreviation_STD": "CST",
+    "abbreviation_DST": "CDT"
+   },
+   "plus_code": "8645Q473+FC",
+   "plus_code_short": "Q473+FC, 75211 Dallas, United States",
+   "rank": {
+    "importance": 7.641489280532566e-05,
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "5122d2808b5f3958c05909168733bf614040f00103f9011c5f3d4d03000000c0020192030757616c6d617274",
+   "bbox": {
+    "lon1": -96.8965066,
+    "lat1": 32.7635975,
+    "lon2": -96.8964066,
+    "lat2": 32.7636975
+   }
+  },
+  {
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "name": "Walmart Supercenter",
+   "ref": "2667",
+   "other_names": {
+    "ref": "2667",
+    "brand": "Walmart"
+   },
+   "country": "United States",
+   "country_code": "us",
+   "state": "Texas",
+   "county": "Dallas County",
+   "city": "Dallas",
+   "postcode": "75228",
+   "street": "Samuell Boulevard",
+   "housenumber": "7401",
+   "iso3166_2": "US-TX",
+   "lon": -96.6892809,
+   "lat": 32.79382,
+   "state_code": "TX",
+   "result_type": "amenity",
+   "formatted": "Walmart Supercenter, 7401 Samuell Boulevard, Dallas, TX 75228, United States of America",
+   "address_line1": "Walmart Supercenter",
+   "address_line2": "7401 Samuell Boulevard, Dallas, TX 75228, United States of America",
+   "category": "commercial.supermarket",
+   "timezone": {
+    "name": "America/Chicago",
+    "offset_STD": "-06:00",
+    "offset_DST": "-05:00",
+    "offset_STD_seconds": -21600,
+    "offset_DST_seconds": -18000,
+    "abbreviation_STD": "CST",
+    "abbreviation_DST": "CDT"
+   },
+   "plus_code": "8645Q8V6+G7",
+   "plus_code_short": "Q8V6+G7, 75228 Dallas, United States",
+   "rank": {
+    "importance": 7.641489280532566e-05,
+    "confidence": 0.9,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "517ad0a22d1d2c58c0599274cde49b654040f00102f90123eac11b00000000c0020192031357616c6d61727420537570657263656e746572",
+   "bbox": {
+    "lon1": -96.6903856,
+    "lat1": 32.7930487,
+    "lon2": -96.6884181,
+    "lat2": 32.7943638
+   }
+  },
+  {
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "name": "Walmart Supercenter",
+   "ref": "2427",
+   "other_names": {
+    "ref": "2427",
+    "brand": "Walmart"
+   },
+   "country": "United States",
+   "country_code": "us",
+   "state": "Texas",
+   "county": "Dallas County",
+   "city": "Dallas",
+   "postcode": "75243",
+   "suburb": "Lake Highlands",
+   "street": "Lyndon B Johnson Freeway",
+   "housenumber": "9382",
+   "iso3166_2": "US-TX",
+   "lon": -96.7388012,
+   "lat": 32.9109361,
+   "state_code": "TX",
+   "result_type": "amenity",
+   "formatted": "Walmart Supercenter, 9382 Lyndon B Johnson Freeway, Dallas, TX 75243, United States of America",
+   "address_line1": "Walmart Supercenter",
+   "address_line2": "9382 Lyndon B Johnson Freeway, Dallas, TX 75243, United States of America",
+   "category": "commercial.supermarket",
+   "timezone": {
+    "name": "America/Chicago",
+    "offset_STD": "-06:00",
+    "offset_DST": "-05:00",
+    "offset_STD_seconds": -21600,
+    "offset_DST_seconds": -18000,
+    "abbreviation_STD": "CST",
+    "abbreviation_DST": "CDT"
+   },
+   "plus_code": "8645W766+9F",
+   "plus_code_short": "W766+9F, 75243 Dallas, United States",
+   "rank": {
+    "importance": 7.641489280532566e-05,
+    "confidence": 0.9,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51b70fd484482f58c059761fdb8d99744040f00102f901ef5f5d0400000000c0020192031357616c6d61727420537570657263656e746572",
+   "bbox": {
+    "lon1": -96.7398642,
+    "lat1": 32.9103255,
+    "lon2": -96.7376737,
+    "lat2": 32.9114894
+   }
+  },
+  {
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "name": "Walmart Supercenter",
+   "ref": "5823",
+   "other_names": {
+    "ref": "5823",
+    "brand": "Walmart",
+    "addr:housename": "Walmart"
+   },
+   "country": "United States",
+   "country_code": "us",
+   "state": "Texas",
+   "county": "Dallas County",
+   "city": "Dallas",
+   "postcode": "75231",
+   "district": "Vickery Meadows PID",
+   "street": "Retail Road",
+   "housenumber": "6185",
+   "iso3166_2": "US-TX",
+   "lon": -96.754934,
+   "lat": 32.8628291,
+   "state_code": "TX",
+   "result_type": "amenity",
+   "formatted": "Walmart Supercenter, 6185 Retail Road, Dallas, TX 75231, United States of America",
+   "address_line1": "Walmart Supercenter",
+   "address_line2": "6185 Retail Road, Dallas, TX 75231, United States of America",
+   "category": "commercial.supermarket",
+   "timezone": {
+    "name": "America/Chicago",
+    "offset_STD": "-06:00",
+    "offset_DST": "-05:00",
+    "offset_STD_seconds": -21600,
+    "offset_DST_seconds": -18000,
+    "abbreviation_STD": "CST",
+    "abbreviation_DST": "CDT"
+   },
+   "plus_code": "8645V67W+42",
+   "plus_code_short": "V67W+42, 75231 Dallas, United States",
+   "rank": {
+    "importance": 7.641489280532566e-05,
+    "confidence": 0.9,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51dd28b2d6503058c059c044172f716e4040f00102f901e233920c00000000c0020192031357616c6d61727420537570657263656e746572",
+   "bbox": {
+    "lon1": -96.7556323,
+    "lat1": 32.8620603,
+    "lon2": -96.7541396,
+    "lat2": 32.8636806
+   }
+  }
+ ],
+ "query": {
+  "text": "walmart dallas",
+  "parsed": {
+   "house": "walmart",
+   "city": "dallas",
+   "expected_type": "amenity"
+  }
+ }
+}

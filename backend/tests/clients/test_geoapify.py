@@ -100,9 +100,9 @@ def test_no_more_than_five_places_even_if_more_come_back(respx_mock: respx.MockR
         # `formatted` led with the township: "South Chicago Township, Chicago, IL".
         ("chicago", ["Chicago, IL, USA", "Chicago Heights, IL, USA", "Chicago Ridge, IL, USA"]),
         # `formatted` named the enclosing town: "Boston, New Boston, TX".
-        ("boston tx", ["Boston, TX, USA", "New Boston, TX, USA", "New Boston, TX, USA"]),
+        ("boston tx", ["Boston, TX, USA", "New Boston, Bowie County, TX, USA"]),
         # `formatted` hid the place's own name: "San Diego, CA".
-        ("tijuana", ["Tijuana River Valley, CA, USA", "Tijuana River Valley, CA, USA"]),
+        ("tijuana", ["Tijuana River Valley, CA, USA"]),
         # A suburb's `name` is its parent city ("New York" for Brooklyn).
         ("brooklyn", ["Brooklyn, NY, USA"]),
         # Addresses keep the street and the city.
@@ -131,6 +131,63 @@ def test_a_chicago_suburb_keeps_its_own_name(respx_mock: respx.MockRouter) -> No
     recorded(respx_mock, "chicago")  # result 4 is the suburb Chicago Lawn
 
     assert search("chicago")[3].label == "Chicago Lawn, IL, USA"
+
+
+def test_one_place_listed_twice_is_offered_once(respx_mock: respx.MockRouter) -> None:
+    recorded(respx_mock, "brooklyn")  # Brooklyn, OH and Brooklyn, CT each come back twice
+
+    labels = [p.label for p in search("brooklyn")]
+
+    assert labels == ["Brooklyn, NY, USA", "Brooklyn, OH, USA", "Brooklyn, CT, USA"]
+
+
+def test_alike_results_that_stay_alike_are_kept_once(respx_mock: respx.MockRouter) -> None:
+    recorded(respx_mock, "tijuana")  # a city and a suburb, same name, same county
+
+    assert [p.label for p in search("tijuana")] == ["Tijuana River Valley, CA, USA"]
+
+
+def test_same_named_points_of_interest_get_their_street(respx_mock: respx.MockRouter) -> None:
+    recorded(respx_mock, "walmart dallas")
+
+    assert [p.label for p in search("walmart dallas")] == [
+        "Walmart, Campwood Lane, Dallas, TX, USA",
+        "Walmart, North Cockrell Hill Road, Dallas, TX, USA",
+        "Walmart Supercenter, Samuell Boulevard, Dallas, TX, USA",
+        "Walmart Supercenter, Lyndon B Johnson Freeway, Dallas, TX, USA",
+        "Walmart Supercenter, Retail Road, Dallas, TX, USA",
+    ]
+
+
+def test_same_addresses_in_one_city_get_their_postcode(respx_mock: respx.MockRouter) -> None:
+    recorded(respx_mock, "1600 pennsylvania")
+
+    labels = [p.label for p in search("1600 pennsylvania")]
+
+    assert labels[:3] == [
+        "1600 Pennsylvania Avenue, Palm Harbor, FL, USA",
+        "1600 Pennsylvania Avenue, Winter Park, FL, USA",
+        "1600 Pennsylvania Street, Orlando, FL, USA",
+    ]
+    assert labels[3:] == [
+        "1600 Pennsylvania Avenue, Altamonte Springs, FL 32701, USA",
+        "1600 Pennsylvania Avenue, Altamonte Springs, FL 32730, USA",
+    ]
+
+
+def test_same_named_towns_in_one_state_get_their_county(respx_mock: respx.MockRouter) -> None:
+    body = load("dall")
+    twin = {**body["results"][0], "place_id": "twin", "lat": 33.5, "county": "Lamar County"}
+    body["results"].insert(1, twin)
+    respx_mock.get(AUTOCOMPLETE_URL).respond(200, json=body)
+
+    labels = [p.label for p in search("dall")]
+
+    assert labels[:3] == [
+        "Dallas, Dallas County, TX, USA",
+        "Dallas, Lamar County, TX, USA",
+        "Dallas, OR, USA",
+    ]
 
 
 def test_a_point_of_interest_named_like_its_town_is_not_repeated(
