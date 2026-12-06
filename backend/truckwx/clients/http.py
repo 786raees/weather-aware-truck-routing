@@ -169,17 +169,17 @@ def request(
     upstream: str,
     deadline: Deadline,
     attempt_timeout_s: float = math.inf,
-    may_retry: Callable[[], bool] = lambda: True,
+    may_retry: Callable[[], bool] | None = lambda: True,
     **kwargs: Any,  # noqa: ANN401 - passed through to httpx unchanged
 ) -> httpx.Response:
     """Send with timeouts capped to the deadline; return any response below 500 except 429.
 
     `attempt_timeout_s` caps each attempt as a whole (name lookup to last byte), so a caller
-    with a short budget still gets its one retry. `may_retry` is asked only when a retry
-    would otherwise be sent, so a caller with a request cap can take a slot or refuse it.
-    Raises the typed errors from
-    `clients/errors.py`, or `SearchDeadlineExceeded` when the deadline is spent before or
-    during the call.
+    with a short budget still gets its one retry. `may_retry` is asked after the backoff,
+    right before the retry would go out, so a caller with a request cap can take a slot
+    or refuse it as things stand then; None means never retry (and never wait for one).
+    Raises the typed errors from `clients/errors.py`, or `SearchDeadlineExceeded` when the
+    deadline is spent before or during the call.
     """
     error: UpstreamError
     for attempt in range(2):
@@ -207,8 +207,10 @@ def request(
                 return response
         finally:
             _attempt_end.reset(end)
-        if attempt == 1 or wait >= deadline.remaining() or not may_retry():
+        if attempt == 1 or may_retry is None or wait >= deadline.remaining():
             break
         _sleep(wait)
+        if not may_retry():
+            break
     deadline.check()  # a call cut short by the deadline is a spent search, not a failed upstream
     raise error

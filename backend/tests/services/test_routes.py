@@ -27,6 +27,7 @@ from tests.clients.tomtom_data import (
     route,
 )
 from tests.domain.routes import MILES_PER_DEGREE_LAT
+from truckwx.clients import http
 from truckwx.clients.errors import NoRouteFound, UpstreamError, UpstreamTimeout
 from truckwx.clients.tomtom import RouteCandidate
 from truckwx.domain.geometry import cumulative_miles, haversine_mi
@@ -649,6 +650,29 @@ def test_on_real_threads_the_answer_does_not_wait_for_a_late_call(
     assert alts_prepared == [0]  # the late alternatives were not prepared
 
 
+def _main_call_kind(request: httpx.Request) -> str | None:
+    """ "main" for route A's request, "alts" for the alternatives, None for a via-point."""
+    if request.url.path.split("/")[4].count(":") != 1:
+        return None
+    return "main" if request.url.params["maxAlternatives"] == "0" else "alts"
+
+
+def _when_route_a_is_done(monkeypatch: pytest.MonkeyPatch) -> threading.Event:
+    """An event set once route A's call (with its retry, if any) has ended."""
+    done = threading.Event()
+    main_call = routes._main_call
+
+    def spy(waypoints: list[Any], max_alternatives: int, *rest: Any) -> Any:  # noqa: ANN401
+        try:
+            return main_call(waypoints, max_alternatives, *rest)
+        finally:
+            if max_alternatives == 0:
+                done.set()
+
+    monkeypatch.setattr(routes, "_main_call", spy)
+    return done
+
+
 def test_on_real_threads_no_request_goes_out_after_the_answer(
     respx_mock: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -678,6 +702,35 @@ def test_on_real_threads_no_request_goes_out_after_the_answer(
     assert len(find()["routes"]) == 3
     assert route_a_done.wait(5)
     # Its 503 came after the answer, so the spare request was not taken for a retry.
+    assert fake.asked.count("main") == 1
+
+
+def test_on_real_threads_a_retry_still_backing_off_is_not_sent_after_the_answer(
+    respx_mock: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(routes, "ThreadPoolExecutor", ThreadPoolExecutor)
+    backing_off = threading.Event()
+
+    def sleep(seconds: float) -> None:  # the client's real wait, flagged when it starts
+        backing_off.set()
+        time.sleep(seconds)
+
+    monkeypatch.setattr(http, "_sleep", sleep)
+    rate_limited = httpx.Response(429, headers={"Retry-After": "1"})
+    fake = FakeTomTom(THREE, main=rate_limited, left=DUP, right=DUP)
+
+    def gated(request: httpx.Request) -> httpx.Response:
+        response = fake(request)
+        if _main_call_kind(request) == "alts":
+            assert backing_off.wait(5)  # the answer comes while route A waits out 1 s
+        return response
+
+    respx_mock.get(url__regex=URL_PATTERN).mock(side_effect=gated)
+    route_a_done = _when_route_a_is_done(monkeypatch)
+
+    assert len(find()["routes"]) == 3
+    assert route_a_done.wait(5)  # about 1 s after the 429
+    # The retry was due after the answer: it is refused, not sent.
     assert fake.asked.count("main") == 1
 
 

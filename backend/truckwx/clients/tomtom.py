@@ -164,15 +164,15 @@ def calculate(
     max_alternatives: int,
     deadline: Deadline,
     *,
-    may_retry: Callable[[], bool] = lambda: True,
+    may_retry: Callable[[], bool] | None = lambda: True,
 ) -> list[RouteCandidate]:
     """Truck routes through `waypoints` (origin, any via-points, destination), best first.
 
     Routes that leave the US or take a ferry are dropped; when none is left that is
     `NoRouteFound`, so such a via-point try counts as a failed try. `may_retry` decides
-    whether the shared client's one retry may be sent (`http.request`). Raises
-    `NoRouteFound`, the other typed errors from `clients/errors.py`, or
-    `SearchDeadlineExceeded`.
+    whether the shared client's one retry may be sent; None never retries
+    (`http.request`). Raises `NoRouteFound`, the other typed errors from
+    `clients/errors.py`, or `SearchDeadlineExceeded`.
     """
     locations = ":".join(f"{lat},{lon}" for lon, lat in waypoints)
     response = http.request(

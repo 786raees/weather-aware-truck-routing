@@ -1,5 +1,6 @@
 import logging
 import time
+from collections.abc import Callable
 
 import httpx
 import pytest
@@ -293,12 +294,17 @@ def test_server_errors_are_retried_once_then_unavailable(respx_mock: respx.MockR
     assert call.call_count == 2
 
 
-def test_a_call_that_may_not_retry_is_sent_once(respx_mock: respx.MockRouter) -> None:
+@pytest.mark.parametrize("may_retry", [lambda: False, None], ids=["refused", "never"])
+def test_a_call_that_may_not_retry_is_sent_once(
+    respx_mock: respx.MockRouter, sleeps: list[float], may_retry: Callable[[], bool] | None
+) -> None:
     call = respx_mock.get(url__regex=URL_PATTERN).respond(503)
 
     with pytest.raises(UpstreamUnavailable):
-        tomtom.calculate([DALLAS, DENVER], 2, Deadline(25), may_retry=lambda: False)
+        tomtom.calculate([DALLAS, DENVER], 2, Deadline(25), may_retry=may_retry)
     assert call.call_count == 1
+    # Refused after the backoff, so it was waited out; never retrying waits for nothing.
+    assert len(sleeps) == (1 if may_retry else 0)
 
 
 def test_timeouts_are_typed(respx_mock: respx.MockRouter) -> None:

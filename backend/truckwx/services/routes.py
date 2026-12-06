@@ -225,20 +225,16 @@ def _via_route(
     via = via_point(origin, destination, offset_mi, side)
     try:
         # Speculative: a failed via call is retried further out, never sent again as is.
-        found = tomtom.calculate([origin, via, destination], 0, deadline, may_retry=_never)
+        found = tomtom.calculate([origin, via, destination], 0, deadline, may_retry=None)
         return next(iter(_ready(found[:1], tier, answered)), None)
     except NoRouteFound:
         return None
 
 
-def _never() -> bool:
-    return False
-
-
 def _main_call(
     waypoints: list[LonLat],
     max_alternatives: int,
-    may_retry: Callable[[], bool],
+    may_retry: Callable[[], bool] | None,
     answered: Event,
     deadline: Deadline,
 ) -> list[_Candidate]:
@@ -358,7 +354,10 @@ def find_routes(origin: LonLat, destination: LonLat, deadline: Deadline) -> dict
     answered = Event()  # set once the search has its answer; late calls skip preparing
 
     def take_spare() -> bool:
-        # Nothing goes out once the search has answered: its answer would be dropped.
+        # Asked by route A's client after its backoff, right before the retry would go out,
+        # so nothing goes out once the search has answered (its answer would be dropped).
+        # The via retry is only considered once route A's call is done (`settled` needs
+        # fast.done()), so it never takes the spare while route A's retry is waiting on it.
         return not answered.is_set() and spare.acquire(blocking=False)
 
     try:
@@ -370,7 +369,7 @@ def find_routes(origin: LonLat, destination: LonLat, deadline: Deadline) -> dict
             _main_call,
             [origin, destination],
             tomtom.MAX_ALTERNATIVES,
-            _never,
+            None,
             answered,
             deadline,
         )
