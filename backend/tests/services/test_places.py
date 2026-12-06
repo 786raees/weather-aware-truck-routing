@@ -1,5 +1,6 @@
 import hashlib
 import time
+from collections.abc import Iterator
 
 import httpx
 import pytest
@@ -198,3 +199,26 @@ def test_a_spent_places_deadline_is_a_geocoding_timeout_too(
         places.search("dall", Deadline(PLACES_DEADLINE_S, clock=lambda: hung.now))
 
     assert info.value.upstream == "geocoding"
+
+
+class Drip(httpx.SyncByteStream):
+    """A body that sends one byte every 3 s on a fake clock; each read alone is quick."""
+
+    def __init__(self, now: list[float]) -> None:
+        self.now = now
+
+    def __iter__(self) -> Iterator[bytes]:
+        for _ in range(200):
+            self.now[0] += 3.0
+            yield b" "
+
+
+def test_a_dripping_upstream_is_a_geocoding_timeout(respx_mock: respx.MockRouter) -> None:
+    now = [0.0]
+    respx_mock.get(AUTOCOMPLETE_URL).mock(
+        side_effect=lambda request: httpx.Response(200, stream=Drip(now))
+    )
+
+    with pytest.raises(UpstreamTimeout):
+        places.search("dall", Deadline(PLACES_DEADLINE_S, clock=lambda: now[0]))
+    assert now[0] <= PLACES_DEADLINE_S + 3  # within one chunk of the places budget

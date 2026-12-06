@@ -242,7 +242,8 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
 - **Concurrency and failures.** Chunks run on a 3-worker pool behind a 3-slot semaphore
   shared by every request in the process, below Open-Meteo's 5-concurrent limit. Each
   request has explicit timeouts (connect 5 s, read 15 s, both capped to what is left of
-  the 25 s search deadline) and at most one retry, for a timeout, a 5xx, or a 429 whose
+  the 25 s search deadline; the whole body must arrive in that time too, so an upstream
+  that drips bytes cannot hold a request open) and at most one retry, for a timeout, a 5xx, or a 429 whose
   `Retry-After` is at most 2 s. A chunk that still fails marks only its own points as
   `Failure("forecast_unavailable")` (`"quota"` for a 429); those checkpoints become UNKNOWN
   and the search still succeeds. The one exception is the 25 s search deadline: when it

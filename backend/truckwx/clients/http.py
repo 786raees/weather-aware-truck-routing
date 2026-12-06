@@ -51,6 +51,35 @@ def _retry_after_s(response: httpx.Response) -> int | None:
         return None
 
 
+def _send(
+    client: httpx.Client,
+    method: str,
+    url: str,
+    budget_s: float,
+    deadline: Deadline,
+    **kwargs: Any,  # noqa: ANN401 - passed through to httpx unchanged
+) -> httpx.Response:
+    """One attempt whose whole duration, not only each read, stays within `budget_s`.
+
+    httpx's read timeout restarts with every chunk, so an upstream that drips a byte every
+    few seconds would never time out; the body is streamed and the clock checked per chunk.
+    """
+    left_at_start = deadline.remaining()
+    with client.stream(method, url, timeout=_timeout(budget_s), **kwargs) as response:
+        body = bytearray()
+        for chunk in response.iter_raw():
+            body += chunk
+            if left_at_start - deadline.remaining() >= budget_s:
+                raise httpx.ReadTimeout("response outlasted its budget", request=response.request)
+    # Raw (still encoded) bytes and the original headers, so httpx decodes the body as usual.
+    return httpx.Response(
+        response.status_code,
+        headers=response.headers,
+        content=bytes(body),
+        request=response.request,
+    )
+
+
 def request(
     client: httpx.Client,
     method: str,
@@ -71,7 +100,7 @@ def request(
     for attempt in range(2):
         remaining = min(deadline.check(), attempt_timeout_s)
         try:
-            response = client.request(method, url, timeout=_timeout(remaining), **kwargs)
+            response = _send(client, method, url, remaining, deadline, **kwargs)
         except httpx.TimeoutException:
             error, wait = UpstreamTimeout(upstream), BACKOFF_S * random.uniform(0.5, 1.5)
         except httpx.HTTPError as exc:

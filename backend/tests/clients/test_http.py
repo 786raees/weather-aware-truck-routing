@@ -1,4 +1,7 @@
+import gzip
+import json
 import logging
+from collections.abc import Iterator
 
 import httpx
 import pytest
@@ -187,3 +190,50 @@ def test_request_urls_stay_out_of_info_logs(
     with caplog.at_level(logging.DEBUG):
         send()
     assert "upstream.test" not in caplog.text
+
+
+class Drip(httpx.SyncByteStream):
+    """A body that sends one byte every 3 s on a fake clock, for up to 10 minutes."""
+
+    def __init__(self, now: list[float]) -> None:
+        self.now = now
+
+    def __iter__(self) -> Iterator[bytes]:
+        for _ in range(200):
+            self.now[0] += 3.0  # under any read timeout, so httpx alone would never stop it
+            yield b" "
+
+
+def test_a_dripping_body_times_out_within_the_attempt_cap(respx_mock: respx.MockRouter) -> None:
+    now = [0.0]
+    route = respx_mock.get(URL).mock(side_effect=lambda r: httpx.Response(200, stream=Drip(now)))
+
+    with pytest.raises(UpstreamTimeout):
+        http.request(
+            http.make_client(),
+            "GET",
+            URL,
+            upstream="geocoding",
+            deadline=Deadline(25, clock=lambda: now[0]),
+            attempt_timeout_s=4,
+        )
+    assert route.call_count == 2
+    assert now[0] <= 2 * (4 + 3)  # each attempt stopped within one chunk of its 4 s
+
+
+def test_a_dripping_body_cannot_outlast_the_search_deadline(
+    respx_mock: respx.MockRouter,
+) -> None:
+    now = [0.0]
+    respx_mock.get(URL).mock(side_effect=lambda r: httpx.Response(200, stream=Drip(now)))
+
+    with pytest.raises(SearchDeadlineExceeded):
+        send(Deadline(25, clock=lambda: now[0]))
+    assert now[0] <= 25 + 3
+
+
+def test_a_compressed_body_is_decoded(respx_mock: respx.MockRouter) -> None:
+    body = gzip.compress(json.dumps({"ok": True}).encode())
+    respx_mock.get(URL).respond(200, content=body, headers={"Content-Encoding": "gzip"})
+
+    assert send().json() == {"ok": True}
