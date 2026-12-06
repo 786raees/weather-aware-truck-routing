@@ -92,7 +92,7 @@ sequenceDiagram
     O-->>A: hourly series
     A-->>B: checkpoints, summaries, ranking, explanation
   and heatmap
-    B->>A: POST /api/v1/heatmap {routes, departure_at, load_lb}
+    B->>A: POST /api/v1/heatmap {routes, departure_at, load_lb, interval_mi}
     A->>O: POST batches for lattice nodes (cache misses only)
     A-->>B: lattice + 49 h × 4 layers levels/values (binary, base64)
   end
@@ -390,9 +390,13 @@ cell is used. Lattice nodes are already at 0.5° steps.
    windows of 600/min, 5,000/h and 10,000/day, with a 10% safety margin. These are
    per-IP on Open-Meteo's side and verified. If a window is full, the chunk is not sent:
    its points become `Failure("quota")`.
-   - **Checkpoints are requested before the heatmap**, because `/heatmap` checks the
-     guard with a stricter 70% threshold. That way the recommendation keeps priority over
-     the visual layer.
+   - **The heatmap leaves its own search's checkpoints their room** (ADR-07, §4.1).
+     `/heatmap` checks the guard at a stricter 70% and also holds back the calls the same
+     search's checkpoints still need: those not cached and not in flight (a chunk marks
+     its points while its call runs). Each heatmap chunk must leave that many calls free
+     under the checkpoints' 90%, so whichever request reserves first, the heatmap cannot
+     make those checkpoints UNKNOWN and the recommendation keeps priority over the visual
+     layer.
 4. A failed chunk (timeout, 5xx, 429 after the one retry) marks only its points as
    `Failure`. The checkpoints become UNKNOWN (FR-11, NFR-R3), and the request still
    succeeds.
@@ -654,7 +658,9 @@ Response `200` (abridged: one route, one checkpoint):
 - Numbers are pre-rounded to display precision (§2.2, `explain.py`).
 
 ### 3.5 `POST /api/v1/heatmap`
-Request: `{routes (coordinates only), departure_at, timezone, load_lb, scenario}`.
+Request: the `/assessments` body, `{routes, departure_at, timezone, load_lb, interval_mi,
+scenario}`. The corridor uses the routes' coordinates; `routes` and `interval_mi` give the
+checkpoint calls the heatmap leaves free (§4.1).
 
 Response `200`:
 ```json
@@ -665,7 +671,7 @@ Response `200`:
  "levels": "<base64 Uint8: [layer 4][hour 49][node N]; 0..4 levels, 5 UNKNOWN>",
  "values": "<base64 Int16 LE: [var 4][hour 49][node N]; wind,gust ×10 mph; rain ×1000 in/hr; snow ×100 in/hr; -32768 = missing>",
  "corridor": {"type": "MultiPolygon", "coordinates": []},
- "coverage": {"nodes": 262, "unknown_nodes": 0},
+ "coverage": {"nodes": 262, "unknown_nodes": 0, "partial": false, "retry_after_s": null},
  "attribution": "Weather data by Open-Meteo.com (CC BY 4.0)"}
 ```
 - `hours` has 49 entries, at `offset_h` 0…48 from departure. Each `slot_start` is the
@@ -675,6 +681,13 @@ Response `200`:
 - `corridor` is the union of 30 mi buffers around the shown routes. It is computed in an
   equal-area projection (EPSG:5070 via `pyproj`, buffered with `shapely`) and simplified to
   0.5 mi. The frontend clips to it.
+- `lattice.step_deg` is 0.5, 1.0 or 2.0: the step the node count and the quota allowed
+  (§4.1). The frontend labels a step above 0.5 as a coarser heatmap.
+- `coverage.unknown_nodes` counts nodes with an UNKNOWN overall level in at least one hour.
+  `coverage.partial` is true when some of them are UNKNOWN only because the quota had no
+  room this minute; `coverage.retry_after_s` is then the seconds until one refresh can fill
+  them (`null` when not partial). The frontend labels a partial heatmap and refreshes it
+  once after that wait.
 
 ---
 
@@ -699,14 +712,36 @@ and the free tier allows 600 calls per minute and 10,000 per day per IP.
 | 1,500 mi, 25 mi | ≈ 184 | ≈ 390 | ≈ 574 |
 | 1,500 mi, 10 mi (worst case) | ≈ 454 | ≈ 390 | ≈ 844, over 600/min |
 
-- **Decision:** a **0.5° global lattice**, with a hard cap of `HEATMAP_MAX_NODES = 450`.
-  Above the cap the step doubles to 1.0°, and the response says so.
+- **Decision:** a **0.5° global lattice**. A step serves at most `HEATMAP_MAX_NODES = 400`
+  nodes, so a cold corridor at the cap fits the heatmap's 420-call share of one free-tier
+  minute. The coarser steps are 1.0° and 2.0°; each keeps every other node of the one
+  before, so cache keys are shared. The response gives the step in `lattice.step_deg`.
 - A 0.25° grid would quadruple the cost and allow only about 10 cold searches a day.
   0.5° (about 30 mi) matches the 30 mi corridor half-width, and the shader blends colours
   smoothly between cells (§4.4).
-- In the worst case the checkpoint batch is fetched first, and the heatmap gets a
-  `503 upstream_quota_exhausted` with `retry_after_s`. The client shows "Heatmap waiting on
-  the weather service, retrying in N s" and retries once by itself.
+- **The step adapts to the quota (amended in the STORY-10 review, ADR-07).** A user never
+  waits 30–60 s for the heatmap, and the heatmap never makes its own search's checkpoints
+  UNKNOWN:
+  - Room = `min(heatmap share (70%) left, checkpoint share (90%) left − this search's
+    checkpoint calls)` per window. The checkpoint calls come from the request's routes and
+    `interval_mi`, minus points already cached or in flight (§2.4).
+  - `/heatmap` serves the finest of 0.5° → 1.0° → 2.0° whose node count fits the cap and
+    whose uncached nodes fit the room.
+  - If even 2.0° does not fit the minute, it fetches the uncached nodes nearest the routes
+    that fit, leaves the rest UNKNOWN (the missing-weather encoding) and answers `200` with
+    `coverage.partial: true` and `retry_after_s` (the minute's rollover) for one refresh.
+  - `503 upstream_quota_exhausted` remains only when the hour or day window cannot hold the
+    2.0° step, when the minute has no room for one node, or when every chunk is refused
+    (another search took the room between planning and fetching, or an Open-Meteo 429).
+  - **The recommendation always goes first**, now by construction: every heatmap chunk must
+    leave the held-back checkpoint calls free, so whichever request reserves first, the
+    same search's checkpoints still fit their 90%. Another search can still use the shared
+    per-IP minute (R1).
+  - Examples, one cold minute: Dallas → Denver at 10 mi (196 checkpoints, 165 nodes) is
+    whole at 0.5° in either order. Seattle → Miami at 25 mi (349 checkpoints; 817, 277 and
+    109 nodes at 0.5°, 1.0° and 2.0°) is whole at 2.0° when the heatmap reserves first
+    (349 + 109 ≤ 540); after the checkpoints it has 420 − 349 = 71 calls, so it is
+    partial at 2.0° (71 of 109 nodes) with a refresh after the minute.
 - **Warm searches cost 0 calls.** Cached lattice nodes are shared by every search through
   the same area for 30 min, and the reference trips overlap a lot.
 - The free tier therefore supports **about 25 fully cold reference searches a day**.
@@ -737,7 +772,7 @@ Payload size for N = 260 nodes:
 | **Total raw** | ≈ 220 KB |
 | **Total gzip** (levels compress well) | ≈ 90–120 KB |
 
-The 1,500 mi worst case (N = 450) is ≈ 200 KB gzip. Both are under NFR-P8's 500 KB.
+The largest response (N = 400, the cap) is ≈ 200 KB gzip. Both are under NFR-P8's 500 KB.
 
 ### 4.4 Rendering at 60 fps
 
@@ -1211,6 +1246,10 @@ load change only re-scores.
 - *Decision:* A fixed global lattice gives shared cache keys and about 260 nodes per
   1,000 mi trip.
 - *Rejected:* 0.25° (4× the cost); a route-aligned grid (no reuse between searches).
+- *Amended (STORY-10 review, 2026-12-07):* a 503 that made the browser wait out the minute
+  is replaced by a quota-adaptive step (0.5°, 1.0°, 2.0°; at most 400 nodes) and, past
+  2.0°, a partial `200` whose nearest nodes are filled first (§4.1). The heatmap holds back
+  the calls its own search's checkpoints still need, so it can no longer make them UNKNOWN.
 
 **ADR-08 Conservative slot weather** (§2.2 `forecast.py`). Wind is the max of the instants
 at the slot's two ends. Precipitation is the preceding-hour sum stamped at the slot end. A
