@@ -297,6 +297,8 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
 - **Timezone.** Each result gets its IANA zone (`America/Chicago`) from `timezonefinder`,
   offline and keyless, with full-resolution zone boundaries; El Paso is `America/Denver`
   and Phoenix `America/Phoenix`. The finder loads its data once per process (about 1 s).
+  Known limit: a US place within a few hundred metres of the border can get the zone
+  across it (`America/Vancouver` for a town on the Washington line).
 - **Key.** `GEOAPIFY_API_KEY`, backend only. Geoapify takes it in the query string and
   httpx logs request URLs at INFO, so the `httpx` and `httpcore` loggers are capped at
   WARNING; upstream error messages never include the URL or the response body.
