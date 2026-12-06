@@ -164,5 +164,11 @@ def autocomplete(text: str, deadline: Deadline) -> list[Place]:
     ):
         # "nevada" comes back as the state alone; ask for the places so named (Nevada City).
         # Costs one more credit, only when the state crowded out the places.
-        places = _places(results + _fetch(text, deadline, type="city"))
+        # Only cities that carry the whole query: "new mexico" would add "New, KY".
+        named = [
+            r
+            for r in _fetch(text, deadline, type="city")
+            if isinstance(r, dict) and text.lower() in str(r.get("name", "")).lower()
+        ]
+        places = _places(results + named)
     return places

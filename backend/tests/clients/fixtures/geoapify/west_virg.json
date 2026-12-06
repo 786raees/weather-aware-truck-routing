@@ -1,0 +1,394 @@
+{
+ "results": [
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Texas",
+   "county": "Harris County",
+   "city": "Houston",
+   "postcode": "77076",
+   "street": "West Virginia Avenue",
+   "name": "West Virginia Avenue",
+   "other_names": {
+    "name": "West Virginia Avenue",
+    "name:en": "West Virginia Avenue",
+    "alt_name": "West Virginia Street"
+   },
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "TX",
+   "iso3166_2": "US-TX",
+   "lon": -95.3910248,
+   "lat": 29.852128,
+   "result_type": "street",
+   "formatted": "West Virginia Avenue, Houston, TX 77076, United States of America",
+   "address_line1": "West Virginia Avenue",
+   "address_line2": "Houston, TX 77076, United States of America",
+   "timezone": {
+    "name": "America/Chicago",
+    "offset_STD": "-06:00",
+    "offset_DST": "-05:00",
+    "offset_STD_seconds": -21600,
+    "offset_DST_seconds": -18000,
+    "abbreviation_STD": "CST",
+    "abbreviation_DST": "CDT"
+   },
+   "plus_code": "76X6VJ25+VH",
+   "plus_code_short": "VJ25+VH, 77076 Houston, United States",
+   "rank": {
+    "confidence": 1,
+    "confidence_street_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "5132fbe18c06d957c0598201840f25da3d40f00102f9010605eb0000000000c00204920314576573742056697267696e6961204176656e7565",
+   "bbox": {
+    "lon1": -95.393791,
+    "lat1": 29.852087,
+    "lon2": -95.38826,
+    "lat2": 29.8521289
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Florida",
+   "county": "Putnam County",
+   "city": "Fruitland",
+   "postcode": "32112",
+   "street": "West Virginia Street",
+   "name": "West Virginia Street",
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "FL",
+   "iso3166_2": "US-FL",
+   "lon": -81.6417684,
+   "lat": 29.4204957,
+   "result_type": "street",
+   "county_code": "PUT",
+   "formatted": "West Virginia Street, Fruitland, FL 32112, United States of America",
+   "address_line1": "West Virginia Street",
+   "address_line2": "Fruitland, FL 32112, United States of America",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "76XWC9C5+57",
+   "rank": {
+    "confidence": 1,
+    "confidence_street_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51cd66c4bb126954c059cf9b2f9ba56b3d40f00102f901a7f4ab0000000000c00204920314576573742056697267696e696120537472656574",
+   "bbox": {
+    "lon1": -81.6430259,
+    "lat1": 29.4204734,
+    "lon2": -81.640511,
+    "lat2": 29.420518
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Florida",
+   "county": "Duval County",
+   "city": "Jacksonville",
+   "hamlet": "Carver Manor",
+   "postcode": "32209",
+   "street": "West Virginia Avenue",
+   "name": "West Virginia Avenue",
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "FL",
+   "iso3166_2": "US-FL",
+   "lon": -81.7248602,
+   "lat": 30.3830816,
+   "result_type": "street",
+   "formatted": "West Virginia Avenue, Jacksonville, FL 32209, United States of America",
+   "address_line1": "West Virginia Avenue",
+   "address_line2": "Jacksonville, FL 32209, United States of America",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "862W97MG+63",
+   "plus_code_short": "97MG+63, 32209 Jacksonville, United States",
+   "rank": {
+    "confidence": 1,
+    "confidence_street_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51024b091c646e54c05909b3bfa211623e40f00102f9017036a60000000000c00204920314576573742056697267696e6961204176656e7565",
+   "bbox": {
+    "lon1": -81.7260977,
+    "lat1": 30.3805353,
+    "lon2": -81.7219761,
+    "lat2": 30.3842848
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Florida",
+   "county": "Duval County",
+   "city": "Jacksonville",
+   "hamlet": "Carver Manor",
+   "postcode": "32209",
+   "street": "West Virginia Court",
+   "name": "West Virginia Court",
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "FL",
+   "iso3166_2": "US-FL",
+   "lon": -81.7249439,
+   "lat": 30.3801177,
+   "result_type": "street",
+   "formatted": "West Virginia Court, Jacksonville, FL 32209, United States of America",
+   "address_line1": "West Virginia Court",
+   "address_line2": "Jacksonville, FL 32209, United States of America",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "862W97JG+22",
+   "plus_code_short": "97JG+22, 32209 Jacksonville, United States",
+   "rank": {
+    "confidence": 1,
+    "confidence_street_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51d27b197b656e54c0597821c2644f613e40f00102f901f6f1a50000000000c00204920313576573742056697267696e696120436f757274",
+   "bbox": {
+    "lon1": -81.7251425,
+    "lat1": 30.3796566,
+    "lon2": -81.7249166,
+    "lat2": 30.3805495
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Florida",
+   "county": "Leon County",
+   "city": "Tallahassee",
+   "postcode": "32304",
+   "street": "West Virginia Street",
+   "name": "West Virginia Street",
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "FL",
+   "iso3166_2": "US-FL",
+   "lon": -84.2924202,
+   "lat": 30.4457898,
+   "result_type": "street",
+   "formatted": "West Virginia Street, Tallahassee, FL 32304, United States of America",
+   "address_line1": "West Virginia Street",
+   "address_line2": "Tallahassee, FL 32304, United States of America",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "862QCPW5+82",
+   "plus_code_short": "W5+82 Tallahassee, Leon County, United States",
+   "rank": {
+    "confidence": 1,
+    "confidence_street_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "5125ec3603b71255c059f0e3c3471f723e40f00102f9014e17dc0200000000c00204920314576573742056697267696e696120537472656574",
+   "bbox": {
+    "lon1": -84.2940019,
+    "lat1": 30.445779,
+    "lon2": -84.2908384,
+    "lat2": 30.4458002
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Florida",
+   "county": "Holmes County",
+   "city": "Bonifay",
+   "postcode": "32425",
+   "street": "West Virginia Avenue",
+   "name": "West Virginia Avenue",
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "FL",
+   "iso3166_2": "US-FL",
+   "lon": -85.6799693,
+   "lat": 30.7930397,
+   "result_type": "street",
+   "county_code": "HOL",
+   "formatted": "West Virginia Avenue, Bonifay, FL 32425, United States of America",
+   "address_line1": "West Virginia Avenue",
+   "address_line2": "Bonifay, FL 32425, United States of America",
+   "timezone": {
+    "name": "America/Chicago",
+    "offset_STD": "-06:00",
+    "offset_DST": "-05:00",
+    "offset_STD_seconds": -21600,
+    "offset_DST_seconds": -18000,
+    "abbreviation_STD": "CST",
+    "abbreviation_DST": "CDT"
+   },
+   "plus_code": "862PQ8VC+62",
+   "plus_code_short": "VC+62 Bonifay, Holmes County, United States",
+   "rank": {
+    "confidence": 1,
+    "confidence_street_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "512d72f49d846b55c059feed57a604cb3e40f00102f901007fa70000000000c00204920314576573742056697267696e6961204176656e7565",
+   "bbox": {
+    "lon1": -85.6803133,
+    "lat1": 30.7930329,
+    "lon2": -85.6796254,
+    "lat2": 30.7930465
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Florida",
+   "county": "Volusia County",
+   "postcode": "32720",
+   "street": "West Virginia Avenue",
+   "name": "West Virginia Avenue",
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "FL",
+   "iso3166_2": "US-FL",
+   "lon": -81.3309254,
+   "lat": 29.0907978,
+   "result_type": "street",
+   "formatted": "West Virginia Avenue, Volusia County, FL 32720, United States of America",
+   "address_line1": "West Virginia Avenue",
+   "address_line2": "Volusia County, FL 32720, United States of America",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "76XW3MR9+8J",
+   "rank": {
+    "confidence": 1,
+    "confidence_street_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "519b9abae12d5554c0597b8c4d863e173d40f00102f9018d7aad0000000000c00204920314576573742056697267696e6961204176656e7565",
+   "bbox": {
+    "lon1": -81.332939,
+    "lat1": 29.090744,
+    "lon2": -81.3289122,
+    "lat2": 29.0908647
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Florida",
+   "county": "Volusia County",
+   "city": "Orange City",
+   "postcode": "32763",
+   "street": "West Virginia Avenue",
+   "name": "West Virginia Avenue",
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "FL",
+   "iso3166_2": "US-FL",
+   "lon": -81.3009477,
+   "lat": 28.9412838,
+   "result_type": "street",
+   "formatted": "West Virginia Avenue, Orange City, FL 32763, United States of America",
+   "address_line1": "West Virginia Avenue",
+   "address_line2": "Orange City, FL 32763, United States of America",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "76WWWMRX+GJ",
+   "plus_code_short": "RX+GJ, 32763 Orange City, United States",
+   "rank": {
+    "confidence": 1,
+    "confidence_street_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "519c5324ba425354c0592e41a1f9f7f03c40f00102f9018e7aad0000000000c00204920314576573742056697267696e6961204176656e7565",
+   "bbox": {
+    "lon1": -81.303013,
+    "lat1": 28.9412757,
+    "lon2": -81.2988823,
+    "lat2": 28.9412839
+   }
+  }
+ ],
+ "query": {
+  "text": "west virg",
+  "parsed": {
+   "street": "west virg",
+   "expected_type": "unknown"
+  },
+  "categories": []
+ }
+}

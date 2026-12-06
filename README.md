@@ -279,8 +279,9 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
 - **States.** Whole states and countries (`result_type` `state`/`country`) are dropped: a
   centroid is no trip end. Geoapify can answer a state's name with the state alone
   ("nevada"), so when a state crowded out the places (fewer than 5 left) the client asks
-  again with `type=city` and offers the places of that name (Nevada City, CA). That costs
-  a second credit, only for such queries.
+  again with `type=city` and offers the places of that name (Nevada City, CA), keeping only
+  cities whose name holds the whole query ("new mexico" gets no places, not "New, KY").
+  That costs a second credit, only for such queries; a search makes at most two calls.
   A malformed result is skipped and logged; only a malformed answer as a whole is a 502.
 - **Labels.** Geoapify's `formatted` can lead with a township or name the enclosing town,
   so a city, suburb or district is labelled `{name}, {state}, USA` ("Chicago, IL, USA"), a

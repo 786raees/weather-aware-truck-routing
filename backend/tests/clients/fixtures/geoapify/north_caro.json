@@ -1,0 +1,384 @@
+{
+ "results": [
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Georgia",
+   "county": "Dougherty County",
+   "city": "Albany",
+   "hamlet": "Catalina Beach Estates",
+   "postcode": "31705",
+   "street": "North Carolina Avenue",
+   "name": "North Carolina Avenue",
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "GA",
+   "iso3166_2": "US-GA",
+   "lon": -84.1180009,
+   "lat": 31.601868,
+   "result_type": "street",
+   "formatted": "North Carolina Avenue, Albany, GA 31705, United States of America",
+   "address_line1": "North Carolina Avenue",
+   "address_line2": "Albany, GA 31705, United States of America",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "863QJV2J+PQ",
+   "plus_code_short": "JV2J+PQ, 31705 Albany, United States",
+   "rank": {
+    "confidence": 1,
+    "confidence_street_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "518299a5538d0755c05949827005149a3f40f00102f901c8108c0000000000c002049203154e6f727468204361726f6c696e61204176656e7565",
+   "bbox": {
+    "lon1": -84.119956,
+    "lat1": 31.601294,
+    "lon2": -84.115888,
+    "lat2": 31.601892
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Florida",
+   "county": "Volusia County",
+   "city": "Daytona Beach",
+   "postcode": "32114",
+   "street": "North Caroline Street",
+   "name": "North Caroline Street",
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "FL",
+   "iso3166_2": "US-FL",
+   "lon": -81.0384119,
+   "lat": 29.2050511,
+   "result_type": "street",
+   "formatted": "North Caroline Street, Daytona Beach, FL 32114, United States of America",
+   "address_line1": "North Caroline Street",
+   "address_line2": "Daytona Beach, FL 32114, United States of America",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "76XW6X46+2J",
+   "plus_code_short": "6X46+2J Daytona Beach, Volusia County, United States",
+   "rank": {
+    "confidence": 1,
+    "confidence_street_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51be912f57754254c0594282983a7e343d40f00102f9018a96ad0000000000c002049203154e6f727468204361726f6c696e6520537472656574",
+   "bbox": {
+    "lon1": -81.0388565,
+    "lat1": 29.2041589,
+    "lon2": -81.0379566,
+    "lat2": 29.2059571
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Florida",
+   "county": "Putnam County",
+   "postcode": "32189",
+   "street": "North Carolina Street",
+   "name": "North Carolina Street",
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "FL",
+   "iso3166_2": "US-FL",
+   "lon": -81.6308349,
+   "lat": 29.5451679,
+   "result_type": "street",
+   "county_code": "PUT",
+   "formatted": "North Carolina Street, Putnam County, FL 32189, United States of America",
+   "address_line1": "North Carolina Street",
+   "address_line2": "Putnam County, FL 32189, United States of America",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "76XWG9W9+3M",
+   "rank": {
+    "confidence": 1,
+    "confidence_street_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "513a2b58995f6854c05939549d1f908b3d40f00102f9017c06ac0000000000c002049203154e6f727468204361726f6c696e6120537472656574",
+   "bbox": {
+    "lon1": -81.6324003,
+    "lat1": 29.5437243,
+    "lon2": -81.629155,
+    "lat2": 29.546475
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Florida",
+   "county": "Seminole County",
+   "city": "Fern Park",
+   "postcode": "32730",
+   "street": "North Carolwood Boulevard",
+   "name": "North Carolwood Boulevard",
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "FL",
+   "iso3166_2": "US-FL",
+   "lon": -81.3464438,
+   "lat": 28.6522696,
+   "result_type": "street",
+   "formatted": "North Carolwood Boulevard, Fern Park, FL 32730, United States of America",
+   "address_line1": "North Carolwood Boulevard",
+   "address_line2": "Fern Park, FL 32730, United States of America",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "76WWMM23+WC",
+   "plus_code_short": "23+WC Fern Park, Seminole County, United States",
+   "rank": {
+    "confidence": 1,
+    "confidence_street_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51bab99d222c5654c059cd2cf823fba63c40f00102f9013dc2ac0000000000c002049203194e6f727468204361726f6c776f6f6420426f756c6576617264",
+   "bbox": {
+    "lon1": -81.3472469,
+    "lat1": 28.6521488,
+    "lon2": -81.3456118,
+    "lat2": 28.6522703
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Florida",
+   "county": "Seminole County",
+   "postcode": "32773",
+   "street": "North Carolina Run",
+   "name": "North Carolina Run",
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "FL",
+   "iso3166_2": "US-FL",
+   "lon": -81.273171,
+   "lat": 28.740087,
+   "result_type": "street",
+   "formatted": "North Carolina Run, Seminole County, FL 32773, United States of America",
+   "address_line1": "North Carolina Run",
+   "address_line2": "Seminole County, FL 32773, United States of America",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "76WWPPRG+2P",
+   "rank": {
+    "confidence": 1,
+    "confidence_street_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51cdcd37a27b5154c059db31755776bd3c40f00102f90196e9ac0000000000c002049203124e6f727468204361726f6c696e612052756e",
+   "bbox": {
+    "lon1": -81.2767956,
+    "lat1": 28.7400771,
+    "lon2": -81.2724405,
+    "lat2": 28.7446617
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Florida",
+   "county": "Brevard County",
+   "city": "Cocoa",
+   "postcode": "32922",
+   "street": "North Carolina Avenue",
+   "name": "North Carolina Avenue",
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "FL",
+   "iso3166_2": "US-FL",
+   "lon": -80.7454811,
+   "lat": 28.3632374,
+   "result_type": "street",
+   "formatted": "North Carolina Avenue, Cocoa, FL 32922, United States of America",
+   "address_line1": "North Carolina Avenue",
+   "address_line2": "Cocoa, FL 32922, United States of America",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "76WX9773+7R",
+   "plus_code_short": "9773+7R Cocoa, Brevard County, United States",
+   "rank": {
+    "confidence": 1,
+    "confidence_street_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "5150125cf6b52f54c0591faf5120fd5c3c40f00102f9012053a40000000000c002049203154e6f727468204361726f6c696e61204176656e7565",
+   "bbox": {
+    "lon1": -80.7454858,
+    "lat1": 28.3614263,
+    "lon2": -80.7454289,
+    "lat2": 28.3650396
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Florida",
+   "county": "Sumter County",
+   "postcode": "33585",
+   "street": "North Carolina Avenue",
+   "name": "North Carolina Avenue",
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "FL",
+   "iso3166_2": "US-FL",
+   "lon": -82.072847,
+   "lat": 28.7232803,
+   "result_type": "street",
+   "city": "Sumterville",
+   "formatted": "North Carolina Avenue, Sumterville, FL 33585, United States of America",
+   "address_line1": "North Carolina Avenue",
+   "address_line2": "Sumterville, FL 33585, United States of America",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "76WVPWFG+8V",
+   "rank": {
+    "confidence": 1,
+    "confidence_street_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "5126a77686a98454c0595057d2e528b93c40f00102f90158df475400000000c002049203154e6f727468204361726f6c696e61204176656e7565",
+   "bbox": {
+    "lon1": -82.0732698,
+    "lat1": 28.7232774,
+    "lon2": -82.0724241,
+    "lat2": 28.7232832
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Florida",
+   "county": "Polk County",
+   "postcode": "33843",
+   "district": "Lakemont Ridge",
+   "street": "North Carolina Street",
+   "name": "North Carolina Street",
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "FL",
+   "iso3166_2": "US-FL",
+   "lon": -81.5610553,
+   "lat": 27.7322484,
+   "result_type": "street",
+   "formatted": "North Carolina Street, Lakemont Ridge, FL 33843, United States of America",
+   "address_line1": "North Carolina Street",
+   "address_line2": "Lakemont Ridge, FL 33843, United States of America",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "76VWPCJQ+VH",
+   "rank": {
+    "confidence": 1,
+    "confidence_street_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51d72f7d54e86354c0595f8c92a174bb3b40f00102f90166a0e40d00000000c002049203154e6f727468204361726f6c696e6120537472656574",
+   "bbox": {
+    "lon1": -81.5615196,
+    "lat1": 27.7322407,
+    "lon2": -81.560591,
+    "lat2": 27.732256
+   }
+  }
+ ],
+ "query": {
+  "text": "north caro",
+  "parsed": {
+   "street": "north caro",
+   "expected_type": "unknown"
+  },
+  "categories": []
+ }
+}

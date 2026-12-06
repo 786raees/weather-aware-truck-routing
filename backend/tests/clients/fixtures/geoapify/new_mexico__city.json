@@ -1,0 +1,57 @@
+{
+ "results": [
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Kentucky",
+   "county": "Owen County",
+   "city": "New",
+   "name": "New",
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "KY",
+   "iso3166_2": "US-KY",
+   "lon": -84.8105037,
+   "lat": 38.4278468,
+   "result_type": "city",
+   "formatted": "New, KY, United States of America",
+   "address_line1": "New, KY",
+   "address_line2": "United States of America",
+   "category": "populated_place",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "86CQC5HQ+4Q",
+   "rank": {
+    "confidence": 0,
+    "confidence_city_level": 0,
+    "match_type": "full_match"
+   },
+   "place_id": "515e32e94adf3355c05960d916afc3364340f00103f901c568330900000000c002089203034e6577",
+   "bbox": {
+    "lon1": -84.8105037,
+    "lat1": 38.4278468,
+    "lon2": -84.8105037,
+    "lat2": 38.4278468
+   }
+  }
+ ],
+ "query": {
+  "text": "new mexico",
+  "parsed": {
+   "city": "new",
+   "country": "mexico",
+   "expected_type": "city"
+  }
+ }
+}

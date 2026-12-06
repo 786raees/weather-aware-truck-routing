@@ -287,6 +287,33 @@ def test_a_state_name_finds_the_places_so_named(
     assert [call.request.url.params.get("type") for call in route.calls] == [None, "city"]
 
 
+def test_a_state_with_no_city_so_named_gives_no_places(respx_mock: respx.MockRouter) -> None:
+    route = respx_mock.get(AUTOCOMPLETE_URL).mock(side_effect=respond)
+
+    assert search("new mexico") == []  # the city call offered only "New, KY"
+    assert route.call_count == 2
+
+
+@pytest.mark.parametrize(
+    ("query", "first"),
+    [
+        ("new mex", "Puebla Mex, New York, NY, USA"),  # the state, then 7 points of interest
+        ("north caro", "North Carolina Avenue, Albany, GA, USA"),
+        ("west virg", "West Virginia Avenue, Houston, TX, USA"),
+    ],
+)
+def test_a_partly_typed_state_name_lists_what_matches_in_at_most_two_calls(
+    respx_mock: respx.MockRouter, query: str, first: str
+) -> None:
+    route = respx_mock.get(AUTOCOMPLETE_URL).mock(side_effect=respond)
+
+    places = search(query)
+
+    assert places[0].label == first
+    assert len(places) == 5
+    assert route.call_count <= 2
+
+
 def test_without_a_state_in_the_answer_there_is_one_call(respx_mock: respx.MockRouter) -> None:
     route = respx_mock.get(AUTOCOMPLETE_URL).mock(side_effect=respond)
 
