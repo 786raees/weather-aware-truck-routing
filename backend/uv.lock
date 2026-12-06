@@ -417,6 +417,7 @@ dependencies = [
     { name = "django-cors-headers" },
     { name = "djangorestframework" },
     { name = "gunicorn" },
+    { name = "tzdata" },
     { name = "whitenoise", extra = ["brotli"] },
 ]
 
@@ -436,6 +437,7 @@ requires-dist = [
     { name = "django-cors-headers", specifier = ">=4.9.0" },
     { name = "djangorestframework", specifier = ">=3.18.3" },
     { name = "gunicorn", specifier = ">=27.0.1" },
+    { name = "tzdata", specifier = ">=2026.6" },
     { name = "whitenoise", extras = ["brotli"], specifier = ">=6.12.0" },
 ]
 
