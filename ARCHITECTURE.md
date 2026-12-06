@@ -986,7 +986,7 @@ another account).
     the `tzdata` package with the system zone files hidden.
   - `excludeFiles` keeps the frontend, tests and docs out of the function. Its payload,
     including the installed packages that `vercel build` keeps in `.vercel/python` and maps
-    in, is 47.3 MB uncompressed (6,179 files) against the 500 MB Python limit. CI measures
+    in, is 196.0 MB uncompressed (8,137 files) against the 500 MB Python limit. CI measures
     it on every push.
   - `maxDuration: 60` s: above the 25 s search deadline (NFR-P6) plus a cold start. The
     Hobby ceiling with Fluid compute (on for this project) is 300 s.

@@ -96,7 +96,7 @@ which is a plain 404. Same origin, so no CORS. Details: ARCHITECTURE §7.1.
 - **Auto-deploy:** the CI `deploy` job runs only after the backend, frontend, e2e and rules
   jobs pass, so a red `main` never deploys. On every push it runs `vercel pull` and
   `vercel build --prod` and fails unless the build used Python 3.12 and the function
-  payload is under Vercel's 500 MB Python limit (47.3 MB now). On `main` it then runs
+  payload is under Vercel's 500 MB Python limit (196.0 MB now). On `main` it then runs
   `vercel deploy --prebuilt --prod` and
   `node frontend/scripts/smoke-deploy.mjs https://truckwx.vercel.app`. Vercel's Git
   integration is off. Repo secrets: `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`.
