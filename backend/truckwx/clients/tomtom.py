@@ -44,12 +44,14 @@ PARAMS: Final = {
     "traffic": "false",  # ETAs are planned ahead of time, not from live traffic (A-10)
     "routeRepresentation": "polyline",
     "extendedRouteRepresentation": "travelTime",
-    # Road numbers for the route cards, and the countries a route crosses (US only, A-08).
-    "sectionType": ["importantRoadStretch", "country"],
+    # Road numbers for the route cards, the countries a route crosses (US only, A-08) and
+    # its ferries (none: a truck route is driven).
+    "sectionType": ["importantRoadStretch", "country", "ferry"],
     "computeTravelTimeFor": "none",
-    # Without it TomTom may cut through Mexico or Canada (live: Brownsville -> Laredo on
-    # MEX-2 through Matamoros).
-    "avoid": "borderCrossings",
+    # Without borderCrossings TomTom may cut through Mexico or Canada (live: Brownsville ->
+    # Laredo on MEX-2 through Matamoros). Both are only preferences: live, Isle Royale ->
+    # Duluth still takes the ferry, so `_drivable_in_us` checks the answer too.
+    "avoid": ["borderCrossings", "ferries"],
 }
 # Error codes TomTom answers with HTTP 400 when no drivable route exists (verified live: an
 # island destination gives NO_ROUTE_FOUND, a point far from any road MAP_MATCHING_FAILURE).
@@ -138,16 +140,15 @@ def _candidate(route: Any) -> RouteCandidate:  # noqa: ANN401 - untrusted JSON, 
     )
 
 
-def _stays_in_us(route: Any, coords: Sequence[LonLat]) -> bool:  # noqa: ANN401
-    """Safety net behind `avoid=borderCrossings`: only US country sections, inside the
-    lower-48 box. A route without country sections is not trusted."""
-    countries = {
-        section.get("countryCode")
-        for section in route.get("sections", [])
-        if section["sectionType"] == "COUNTRY"
-    }
-    return countries == {"USA"} and all(
-        WEST <= lon <= EAST and SOUTH <= lat <= NORTH for lon, lat in coords
+def _drivable_in_us(route: Any, coords: Sequence[LonLat]) -> bool:  # noqa: ANN401
+    """Safety net behind `avoid`: no ferry, only US country sections, inside the lower-48
+    box. A route without country sections is not trusted."""
+    sections = route.get("sections", [])
+    countries = {s.get("countryCode") for s in sections if s["sectionType"] == "COUNTRY"}
+    return (
+        countries == {"USA"}
+        and not any(s["sectionType"] == "FERRY" for s in sections)
+        and all(WEST <= lon <= EAST and SOUTH <= lat <= NORTH for lon, lat in coords)
     )
 
 
@@ -167,10 +168,11 @@ def calculate(
 ) -> list[RouteCandidate]:
     """Truck routes through `waypoints` (origin, any via-points, destination), best first.
 
-    Routes that leave the US are dropped; when none is left that is `NoRouteFound`, so a
-    via-point try abroad counts as a failed try. `may_retry` decides whether the shared
-    client's one retry may be sent (`http.request`). Raises `NoRouteFound`, the other typed
-    errors from `clients/errors.py`, or `SearchDeadlineExceeded`.
+    Routes that leave the US or take a ferry are dropped; when none is left that is
+    `NoRouteFound`, so such a via-point try counts as a failed try. `may_retry` decides
+    whether the shared client's one retry may be sent (`http.request`). Raises
+    `NoRouteFound`, the other typed errors from `clients/errors.py`, or
+    `SearchDeadlineExceeded`.
     """
     locations = ":".join(f"{lat},{lon}" for lon, lat in waypoints)
     response = http.request(
@@ -195,12 +197,12 @@ def calculate(
         answered = response.json()["routes"]
         parsed = [(route, _candidate(route)) for route in answered]
         routes = [
-            candidate for route, candidate in parsed if _stays_in_us(route, candidate.coords)
+            candidate for route, candidate in parsed if _drivable_in_us(route, candidate.coords)
         ]
     except (ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
         raise UpstreamBadResponse(UPSTREAM, f"malformed route: {exc!r}") from exc
     if not answered:
         raise UpstreamBadResponse(UPSTREAM, "answered without a route")
     if not routes:
-        raise NoRouteFound(UPSTREAM, "every route leaves the US")
+        raise NoRouteFound(UPSTREAM, "every route leaves the US or takes a ferry")
     return routes
