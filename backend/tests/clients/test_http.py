@@ -1,0 +1,142 @@
+import httpx
+import pytest
+import respx
+
+from truckwx.clients import http
+from truckwx.clients.errors import UpstreamRateLimited, UpstreamTimeout, UpstreamUnavailable
+from truckwx.services.deadline import Deadline, SearchDeadlineExceeded
+
+URL = "https://upstream.test/v1/thing"
+
+
+def long_deadline() -> Deadline:
+    return Deadline(25, clock=lambda: 0.0)
+
+
+def send(deadline: Deadline | None = None) -> httpx.Response:
+    return http.request(
+        http.make_client(), "GET", URL, upstream="weather", deadline=deadline or long_deadline()
+    )
+
+
+def test_client_has_explicit_timeouts() -> None:
+    assert http.make_client().timeout == httpx.Timeout(connect=5, read=15, write=5, pool=2)
+
+
+def test_every_request_carries_explicit_timeouts(respx_mock: respx.MockRouter) -> None:
+    route = respx_mock.get(URL).respond(200)
+    send()
+    assert route.calls.last.request.extensions["timeout"] == {
+        "connect": 5.0,
+        "read": 15.0,
+        "write": 5.0,
+        "pool": 2.0,
+    }
+
+
+def test_timeouts_are_capped_to_the_deadline(respx_mock: respx.MockRouter) -> None:
+    route = respx_mock.get(URL).respond(200)
+    send(Deadline(1, clock=lambda: 0.0))
+    timeout = route.calls.last.request.extensions["timeout"]
+    assert timeout["read"] <= 1
+    assert max(timeout.values()) <= 1
+
+
+def test_spent_deadline_raises_without_calling(respx_mock: respx.MockRouter) -> None:
+    route = respx_mock.get(URL).respond(200)
+    with pytest.raises(SearchDeadlineExceeded):
+        send(Deadline(0))
+    assert route.call_count == 0
+
+
+def test_timeout_then_success_retries_once(
+    respx_mock: respx.MockRouter, sleeps: list[float]
+) -> None:
+    route = respx_mock.get(URL).mock(
+        side_effect=[httpx.ReadTimeout("slow"), httpx.Response(200, json={"ok": True})]
+    )
+    assert send().json() == {"ok": True}
+    assert route.call_count == 2
+    assert len(sleeps) == 1
+    assert 0.2 <= sleeps[0] <= 0.6  # 0.4 s with jitter
+
+
+def test_two_timeouts_raise_upstream_timeout(respx_mock: respx.MockRouter) -> None:
+    route = respx_mock.get(URL).mock(side_effect=httpx.ConnectTimeout("slow"))
+    with pytest.raises(UpstreamTimeout) as raised:
+        send()
+    assert raised.value.upstream == "weather"
+    assert route.call_count == 2
+
+
+def test_two_5xx_raise_upstream_unavailable(respx_mock: respx.MockRouter) -> None:
+    route = respx_mock.get(URL).respond(500)
+    with pytest.raises(UpstreamUnavailable):
+        send()
+    assert route.call_count == 2
+
+
+def test_5xx_then_success_returns_the_success(respx_mock: respx.MockRouter) -> None:
+    respx_mock.get(URL).mock(side_effect=[httpx.Response(503), httpx.Response(200)])
+    assert send().status_code == 200
+
+
+def test_429_with_long_retry_after_is_not_retried(respx_mock: respx.MockRouter) -> None:
+    route = respx_mock.get(URL).respond(429, headers={"Retry-After": "30"})
+    with pytest.raises(UpstreamRateLimited) as raised:
+        send()
+    assert raised.value.retry_after_s == 30
+    assert route.call_count == 1
+
+
+def test_429_with_short_retry_after_waits_and_retries(
+    respx_mock: respx.MockRouter, sleeps: list[float]
+) -> None:
+    respx_mock.get(URL).mock(
+        side_effect=[httpx.Response(429, headers={"Retry-After": "2"}), httpx.Response(200)]
+    )
+    assert send().status_code == 200
+    assert sleeps == [2]
+
+
+def test_429_twice_raises_rate_limited(respx_mock: respx.MockRouter) -> None:
+    route = respx_mock.get(URL).respond(429, headers={"Retry-After": "1"})
+    with pytest.raises(UpstreamRateLimited) as raised:
+        send()
+    assert raised.value.retry_after_s == 1
+    assert route.call_count == 2
+
+
+@pytest.mark.parametrize("header", [None, "Wed, 21 Oct 2026 07:28:00 GMT", "inf", "nan"])
+def test_429_without_usable_retry_after_is_not_retried(
+    respx_mock: respx.MockRouter, header: str | None
+) -> None:
+    headers = {"Retry-After": header} if header else {}
+    route = respx_mock.get(URL).respond(429, headers=headers)
+    with pytest.raises(UpstreamRateLimited) as raised:
+        send()
+    assert raised.value.retry_after_s is None
+    assert route.call_count == 1
+
+
+def test_no_retry_when_the_wait_would_outlast_the_deadline(
+    respx_mock: respx.MockRouter, sleeps: list[float]
+) -> None:
+    route = respx_mock.get(URL).respond(429, headers={"Retry-After": "2"})
+    with pytest.raises(UpstreamRateLimited):
+        send(Deadline(1.5, clock=lambda: 0.0))
+    assert route.call_count == 1
+    assert sleeps == []
+
+
+def test_connection_error_is_unavailable_without_retry(respx_mock: respx.MockRouter) -> None:
+    route = respx_mock.get(URL).mock(side_effect=httpx.ConnectError("refused"))
+    with pytest.raises(UpstreamUnavailable):
+        send()
+    assert route.call_count == 1
+
+
+def test_4xx_is_returned_for_the_client_to_read(respx_mock: respx.MockRouter) -> None:
+    route = respx_mock.get(URL).respond(400, json={"reason": "bad"})
+    assert send().status_code == 400
+    assert route.call_count == 1
