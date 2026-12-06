@@ -469,3 +469,41 @@ def test_a_mile_marker_at_a_half_rounds_up() -> None:
     b = summarize(checkpoints([0, 30, 60]), [risk(L)] * 3, SECONDS_PER_HOUR)
     result = explain([a, b], recommend([a, b]), INTERVAL_MI, LOAD_LB, TZ)
     assert "first at mile 37.3 (" in result.reasons[0]
+
+
+def test_coverage_is_compared_with_every_other_route() -> None:
+    # 100 mi routes: B wins with 5% UNKNOWN; the runner-up A has more (10%), C has none.
+    a = summary(high=1, low=89, unknown=10)
+    b = summary(low=95, unknown=5)
+    c = summary(severe=1, low=99)
+    recommendation = recommend([a, b, c])
+    assert recommendation.order == (1, 0, 2)
+    result = explain([a, b, c], recommendation, INTERVAL_MI, LOAD_LB, TZ)
+    assert result.reasons[-1] == "Route B has 5% of miles without forecast (Route C: 0%)."
+
+
+@pytest.mark.parametrize(
+    ("departure_utc_hour", "clock"), [(6, "12:00 AM"), (18, "12:00 PM"), (17, "11:00 AM")]
+)
+def test_times_around_midnight_and_noon(departure_utc_hour: int, clock: str) -> None:
+    # 06:00 UTC is midnight in Chicago in December; A's Severe risk starts at departure.
+    departure = datetime(2026, 12, 8, departure_utc_hour, 0, tzinfo=UTC)
+    a = route(levels((S, 1), (L, 20)), departure=departure)
+    b = route(levels((L, 21)), departure=departure)
+    result = explain([a, b], recommend([a, b]), INTERVAL_MI, LOAD_LB, TZ)
+    assert f"first at mile 0 (Tue {clock} CST, wind)" in result.reasons[0]
+
+
+def test_an_hour_and_single_digit_minutes() -> None:
+    a = route(levels((L, 4), (S, 1), (L, 16)))
+    b = route(levels((L, 21)), extra_minutes=65)
+    result = explain([a, b], recommend([a, b]), INTERVAL_MI, LOAD_LB, TZ)
+    assert result.reasons[0].endswith("Route B is 1 h 05 min longer.")
+
+
+def test_miles_above_a_thousand_use_a_thousands_separator() -> None:
+    a = summary(severe=1250, low=750)
+    b = summary(severe=1000.5, low=999.5)
+    result = explain([a, b], recommend([a, b]), INTERVAL_MI, LOAD_LB, TZ)
+    assert result.reasons[0].startswith("Route A has 1,250 mi rated Severe, ")
+    assert "against 1,000.5 mi on Route B." in result.reasons[0]
