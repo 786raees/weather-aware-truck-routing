@@ -6,7 +6,15 @@ import pytest
 import respx
 from django.test import override_settings
 
-from tests.clients.open_meteo_data import FORECAST_URL, RECORDED, form, load, locations, respond
+from tests.clients.open_meteo_data import (
+    DEEPLY_NESTED,
+    FORECAST_URL,
+    RECORDED,
+    form,
+    load,
+    locations,
+    respond,
+)
 from truckwx.clients import open_meteo
 from truckwx.clients.errors import UpstreamBadResponse
 from truckwx.services.deadline import Deadline
@@ -143,15 +151,24 @@ def _drop_variable(body: list[dict[str, Any]]) -> None:
 
 @pytest.mark.parametrize(
     "corrupt",
-    [_gap_in_hours, _drop_hour, _drop_variable, lambda body: body.pop()],
-    ids=["hour gap", "short variable", "missing variable", "too few locations"],
+    [
+        _gap_in_hours,
+        _drop_hour,
+        _drop_variable,
+        lambda body: body.pop(),
+        lambda body: DEEPLY_NESTED,
+    ],
+    ids=["hour gap", "short variable", "missing variable", "too few locations", "deep nesting"],
 )
 def test_malformed_forecast_is_a_bad_response(
     respx_mock: respx.MockRouter, corrupt: Callable[[list[dict[str, Any]]], object]
 ) -> None:
     body = locations(3)
-    corrupt(body)
-    respx_mock.post(FORECAST_URL).respond(200, json=body)
+    raw = corrupt(body)  # a string replaces the whole body
+    if isinstance(raw, str):
+        respx_mock.post(FORECAST_URL).respond(200, text=raw)
+    else:
+        respx_mock.post(FORECAST_URL).respond(200, json=body)
     with pytest.raises(UpstreamBadResponse):
         fetch()
 

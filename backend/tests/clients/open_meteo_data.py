@@ -19,6 +19,9 @@ def load(name: str) -> Any:  # noqa: ANN401 - raw JSON
 RECORDED = load("three_points.json")  # Dallas, Denver, Chicago
 
 
+DEEPLY_NESTED = "[" * 100_000 + "]" * 100_000  # json.loads raises RecursionError
+
+
 def locations(n: int) -> list[dict[str, Any]]:
     """`n` recorded locations (cycling through the three), each a fresh copy to mutate."""
     return [copy.deepcopy(RECORDED[i % len(RECORDED)]) for i in range(n)]

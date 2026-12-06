@@ -121,7 +121,8 @@ def fetch_hourly(points: Sequence[tuple[float, float]], deadline: Deadline) -> l
         if len(locations) != len(points):
             raise UpstreamBadResponse(UPSTREAM, f"{len(locations)} locations for {len(points)}")
         return [_series(location) for location in locations]
-    except (ValueError, KeyError, TypeError, IndexError) as exc:
+    # RecursionError: json.loads gives up on a deeply nested body.
+    except (ValueError, KeyError, TypeError, IndexError, RecursionError) as exc:
         raise UpstreamBadResponse(UPSTREAM, f"malformed forecast: {exc!r}") from exc
 
 

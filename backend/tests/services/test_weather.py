@@ -7,7 +7,7 @@ import respx
 from django.core.cache import cache
 from freezegun import freeze_time
 
-from tests.clients.open_meteo_data import FORECAST_URL, form, point_count, respond
+from tests.clients.open_meteo_data import DEEPLY_NESTED, FORECAST_URL, form, point_count, respond
 from truckwx.domain.forecast import HourlySeries
 from truckwx.services import quota, weather
 from truckwx.services.deadline import Deadline, SearchDeadlineExceeded
@@ -114,6 +114,21 @@ def test_failed_chunk_marks_only_its_points(respx_mock: respx.MockRouter) -> Non
     get_series(points, deadline())
     assert route.call_count == 5
     assert point_count(route.calls.last.request) == 100
+
+
+def test_undecodable_chunk_fails_only_its_points(respx_mock: respx.MockRouter) -> None:
+    points = distinct_points(150)
+    chunk_2_first_lat = str(round(points[100][0], 2))
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if form(request)["latitude"].startswith(chunk_2_first_lat + ","):
+            return httpx.Response(200, text=DEEPLY_NESTED)
+        return respond(request)
+
+    respx_mock.post(FORECAST_URL).mock(side_effect=answer)
+    results = get_series(points, deadline())
+    assert all(isinstance(results[cache_key(*p)], HourlySeries) for p in points[:100])
+    assert {results[cache_key(*p)] for p in points[100:]} == {Failure("forecast_unavailable")}
 
 
 @pytest.mark.parametrize(
