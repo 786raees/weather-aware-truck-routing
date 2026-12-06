@@ -1,0 +1,114 @@
+{
+ "results": [
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Minnesota",
+   "county": "Saint Louis County",
+   "city": "Mountain Iron",
+   "hamlet": "West Virginia",
+   "postcode": "55792",
+   "name": "West Virginia",
+   "other_names": {
+    "name": "West Virginia",
+    "name:en": "West Virginia",
+    "name:ta": "\u0bae\u0bc7\u0bb1\u0bcd\u0b95\u0bc1 \u0bb5\u0bb0\u0bcd\u0b9c\u0bc0\u0ba9\u0bbf\u0baf\u0bbe"
+   },
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "MN",
+   "iso3166_2": "US-MN",
+   "lon": -92.5701953,
+   "lat": 47.5156127,
+   "result_type": "city",
+   "formatted": "West Virginia, Mountain Iron, MN, United States of America",
+   "address_line1": "West Virginia",
+   "address_line2": "Mountain Iron, MN, United States of America",
+   "category": "populated_place",
+   "timezone": {
+    "name": "America/Chicago",
+    "offset_STD": "-06:00",
+    "offset_DST": "-05:00",
+    "offset_STD_seconds": -21600,
+    "offset_DST_seconds": -18000,
+    "abbreviation_STD": "CST",
+    "abbreviation_DST": "CDT"
+   },
+   "plus_code": "86V9GC8H+6W",
+   "plus_code_short": "GC8H+6W Mountain Iron, Saint Louis County, United States",
+   "rank": {
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "514e756d147e2457c0597df3d198ffc14740f00103f9019d940c0900000000c0020892030d576573742056697267696e6961",
+   "bbox": {
+    "lon1": -92.5701953,
+    "lat1": 47.5156127,
+    "lon2": -92.5701953,
+    "lat2": 47.5156127
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Michigan",
+   "county": "Wayne County",
+   "city": "Detroit",
+   "postcode": "48200",
+   "district": "West Virginia Park",
+   "suburb": "New Center",
+   "name": "West Virginia Park",
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "MI",
+   "iso3166_2": "US-MI",
+   "lon": -83.0903091,
+   "lat": 42.3716167,
+   "result_type": "suburb",
+   "county_code": "WAY",
+   "formatted": "New Center, West Virginia Park, Detroit, MI, United States of America",
+   "address_line1": "New Center",
+   "address_line2": "West Virginia Park, Detroit, MI, United States of America",
+   "category": "populated_place",
+   "timezone": {
+    "name": "America/Detroit",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "86JR9WC5+JV",
+   "plus_code_short": "9WC5+JV Detroit, Wayne County, United States",
+   "rank": {
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51ffc1d19fc7c554c059df92d222912f4540f00103f901707f7bef01000000c00205920312576573742056697267696e6961205061726b",
+   "bbox": {
+    "lon1": -83.0903091,
+    "lat1": 42.3716167,
+    "lon2": -83.0903091,
+    "lat2": 42.3716167
+   }
+  }
+ ],
+ "query": {
+  "text": "west virginia",
+  "parsed": {
+   "city": "west virginia",
+   "expected_type": "unknown"
+  }
+ }
+}

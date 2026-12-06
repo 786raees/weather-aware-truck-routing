@@ -289,10 +289,11 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
   so a city, suburb or district is labelled `{name}, {state}, USA` ("Chicago, IL, USA"), a
   county `{name} County, {state}, USA` ("Dallas County, TX, USA", next to the city "Dallas,
   TX, USA"), and an address or point of interest `{first address line}, {city}, {state},
-  USA`. Suburbs and districts use their own name (Geoapify's `name` is the parent city:
-  Brooklyn would read "New York"). A place listed
-  twice is offered once; same-named results get the county (towns), the street (points of
-  interest) or the postcode (addresses) to tell them apart.
+  USA`. Suburbs and districts use `name` unless it is their city (Brooklyn's `name` is "New
+  York"), then their own `suburb` or `district` field ("West Virginia Park, MI, USA", whose
+  `suburb` is the wider "New Center"). A place listed twice is offered once; same-named
+  results get the county (towns), the street (points of interest) or the postcode
+  (addresses) to tell them apart.
 - **Timezone.** Each result gets its IANA zone (`America/Chicago`) from `timezonefinder`,
   offline and keyless, with full-resolution zone boundaries; El Paso is `America/Denver`
   and Phoenix `America/Phoenix`. The finder loads its data once per process (about 1 s).

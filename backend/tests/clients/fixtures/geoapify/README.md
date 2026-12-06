@@ -22,6 +22,7 @@ with the earlier `countrycode:us|rect:…&limit=5`, which only narrowed the same
 | `new_york.json`, `texas.json`, `washington.json`, `nevada.json` | the state | lower-48, 5 | a whole state comes back as one `result_type: state` result |
 | `new_york__city.json`, `texas__city.json`, `washington__city.json`, `nevada__city.json` | the state | lower-48, 5, plus `type=city` | the follow-up call that finds New York City, Texas City, Washington, DC |
 | `new_mexico.json`, `new_mexico__city.json` | `new mexico` | us, 8 (and `type=city`) | the state alone, and a city call that finds only "New, KY" |
+| `west_virginia.json`, `west_virginia__city.json` | `west virginia` | us, 8 (and `type=city`) | the state alone; the city call finds Detroit's West Virginia Park, a suburb whose `suburb` is "New Center" |
 | `new_mex.json`, `north_caro.json`, `west_virg.json` | the partial name | us, 8 | a partly typed state name: the state with points of interest, or streets only |
 
 Place data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)

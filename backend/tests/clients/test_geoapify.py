@@ -200,6 +200,16 @@ def test_a_county_without_an_address_line_is_named_from_its_name(
     assert search("dallas")[1].label == "Dallas County, TX, USA"
 
 
+def test_a_district_with_its_own_name_keeps_it(respx_mock: respx.MockRouter) -> None:
+    # "west virginia" is the state alone; the city call adds Detroit's West Virginia Park,
+    # a suburb whose `suburb` field holds the wider "New Center".
+    respx_mock.get(AUTOCOMPLETE_URL).mock(side_effect=respond)
+
+    labels = [p.label for p in search("west virginia")]
+
+    assert labels == ["West Virginia, MN, USA", "West Virginia Park, MI, USA"]
+
+
 def test_one_place_listed_twice_is_offered_once(respx_mock: respx.MockRouter) -> None:
     recorded(respx_mock, "brooklyn")  # Brooklyn, OH and Brooklyn, CT each come back twice
 

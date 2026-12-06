@@ -25,8 +25,9 @@ CANDIDATES: Final = 8
 # about 1 s with the country filter alone (measured 2026-12-06).
 WEST, SOUTH, EAST, NORTH = -124.85, 24.40, -66.88, 49.39
 PARAMS: Final = {"filter": "countrycode:us", "limit": str(CANDIDATES), "format": "json"}
-# Parts of a city: Geoapify's `name` is the parent city ("New York" for Brooklyn), so their
-# own name comes from the field named after the type (`suburb`, `district`).
+# Parts of a city: Geoapify's `name` can be the parent city ("New York" for Brooklyn), and
+# then their own name is the field named after the type (`suburb`, `district`). Otherwise
+# `name` wins: Detroit's West Virginia Park has "New Center" as its `suburb`.
 SUB_AREA_TYPES: Final = frozenset({"suburb", "district"})
 # Geoapify `result_type`s that name a settlement or area: labelled "{title}, {state}".
 AREA_TYPES: Final = frozenset({"city", "county"}) | SUB_AREA_TYPES
@@ -51,6 +52,9 @@ def _title(result: Any) -> str:  # noqa: ANN401 - untrusted JSON
     """The place's own name: "Brooklyn", "Chicago", "1600 Pennsylvania Avenue"."""
     kind = result.get("result_type")
     if kind in SUB_AREA_TYPES:
+        name = result.get("name")
+        if name and name != result.get("city"):
+            return name
         return result.get(kind) or result["address_line1"]
     if kind == "county":  # `name` is "Dallas" for Dallas County: told apart from the city
         return result.get("address_line1") or f"{result['name']} County"
