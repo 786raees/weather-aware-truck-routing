@@ -299,6 +299,15 @@ def test_short_alternatives_are_topped_up_from_via_routes(tomtom: Any) -> None: 
     assert fake.time.now == 1.5
 
 
+def test_a_fourth_distinct_route_is_left_out(tomtom: Any) -> None:  # noqa: ANN401
+    two = body(route(STRAIGHT, FAST_S), route(EAST, FAST_S * 1.1))
+    far_east = body(route(path(detours=((100.0, 400.0, 50.0),)), FAST_S * 1.15, legs=2))
+    tomtom(two, left=WEST_VIA, right=far_east)
+
+    # Four distinct routes; the faster via route fills the third place.
+    assert durations(find()) == [30_000, 33_000, 34_500]
+
+
 def test_at_the_budget_route_a_and_the_via_routes_back_are_the_answer(
     tomtom: Any,  # noqa: ANN401
 ) -> None:
@@ -324,6 +333,28 @@ def test_via_routes_not_back_by_the_budget_are_dropped_and_not_retried(
     assert result["notice"] == IN_TIME_2  # the right side's answer was dropped, not seen
     assert fake.time.now == 2.7
     assert sorted(fake.asked) == ["alts", "left", "main", "right"]
+
+
+def test_a_via_route_back_exactly_at_the_budget_is_used(tomtom: Any) -> None:  # noqa: ANN401
+    fake = tomtom(THREE, left=EAST_VIA, right=WEST_VIA)
+    fake.time.at.update(alts=5.0, main=0.5, left=1.0, right=2.7)
+
+    result = find()
+
+    assert durations(result) == [30_000, 33_000, 36_000]
+    assert fake.time.now == routes.ROUTES_BUDGET_S
+
+
+def test_a_via_call_failing_after_the_answer_is_ignored(tomtom: Any) -> None:  # noqa: ANN401
+    fake = tomtom(THREE, left=EAST_VIA, right=httpx.Response(503))
+    fake.time.at.update(alts=5.0, main=0.5, left=1.0, right=3.0)
+
+    result = find()
+
+    # Answered at the budget with 2 routes; the right side's failure at 3.0 s came later.
+    assert durations(result) == [30_000, 33_000]
+    assert result["notice"] == IN_TIME_2
+    assert fake.time.now == routes.ROUTES_BUDGET_S
 
 
 def test_route_a_late_is_waited_for_and_then_answered_with_what_is_back(
