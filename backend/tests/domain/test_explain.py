@@ -396,6 +396,10 @@ def test_times_name_the_zone_in_daylight_time() -> None:
         (18, 0.4, "Route B has 18.0% of miles without forecast (Route A: 0.4%)."),
         (0.04, 0.04, None),
         (9.6, 9.6, None),
+        # Shares that show alike at a tenth are not disclosed.
+        (50.04, 50, None),
+        (10.04, 10, None),
+        (10.04, 10.01, None),
     ],
 )
 def test_coverage_is_compared_at_a_tenth_of_a_percent(
@@ -507,3 +511,14 @@ def test_miles_above_a_thousand_use_a_thousands_separator() -> None:
     result = explain([a, b], recommend([a, b]), INTERVAL_MI, LOAD_LB, TZ)
     assert result.reasons[0].startswith("Route A has 1,250 mi rated Severe, ")
     assert "against 1,000.5 mi on Route B." in result.reasons[0]
+
+
+def test_coverage_compares_shares_of_routes_of_different_lengths() -> None:
+    # A: 400 mi, 8 mi (2%) UNKNOWN; B: 100 mi, 5 mi (5%); C: 50 mi, 5 mi (10%).
+    a = summary(high=1, low=391, unknown=8)
+    b = summary(low=95, unknown=5)
+    c = summary(severe=1, low=44, unknown=5)
+    recommendation = recommend([a, b, c])
+    assert recommendation.order == (1, 0, 2)
+    result = explain([a, b, c], recommendation, INTERVAL_MI, LOAD_LB, TZ)
+    assert result.reasons[-1] == "Route B has 5% of miles without forecast (Route A: 2%)."
