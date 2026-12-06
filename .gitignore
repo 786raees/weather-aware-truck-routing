@@ -12,7 +12,9 @@ __pycache__/
 .venv/
 venv/
 env/
+# The Vercel function's pin is tracked: the builder reads it next to api/index.py.
 .python-version
+!/api/.python-version
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
