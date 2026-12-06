@@ -18,7 +18,7 @@ before the stories that depend on it start.
 
 | Concern | Decision |
 |---|---|
-| Routing | **TomTom Routing API** (Calculate Route): `travelMode=truck`, `maxAlternatives=2`. Gives 3 routes in one call, with per-point travel time and road numbers. |
+| Routing | **TomTom Routing API** (Calculate Route): `travelMode=truck`, `maxAlternatives=2`. Gives 3 routes in one call, with per-point travel time and road numbers. Two via-point calls start alongside it, so a gap is filled without waiting (ADR-13). |
 | Geocoding / autocomplete | **Geoapify Autocomplete**, limited to the US and the lower-48 bounding box. |
 | Timezone from coordinates | **`timezonefinder` 9.x** (offline, on the backend). |
 | Hourly forecast | **Open-Meteo Forecast API**. No key on the free tier. An optional paid key is a config switch. |
@@ -76,8 +76,12 @@ sequenceDiagram
   participant T as TomTom
   participant O as Open-Meteo
   B->>A: POST /api/v1/routes {origin, destination}
-  A->>T: calculateRoute truck, maxAlternatives=2
-  T-->>A: up to 3 routes (+ via-point calls if < 3 distinct)
+  par main call and two speculative via-point calls (ADR-13)
+    A->>T: calculateRoute truck, maxAlternatives=2
+  and
+    A->>T: calculateRoute via a point left / right of the midpoint
+  end
+  T-->>A: up to 3 routes (+ 1–2 wider via-point retries if still < 3 distinct)
   A-->>B: route set: geometry, cum_s per vertex, roads
   Note over B: stage "Checking weather at N checkpoints"<br/>route lines drawn now
   par checkpoints
@@ -93,7 +97,7 @@ sequenceDiagram
   Note over B: stage "Scoring routes" → results
 ```
 
-- **Routes arrive first.** `/routes` makes only routing calls (about 1–3 s), so lines are
+- **Routes arrive first.** `/routes` makes only routing calls (about 2.5–3.5 s), so lines are
   on the map before any weather work starts. That meets NFR-P3 and the FR-23 AC: with
   weather mocked at 3 s, the lines appear at least 2 s before the cards fill in.
 - **The browser holds the route set.** It is kept in memory for as long as the results are
@@ -392,16 +396,27 @@ cell is used. Lattice nodes are already at 0.5° steps.
    succeeds.
 
 **`services/routes.py` (FR-06)**
-1. One TomTom call with `maxAlternatives=2`.
+1. Three TomTom calls start at once, on a per-request pool of 3 threads sharing the one
+   keep-alive client, each capped to the deadline (ADR-13):
+   - the main call with `maxAlternatives=2`;
+   - one call per side through a via-point at the O–D midpoint, offset perpendicular by
+     ±12% of the O–D distance (clamped to 40–150 mi), with `maxAlternatives=0`.
 2. Drop candidates slower than 1.5 × the fastest.
-3. Drop near-duplicates. Overlap is the share of route A's length within 0.1 mi of route B
-   (both resampled every 0.1 mi; an STR-tree query on projected points). A candidate is
-   dropped when overlap > 90% with any kept route.
-4. If fewer than 3 remain: build via-points at the O–D midpoint, offset perpendicular by
-   ±12% of the O–D distance (clamped to 40–150 mi). Call TomTom once per side with
-   `maxAlternatives=0`, then filter again.
-   - That is at most 3 calls in total, under the PRD cap of 5, which leaves room for one
-     ±25% retry per side.
+3. Drop near-duplicates. Overlap is the share of a route's length within 0.1 mi of the
+   other (both resampled every 0.1 mi; a grid of 0.1 mi cells answers "is it near"). Two
+   routes are duplicates when either one's share is > 90%; the scan stops as soon as a
+   pair is ruled distinct.
+4. Candidates are taken in order: the main call's routes first, then first via tries, then
+   retries; each by duration. Via routes only fill a gap. If the main call alone gives 3,
+   the via calls are not waited for and their answers are dropped.
+   - If fewer than 3 remain, each side whose via route was dropped (or failed) is retried
+     once at ±25% (clamped to 80–300 mi, twice the first try's clamp, so the retry is
+     always at least twice as far out), both sides in parallel.
+   - That is at most 5 TomTom calls per search (NFR-R5). The shared client may still
+     retry one call once on a timeout, 5xx or 429 (rule.md §8).
+   - A failed via call is only an error when its route was needed: if the result is
+     still short, the request fails with that call's error rather than claim "only N
+     routes exist".
 5. Label the survivors **A, B, C by ascending duration**. `roads` = the two longest
    `importantRoadStretch` road numbers ("I-40 W").
 6. Simplify the geometry with RDP at 30 m, keeping each vertex's `cum_s`, so the browser
@@ -661,7 +676,7 @@ and the free tier allows 600 calls per minute and 10,000 per day per IP.
 
 | Step | Cold | Warm |
 |---|---|---|
-| `/routes` (1 TomTom call; 3 when the via-point fallback runs) | 1.0–3.0 s | same; routing is never cached |
+| `/routes` (3 TomTom calls in parallel; 5 when retries run) | 2.5–3.5 s (TomTom computes alternatives in about 2.3 s) | same; routing is never cached |
 | `/assessments`: 124 points = 2 chunks run in parallel (verified: about 0.9 s per 100 points) | 1.0–1.5 s | < 150 ms |
 | `/heatmap`: 260 nodes = 3 chunks, sharing the 3-slot semaphore with the checkpoint chunks | 1.5–2.5 s | < 300 ms |
 | Classification for heatmap: 260 × 49 × 4 ≈ 51k scalar calls | ≈ 100 ms | ≈ 100 ms |
@@ -1189,14 +1204,34 @@ safety tool should not under-read inside the hour the truck is driving.
   live on a fixed trip (Denver, CO → Chicago, IL). Everything downstream is the unchanged
   live pipeline.
 
+**ADR-13 Speculative parallel via-point calls**
+- *Context:* NFR-P3 asks for route lines in p50 ≤ 3 s. TomTom takes about 2.3 s to compute
+  a 700–1,000 mi truck route with two alternatives (measured with a summary-only
+  request) and about 1 s for one route through a via-point. Calling the via-points only
+  after the main call, as first designed, put 1.5–2.5 s per round on top whenever the
+  main call gave fewer than 3 distinct routes (2 of the 5 reference trips).
+- *Decision:* start the main call and both first via-point calls together; prefer the main
+  call's routes and use via routes only to fill a gap; run the wider retries, if needed,
+  as a second parallel round. Still at most 5 calls per search.
+- *Cost:* 3 TomTom calls per search on the common path instead of 1. TomTom's free tier
+  is 20,000 Routing requests a month (about 666 a day) at 5 requests a second (pricing
+  and QPS pages, checked 2026-12-06). That is about 220 searches a day at 3 calls, still
+  above NFR-R5's 200, and about 130 a day for searches that need the retries (5 calls,
+  as before). One search stays within 5 QPS; several searches in the same second can
+  get a 429, which the shared client retries once when `Retry-After` ≤ 2 s.
+- *Rejected:* via-point calls only after the main call (one extra round trip on the
+  trips that need them); a single call with `maxAlternatives=0` plus via-points (about
+  1 s, but TomTom's own alternatives are better routes than forced detours, and the
+  PRD's fallback order puts them first).
+
 ---
 
 ## 9. Conflicts with rules and PRD, and the amendments assumed
 
 | ID | Conflict | Assumed amendment (owner: PM/orchestrator) |
 |---|---|---|
-| C-1 | **NFR-R5** wants ≥ 200 cold searches/day on free tiers. Open-Meteo bills each location as a call (10k/day, 600/min per IP), and one cold reference search needs about 384. | Change to: "≥ 25 fully cold reference searches/day on the free tier; warm or overlapping searches cost 0; an optional `OPEN_METEO_API_KEY` lifts the limits." Routing (TomTom, about 660/day) and geocoding (Geoapify, 3,000/day) do meet ≥ 200. |
-| C-2 | **rule.md §8 / NFR-R2** say external responses are cached, with routing at 6 h. TomTom terms §11.4 forbid shared caching of results. | `docs(rules)` amendment: "Routing results are not cached server-side (provider terms); the browser holds the route set for re-scoring." As a result, NFR-P4's warm-cache p95 ≤ 1.5 s applies to `/assessments` + `/heatmap`. A full warm search is bounded by one TomTom call (about 1–3 s). |
+| C-1 | **NFR-R5** wants ≥ 200 cold searches/day on free tiers. Open-Meteo bills each location as a call (10k/day, 600/min per IP), and one cold reference search needs about 384. | Change to: "≥ 25 fully cold reference searches/day on the free tier; warm or overlapping searches cost 0; an optional `OPEN_METEO_API_KEY` lifts the limits." Routing (TomTom, 20,000/month: about 220 searches/day at 3 calls each, ADR-13) and geocoding (Geoapify, 3,000/day) do meet ≥ 200. |
+| C-2 | **rule.md §8 / NFR-R2** say external responses are cached, with routing at 6 h. TomTom terms §11.4 forbid shared caching of results. | `docs(rules)` amendment: "Routing results are not cached server-side (provider terms); the browser holds the route set for re-scoring." As a result, NFR-P4's warm-cache p95 ≤ 1.5 s applies to `/assessments` + `/heatmap`. A full warm search is bounded by one round of parallel TomTom calls (about 2.5–3.5 s, ADR-13). |
 | C-3 | **A-18** says to use the truck profile with the load weight, but FR-04/05/12 say a load change must not re-route. | Route with a fixed 80,000 lb gross truck profile, so routes are valid for any accepted cargo. Load affects risk only. The README records this. |
 | C-4 | **rule.md §4** layout has no top-level `Dockerfile`, `.github/` or `scripts/`. | The README "Decisions" entry adds `Dockerfile` (container image), `api/` + `vercel.json` (Vercel deploy), `.github/` (CI) and `ARCHITECTURE.md`. `scripts/` lives inside `frontend/`. |
 
