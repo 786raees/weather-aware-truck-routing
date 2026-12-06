@@ -80,10 +80,14 @@ weather work.
    duplicate route. *Honest notice (review round 3):* `fewer_routes` only when every call
    (alternatives, both vias, the retry if started) answered; with a call still out,
    dropped at the budget or the cap, or the alternatives failed → `fewer_routes_in_time`,
-   "Showing the N routes found in time; more may exist." A via-point failure fails the
-   search only when its side's latest try failed and routes are missing (review round 1,
-   QA F2): left 503 then left retry OK, right duplicates → 200 with 2 routes and "Only 2
-   distinct routes…".
+   "Showing the N routes found in time; more may exist." *Errors (review round 4,
+   superseding round 1's per-side rule):* a search fails only when no route was kept. A
+   failed via side never fails a search with a route: route A plus a 503 side and a
+   duplicate side → 200 with 1 route and `fewer_routes_in_time`; route A at 8 s,
+   alternatives at 9 s, left via 503 and right via a route at 1 s → 200 with 1 route and
+   `fewer_routes_in_time` at 4.5 s. A side whose retry answers is not failing: left 503
+   then left retry OK, right duplicates → 200 with 2 routes and "Only 2 distinct
+   routes…".
 4. A candidate with duration 1.6× the fastest is dropped; one at 1.5× is kept.
 5. Overlap: two fixtures sharing 91% of length → one dropped; 89% → both kept.
 6. Total TomTom HTTP requests per search ≤ 5 in every fixture path, the shared client's
@@ -95,8 +99,13 @@ weather work.
 8. Origin outside the lower-48 rectangle → 400 `invalid_input` with field error.
 9. TomTom no-route body → 422 `no_route` with message "No drivable route between these
    places."; timeout → 504 `upstream_timeout` (`upstream: routing`); 5xx → 502; 429 → 503
-   with `Retry-After`; each with ≤ 5 HTTP requests. No route at all by the 4.5 s cap → 504
-   `upstream_timeout` (`upstream: routing`).
+   with `Retry-After`; each with ≤ 5 HTTP requests. No route kept and a main call still
+   out at the 4.5 s cap → 504 `upstream_timeout` (`upstream: routing`), whatever the via
+   calls returned (route A and alternatives at 8 s and 9 s with both vias 503; via the
+   API, both main calls hanging and both vias 503 → 504 in under 6 s). Every call failing
+   → route A's own error. A no-route answer from either main call → 422 `no_route` at
+   once (route A no-route at 0.2 s, alternatives at 9 s → raised at 0.2 s). No request
+   goes out after the answer (real-thread test).
 10. Two identical requests make the same TomTom calls twice (route A, alternatives and two
     via-point calls each; no routing cache; NFR-R2, rule.md §8).
 11. RDP simplification of a 1,000 mi fixture keeps ≤ 4,000 vertices per route, keeps the first
