@@ -989,8 +989,8 @@ VITE_MAP_STYLE_URL=https://tiles.openfreemap.org/styles/positron   # public; no 
 **Job `backend`** (ubuntu, `astral-sh/setup-uv`, Python 3.12):
 ```
 uv sync --frozen
-uv run ruff format --check .
-uv run ruff check .
+uv run ruff format --check --config pyproject.toml . ../api
+uv run ruff check --config pyproject.toml . ../api
 uv run mypy truckwx/domain
 uv run pytest --cov
 ```
@@ -1031,10 +1031,11 @@ vercel deploy --prebuilt --prod         # main only
 node frontend/scripts/smoke-deploy.mjs https://truckwx.vercel.app   # main only
 ```
 Branches get the build checks before merge; only `main` deploys. Vercel's Git integration
-is not connected, so a red `main` never deploys and every deploy is smoke-checked. Repo secrets: `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`. On a
-Hobby team Vercel only deploys commits whose author is the owner's linked GitHub login
-(Account Settings → Authentication → Login Connections). The manual fallback is
-`vercel deploy --prod` from a clean checkout (remote build).
+is not connected, so a red `main` never deploys and every deploy is smoke-checked. Repo
+secrets: `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`. On a Hobby team Vercel only
+deploys commits whose author is the owner's linked GitHub login (Account Settings →
+Authentication → Login Connections). The manual fallback is `vercel deploy --prod` from a
+clean checkout (remote build).
 
 ### 7.4 What the user must do
 
