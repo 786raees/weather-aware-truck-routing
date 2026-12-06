@@ -267,3 +267,30 @@ def test_a_hung_geocoder_answers_504_within_the_places_budget(
     assert error["message"] == "Place search is unavailable. Try again."
     assert now[0] <= PLACES_DEADLINE_S
     assert "upstream geocoding failed" in caplog.text
+
+
+def test_head_answers_like_get_without_a_body(
+    client: Client, respx_mock: respx.MockRouter
+) -> None:
+    recorded(respx_mock, "dall")
+
+    response = client.head(URL, {"q": "dall"})
+
+    assert response.status_code == 200
+    assert response["Content-Type"] == "application/json"
+    assert response.content == b""
+
+
+def test_head_with_a_bad_query_is_still_a_400(client: Client) -> None:
+    response = client.head(URL, {"q": "da"})
+
+    assert response.status_code == 400
+    assert response.content == b""
+
+
+@pytest.mark.parametrize("method", ["post", "put", "patch", "delete"])
+def test_writes_are_not_allowed(client: Client, method: str) -> None:
+    response = getattr(client, method)(URL)
+
+    assert_error(response, 405, "method_not_allowed")
+    assert set(response["Allow"].split(", ")) == {"GET", "HEAD", "OPTIONS"}

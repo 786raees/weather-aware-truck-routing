@@ -41,7 +41,7 @@ def not_found(request: HttpRequest) -> JsonResponse:
     )
 
 
-@api_view(["GET"])
+@api_view(["GET", "HEAD"])
 @throttle_classes([PlacesThrottle])
 def places(request: Request) -> Response:
     """Lower-48 place suggestions with their IANA timezone (ARCHITECTURE §3.2)."""
