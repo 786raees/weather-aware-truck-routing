@@ -347,7 +347,11 @@ def find_routes(origin: LonLat, destination: LonLat, deadline: Deadline) -> dict
             wait(open_vias, timeout=_left(budget_end))
             found = _take(open_vias, pool, errors)
             kept = select(pool, memo)
-            failed = [side for side in found if found[side] not in kept]
+            # A side whose try errored is retried before one that only found a duplicate.
+            failed = sorted(
+                (side for side in found if found[side] not in kept),
+                key=lambda side: side not in errors,
+            )
             # A retry is the same kind of call as the first round, which took `elapsed`;
             # it only runs if it can be back within the budget, and the cap leaves room for
             # one side.
