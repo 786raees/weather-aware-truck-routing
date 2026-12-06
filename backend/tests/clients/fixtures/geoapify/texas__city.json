@@ -1,0 +1,253 @@
+{
+ "results": [
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Texas",
+   "county": "Galveston County",
+   "city": "Texas City",
+   "name": "Texas City",
+   "other_names": {
+    "name": "Texas City",
+    "name:en": "Texas City",
+    "name:eo": "Teksaso Urbo",
+    "_place_name:en": "Texas City",
+    "_place_name:ru": "\u0422\u0435\u043a\u0441\u0430\u0441-\u0421\u0438\u0442\u0438"
+   },
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "TX",
+   "iso3166_2": "US-TX",
+   "lon": -94.9175485,
+   "lat": 29.396013,
+   "population": 48000,
+   "result_type": "city",
+   "formatted": "Texas City, TX, United States of America",
+   "address_line1": "Texas City, TX",
+   "address_line2": "United States of America",
+   "category": "administrative",
+   "timezone": {
+    "name": "America/Chicago",
+    "offset_STD": "-06:00",
+    "offset_DST": "-05:00",
+    "offset_STD_seconds": -21600,
+    "offset_DST_seconds": -18000,
+    "abbreviation_STD": "CST",
+    "abbreviation_DST": "CDT"
+   },
+   "plus_code": "76X793WJ+CX",
+   "plus_code_short": "WJ+CX Texas City, Galveston County, United States",
+   "rank": {
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "519bff571db9ba57c05975caa31b61653d40f00101f901c981640000000000c0020892030a54657861732043697479",
+   "bbox": {
+    "lon1": -95.0788828,
+    "lat1": 29.300965,
+    "lon2": -94.714285,
+    "lat2": 29.566376
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Wisconsin",
+   "county": "Marathon County",
+   "city": "Town of Texas",
+   "name": "Town of Texas",
+   "other_names": {
+    "name": "Town of Texas",
+    "name:en": "Town of Texas",
+    "short_name": "Texas",
+    "_place_name:en": "Town of Texas"
+   },
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "WI",
+   "iso3166_2": "US-WI",
+   "lon": -89.6204713,
+   "lat": 45.0255941,
+   "result_type": "city",
+   "formatted": "Texas, WI, United States of America",
+   "address_line1": "Texas, WI",
+   "address_line2": "United States of America",
+   "category": "administrative",
+   "timezone": {
+    "name": "America/Chicago",
+    "offset_STD": "-06:00",
+    "offset_DST": "-05:00",
+    "offset_STD_seconds": -21600,
+    "offset_DST_seconds": -18000,
+    "abbreviation_STD": "CST",
+    "abbreviation_DST": "CDT"
+   },
+   "plus_code": "86QG29GH+6R",
+   "rank": {
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51d36641cdb56756c0593b3cdfaa46834640f00101f901b1c5520000000000c0020892030d546f776e206f66205465786173",
+   "bbox": {
+    "lon1": -89.6504251,
+    "lat1": 45.002742,
+    "lon2": -89.4919837,
+    "lat2": 45.119873
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Pennsylvania",
+   "county": "Wayne County",
+   "city": "Texas Township",
+   "name": "Texas Township",
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "PA",
+   "iso3166_2": "US-PA",
+   "lon": -75.2276308,
+   "lat": 41.554536,
+   "result_type": "city",
+   "county_code": "WAY",
+   "formatted": "Texas Township, PA, United States of America",
+   "address_line1": "Texas Township, PA",
+   "address_line2": "United States of America",
+   "category": "administrative",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "87H6HQ3C+RW",
+   "rank": {
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51fd63c68091ce52c059323a2009fbc64440f00101f9018faa5e0000000000c0020892030e546578617320546f776e73686970",
+   "bbox": {
+    "lon1": -75.3377345,
+    "lat1": 41.5155895,
+    "lon2": -75.1847335,
+    "lat2": 41.5939549
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Michigan",
+   "county": "Kalamazoo County",
+   "city": "Texas Charter Township",
+   "name": "Texas Charter Township",
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "MI",
+   "iso3166_2": "US-MI",
+   "lon": -85.7067418,
+   "lat": 42.20489,
+   "result_type": "city",
+   "formatted": "Texas Charter Township, MI, United States of America",
+   "address_line1": "Texas Charter Township, MI",
+   "address_line2": "United States of America",
+   "category": "administrative",
+   "timezone": {
+    "name": "America/Detroit",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "86JP673V+X8",
+   "rank": {
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51d66df5413b6d55c05983a3e4d5391a4540f00101f90131e99a0000000000c002089203165465786173204368617274657220546f776e73686970",
+   "bbox": {
+    "lon1": -85.7660265,
+    "lat1": 42.1572317,
+    "lon2": -85.6477389,
+    "lat2": 42.2453569
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "South Carolina",
+   "county": "Dorchester County",
+   "city": "Texas",
+   "postcode": "29447",
+   "name": "Texas",
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "SC",
+   "iso3166_2": "US-SC",
+   "lon": -80.55371,
+   "lat": 33.1321086,
+   "result_type": "city",
+   "formatted": "Texas, SC, United States of America",
+   "address_line1": "Texas",
+   "address_line2": "Texas, SC, United States of America",
+   "category": "populated_place",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "865X4CJW+RG",
+   "rank": {
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51f65d11fc6f2354c0599b4242efe8904040f00103f901196d2c0900000000c002089203055465786173",
+   "bbox": {
+    "lon1": -80.55371,
+    "lat1": 33.1321086,
+    "lon2": -80.55371,
+    "lat2": 33.1321086
+   }
+  }
+ ],
+ "query": {
+  "text": "texas",
+  "parsed": {
+   "city": "texas",
+   "expected_type": "unknown"
+  }
+ }
+}

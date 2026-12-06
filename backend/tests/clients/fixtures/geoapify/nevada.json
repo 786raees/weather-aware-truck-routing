@@ -1,0 +1,107 @@
+{
+ "results": [
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Nevada",
+   "name": "Nevada",
+   "other_names": {
+    "ref": "NV",
+    "name": "Nevada",
+    "name:ar": "\u0646\u064a\u0641\u0627\u062f\u0627",
+    "name:bn": "\u09a8\u09c7\u09ad\u09be\u09a1\u09be",
+    "name:br": "Nevada",
+    "name:el": "\u039d\u03b5\u03b2\u03ac\u03b4\u03b1",
+    "name:en": "Nevada",
+    "name:eo": "Nevado",
+    "name:fa": "\u0646\u0648\u0627\u062f\u0627",
+    "name:ga": "An Neabh\u00e1id",
+    "name:he": "\u05e0\u05d1\u05d3\u05d4",
+    "name:hi": "\u0928\u0947\u0935\u093e\u0921\u093e",
+    "name:hy": "\u0546\u0587\u0561\u0564\u0561",
+    "name:is": "Nevada",
+    "name:ja": "\u30cd\u30d0\u30c0\u5dde",
+    "name:ka": "\u10dc\u10d4\u10d5\u10d0\u10d3\u10d0",
+    "name:ko": "\ub124\ubc14\ub2e4",
+    "name:ml": "\u0d28\u0d46\u0d35\u0d3e\u0d21",
+    "name:mr": "\u0928\u0947\u0935\u094d\u0939\u093e\u0921\u093e",
+    "name:nv": "N\u00e1'aazhoozh Hahoodzo",
+    "name:oc": "Nevada",
+    "name:os": "\u041d\u0435\u0432\u0430\u0434\u00e6",
+    "name:pl": "Nevada",
+    "name:qu": "Nevada suyu",
+    "name:ru": "\u041d\u0435\u0432\u0430\u0434\u0430",
+    "name:sr": "\u041d\u0435\u0432\u0430\u0434\u0430",
+    "name:ta": "\u0ba8\u0bc6\u0bb5\u0bbe\u0b9f\u0bbe",
+    "name:th": "\u0e21\u0e25\u0e23\u0e31\u0e10\u0e40\u0e19\u0e27\u0e32\u0e14\u0e32",
+    "name:tl": "Nebada",
+    "name:uk": "\u041d\u0435\u0432\u0430\u0434\u0430",
+    "name:ur": "\u0646\u06cc\u0648\u0627\u0688\u0627",
+    "name:yi": "\u05e0\u05e2\u05d5\u05d5\u05d0\u05d3\u05d0",
+    "name:zh": "\u5185\u534e\u8fbe\u5dde;\u5167\u83ef\u9054\u5dde",
+    "name:arc": "\u0722\u071d\u0712\u0710\u0715\u0710",
+    "name:chr": "\u13c1\u13e9\u13d3",
+    "name:hak": "Nui-f\u00e0-tha\u030dt",
+    "name:nan": "Nevada",
+    "name:szl": "Newada",
+    "ISO3166-2": "US-NV",
+    "name:zh-Hans": "\u5185\u534e\u8fbe\u5dde",
+    "name:zh-Hant": "\u5167\u83ef\u9054\u5dde",
+    "_place_name:be": "\u041d\u0435\u0432\u0430\u0434\u0430",
+    "_place_name:fy": "Nevada",
+    "_place_name:hu": "Nevada",
+    "_place_name:mo": "\u041d\u0435\u0432\u0430\u0434\u0430",
+    "_place_name:nl": "Nevada",
+    "_place_name:tok": "ma Niwata",
+    "_place_name:wal": "Nevaada",
+    "_place_name:short": "NV",
+    "_place_name:abbreviation": "Nev."
+   },
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "NV",
+   "iso3166_2": "US-NV",
+   "lon": -116.853722,
+   "lat": 39.5158825,
+   "population": 3267467,
+   "result_type": "state",
+   "formatted": "Nevada, United States of America",
+   "address_line1": "Nevada",
+   "address_line2": "United States of America",
+   "category": "administrative",
+   "timezone": {
+    "name": "America/Los_Angeles",
+    "offset_STD": "-08:00",
+    "offset_DST": "-07:00",
+    "offset_STD_seconds": -28800,
+    "offset_DST_seconds": -25200,
+    "abbreviation_STD": "PST",
+    "abbreviation_DST": "PDT"
+   },
+   "plus_code": "85F5G48W+9G",
+   "rank": {
+    "confidence": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "510c789961a3365dc059130a117008c24340f00101f9016186020000000000c0020a9203064e6576616461",
+   "bbox": {
+    "lon1": -120.0065184,
+    "lat1": 35.0018894,
+    "lon2": -114.0402955,
+    "lat2": 42.000255
+   }
+  }
+ ],
+ "query": {
+  "text": "nevada",
+  "parsed": {
+   "state": "nevada",
+   "expected_type": "unknown"
+  },
+  "categories": []
+ }
+}

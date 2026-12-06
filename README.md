@@ -272,11 +272,18 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
   also drops any result that is not in the US or not inside that rectangle: part of Canada
   lies inside it, and Hawaii and Alaska lie outside. Whole states and countries
   (`result_type` `state`/`country`, e.g. "texas") are dropped too: a centroid is no trip end.
+  Geoapify answers a state's name with the state alone, so when a state comes back the
+  client asks again with `type=city` and offers the places of that name instead
+  ("new york" → New York, NY; "washington" → Washington, DC). That costs a second credit,
+  only for such queries.
   A malformed result is skipped and logged; only a malformed answer as a whole is a 502.
 - **Labels.** Geoapify's `formatted` can lead with a township or name the enclosing town,
   so a city, suburb, district or county is labelled `{name}, {state}, USA`
   ("Chicago, IL, USA") and an address or point of interest
-  `{first address line}, {city}, {state}, USA`.
+  `{first address line}, {city}, {state}, USA`. Suburbs and districts use their own name
+  (Geoapify's `name` is the parent city: Brooklyn would read "New York"). A place listed
+  twice is offered once; same-named results get the county (towns), the street (points of
+  interest) or the postcode (addresses) to tell them apart.
 - **Timezone.** Each result gets its IANA zone (`America/Chicago`) from `timezonefinder`,
   offline and keyless, with full-resolution zone boundaries; El Paso is `America/Denver`
   and Phoenix `America/Phoenix`. The finder loads its data once per process (about 1 s).

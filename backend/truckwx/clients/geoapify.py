@@ -97,12 +97,8 @@ def _place(result: Any) -> Place | None:  # noqa: ANN401 - untrusted JSON, check
     )
 
 
-def autocomplete(text: str, deadline: Deadline) -> list[Place]:
-    """Up to 5 lower-48 places matching `text`, in Geoapify's order.
-
-    A malformed result is skipped; only a malformed answer as a whole is an error. Raises the
-    typed errors from `clients/errors.py` or `SearchDeadlineExceeded`.
-    """
+def _fetch(text: str, deadline: Deadline, **extra: str) -> list[Any]:
+    """Geoapify's raw `results` list for `text`; `extra` adds query parameters."""
     response = http.request(
         _client,
         "GET",
@@ -110,7 +106,7 @@ def autocomplete(text: str, deadline: Deadline) -> list[Place]:
         upstream=UPSTREAM,
         deadline=deadline,
         attempt_timeout_s=PLACES_ATTEMPT_TIMEOUT_S,
-        params={"text": text, **PARAMS, "apiKey": settings.GEOAPIFY_API_KEY},
+        params={"text": text, **PARAMS, **extra, "apiKey": settings.GEOAPIFY_API_KEY},
     )
     # Never the body or URL in a message or log line: the URL carries the key.
     if response.status_code != 200:
@@ -121,6 +117,20 @@ def autocomplete(text: str, deadline: Deadline) -> list[Place]:
         raise UpstreamBadResponse(UPSTREAM, f"malformed autocomplete: {exc!r}") from exc
     if not isinstance(results, list):
         raise UpstreamBadResponse(UPSTREAM, f"results is a {type(results).__name__}")
+    return results
+
+
+def autocomplete(text: str, deadline: Deadline) -> list[Place]:
+    """Up to 5 lower-48 places matching `text`, in Geoapify's order.
+
+    A malformed result is skipped; only a malformed answer as a whole is an error. Raises the
+    typed errors from `clients/errors.py` or `SearchDeadlineExceeded`.
+    """
+    results = _fetch(text, deadline)
+    if any(isinstance(r, dict) and r.get("result_type") in DROPPED_TYPES for r in results):
+        # "new york" or "texas" comes back as the state alone; ask for the places so named
+        # (New York City, Texas City). Costs one more credit, only for such queries.
+        results += _fetch(text, deadline, type="city")
     unique: dict[tuple[str, float, float], tuple[Any, Place]] = {}
     for index, result in enumerate(results):
         try:

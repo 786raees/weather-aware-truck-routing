@@ -1,0 +1,279 @@
+{
+ "results": [
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "California",
+   "county": "Nevada County",
+   "city": "Nevada City",
+   "name": "Nevada City",
+   "other_names": {
+    "name": "Nevada City",
+    "name:ar": "\u0646\u064a\u0641\u0627\u062f\u0627 \u0633\u064a\u062a\u064a\u060c \u0646\u064a\u0641\u0627\u062f\u0627\u060c \u0643\u0627\u0644\u064a\u0641\u0648\u0631\u0646\u064a\u0627",
+    "name:en": "Nevada City",
+    "name:fr": "Nevada City",
+    "_place_name:en": "Nevada City"
+   },
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "CA",
+   "iso3166_2": "US-CA",
+   "lon": -121.0187304,
+   "lat": 39.2625993,
+   "population": 2855,
+   "result_type": "city",
+   "formatted": "Nevada City, CA, United States of America",
+   "address_line1": "Nevada City, CA",
+   "address_line2": "United States of America",
+   "category": "administrative",
+   "timezone": {
+    "name": "America/Los_Angeles",
+    "offset_STD": "-08:00",
+    "offset_DST": "-07:00",
+    "offset_STD_seconds": -28800,
+    "offset_DST_seconds": -25200,
+    "abbreviation_STD": "PST",
+    "abbreviation_DST": "PDT"
+   },
+   "plus_code": "84FW7X7J+2G",
+   "plus_code_short": "7J+2G Nevada City, Nevada County, United States",
+   "rank": {
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "5139dcfde032415ec059ebb996da9ca14340f00101f90168b4010000000000c0020892030b4e65766164612043697479",
+   "bbox": {
+    "lon1": -121.039358,
+    "lat1": 39.243643,
+    "lon2": -121.006901,
+    "lat2": 39.278324
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Missouri",
+   "county": "Vernon County",
+   "city": "Nevada",
+   "name": "Nevada",
+   "other_names": {
+    "name": "Nevada",
+    "name:en": "Nevada",
+    "name:ta": "\u0ba8\u0bc6\u0bb5\u0bbe\u0b9f\u0bbe",
+    "_place_name:en": "Nevada"
+   },
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "MO",
+   "iso3166_2": "US-MO",
+   "lon": -94.3596185,
+   "lat": 37.8381108,
+   "population": 8479,
+   "result_type": "city",
+   "formatted": "Nevada, MO, United States of America",
+   "address_line1": "Nevada, MO",
+   "address_line2": "United States of America",
+   "category": "administrative",
+   "timezone": {
+    "name": "America/Chicago",
+    "offset_STD": "-06:00",
+    "offset_DST": "-05:00",
+    "offset_STD_seconds": -21600,
+    "offset_DST_seconds": -18000,
+    "abbreviation_STD": "CST",
+    "abbreviation_DST": "CDT"
+   },
+   "plus_code": "8697RJQR+65",
+   "plus_code_short": "QR+65 Nevada, Vernon County, United States",
+   "rank": {
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51572250fd039757c0595336f63647eb4240f00101f901b228020000000000c002089203064e6576616461",
+   "bbox": {
+    "lon1": -94.38753,
+    "lat1": 37.799103,
+    "lon2": -94.297957,
+    "lat2": 37.879584
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Iowa",
+   "county": "Story County",
+   "city": "Nevada",
+   "township": "Nevada Township",
+   "postcode": "50201",
+   "name": "Nevada",
+   "other_names": {
+    "name": "Nevada",
+    "name:en": "Nevada",
+    "name:ta": "\u0ba8\u0bc6\u0bb5\u0bbe\u0b9f\u0bbe",
+    "_place_name:en": "Nevada"
+   },
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "IA",
+   "iso3166_2": "US-IA",
+   "lon": -93.4524342,
+   "lat": 42.0227653,
+   "population": 6925,
+   "result_type": "city",
+   "formatted": "Nevada Township, Nevada, IA, United States of America",
+   "address_line1": "Nevada",
+   "address_line2": "Nevada Township, Nevada, IA, United States of America",
+   "category": "administrative",
+   "timezone": {
+    "name": "America/Chicago",
+    "offset_STD": "-06:00",
+    "offset_DST": "-05:00",
+    "offset_STD_seconds": -21600,
+    "offset_DST_seconds": -18000,
+    "abbreviation_STD": "CST",
+    "abbreviation_DST": "CDT"
+   },
+   "plus_code": "86J82GFX+42",
+   "plus_code_short": "+42, 50201 Nevada, United States",
+   "rank": {
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51e22593aef45c57c059e87d2df9e9024540f00101f901aaf7010000000000c002089203064e6576616461",
+   "bbox": {
+    "lon1": -93.5215722,
+    "lat1": 41.999983,
+    "lon2": -93.4338588,
+    "lat2": 42.0348085
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Texas",
+   "county": "Collin County",
+   "city": "Nevada",
+   "name": "Nevada",
+   "other_names": {
+    "name": "Nevada",
+    "name:en": "Nevada",
+    "_place_name:en": "Nevada",
+    "name:pronunciation": "n\u026a\u02c8ve\u026ad\u0259"
+   },
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "TX",
+   "iso3166_2": "US-TX",
+   "lon": -96.3730646,
+   "lat": 33.0400671,
+   "population": 1331,
+   "result_type": "city",
+   "formatted": "Nevada, TX, United States of America",
+   "address_line1": "Nevada, TX",
+   "address_line2": "United States of America",
+   "category": "administrative",
+   "timezone": {
+    "name": "America/Chicago",
+    "offset_STD": "-06:00",
+    "offset_DST": "-05:00",
+    "offset_STD_seconds": -21600,
+    "offset_DST_seconds": -18000,
+    "abbreviation_STD": "CST",
+    "abbreviation_DST": "CDT"
+   },
+   "plus_code": "86552JRG+2Q",
+   "plus_code_short": "RG+2Q Nevada, Collin County, United States",
+   "rank": {
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51e712584ae01758c059a21232eb20854040f00101f9012778810000000000c002089203064e6576616461",
+   "bbox": {
+    "lon1": -96.4143686,
+    "lat1": 33.0197926,
+    "lon2": -96.3532093,
+    "lat2": 33.080135
+   }
+  },
+  {
+   "country": "United States",
+   "country_code": "us",
+   "state": "Ohio",
+   "county": "Wyandot County",
+   "city": "Nevada",
+   "township": "Eden Township",
+   "name": "Nevada",
+   "other_names": {
+    "name": "Nevada",
+    "name:en": "Nevada",
+    "_place_name:en": "Nevada"
+   },
+   "datasource": {
+    "sourcename": "openstreetmap",
+    "attribution": "\u00a9 OpenStreetMap contributors",
+    "license": "Open Database License",
+    "url": "https://www.openstreetmap.org/copyright"
+   },
+   "state_code": "OH",
+   "iso3166_2": "US-OH",
+   "lon": -83.1304704,
+   "lat": 40.8192237,
+   "population": 775,
+   "result_type": "city",
+   "county_code": "WYA",
+   "formatted": "Eden Township, Nevada, OH, United States of America",
+   "address_line1": "Eden Township",
+   "address_line2": "Nevada, OH, United States of America",
+   "category": "administrative",
+   "timezone": {
+    "name": "America/New_York",
+    "offset_STD": "-05:00",
+    "offset_DST": "-04:00",
+    "offset_STD_seconds": -18000,
+    "offset_DST_seconds": -14400,
+    "abbreviation_STD": "EST",
+    "abbreviation_DST": "EDT"
+   },
+   "plus_code": "86GRRV99+MR",
+   "rank": {
+    "confidence": 1,
+    "confidence_city_level": 1,
+    "match_type": "full_match"
+   },
+   "place_id": "51254685a059c854c059d7cd7b52dc684440f00101f90115cc020000000000c002089203064e6576616461",
+   "bbox": {
+    "lon1": -83.14094,
+    "lat1": 40.811173,
+    "lon2": -83.121752,
+    "lat2": 40.82638
+   }
+  }
+ ],
+ "query": {
+  "text": "nevada",
+  "parsed": {
+   "city": "nevada",
+   "expected_type": "unknown"
+  }
+ }
+}

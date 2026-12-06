@@ -5,7 +5,7 @@ import pytest
 import respx
 from pytest_django.fixtures import Settings
 
-from tests.clients.geoapify_data import AUTOCOMPLETE_URL, DALLAS_ID, KEY, load
+from tests.clients.geoapify_data import AUTOCOMPLETE_URL, DALLAS_ID, KEY, load, respond
 from truckwx.clients import geoapify
 from truckwx.clients.errors import UpstreamBadResponse, UpstreamTimeout, UpstreamUnavailable
 from truckwx.clients.geoapify import Place
@@ -198,13 +198,43 @@ def test_a_point_of_interest_named_like_its_town_is_not_repeated(
     assert search("boston tx")[3].label == "Old Boston, TX, USA"
 
 
-@pytest.mark.parametrize("query", ["new york", "texas"])
-def test_whole_states_are_dropped(respx_mock: respx.MockRouter, query: str) -> None:
-    body = load(query)
-    assert [r["result_type"] for r in body["results"]] == ["state"]
-    recorded(respx_mock, query)
+@pytest.mark.parametrize(
+    ("query", "first"),
+    [
+        ("new york", ["New York, NY, USA", "Village of New York Mills, NY, USA"]),
+        ("washington", ["Washington, DC, USA", "Washington Township, NJ, USA"]),
+        ("nevada", ["Nevada City, CA, USA", "Nevada, MO, USA"]),
+        ("texas", ["Texas City, TX, USA", "Town of Texas, WI, USA"]),
+    ],
+)
+def test_a_state_name_finds_the_places_so_named(
+    respx_mock: respx.MockRouter, query: str, first: list[str]
+) -> None:
+    assert [r["result_type"] for r in load(query)["results"]] == ["state"]  # the state alone
+    route = respx_mock.get(AUTOCOMPLETE_URL).mock(side_effect=respond)
 
-    assert search(query) == []
+    places = search(query)
+
+    assert [p.label for p in places[:2]] == first
+    assert len(places) == 5
+    assert [call.request.url.params.get("type") for call in route.calls] == [None, "city"]
+
+
+def test_without_a_state_in_the_answer_there_is_one_call(respx_mock: respx.MockRouter) -> None:
+    route = respx_mock.get(AUTOCOMPLETE_URL).mock(side_effect=respond)
+
+    search("dall")
+
+    assert route.call_count == 1
+
+
+def test_a_failing_second_call_fails_the_search(respx_mock: respx.MockRouter) -> None:
+    respx_mock.get(AUTOCOMPLETE_URL).mock(
+        side_effect=[httpx.Response(200, json=load("texas")), httpx.Response(401)]
+    )
+
+    with pytest.raises(UpstreamBadResponse):
+        search("texas")
 
 
 def test_a_result_without_a_state_code_still_gets_a_clean_label(
