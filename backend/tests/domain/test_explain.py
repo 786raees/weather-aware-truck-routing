@@ -8,7 +8,7 @@ import pytest
 
 from tests.domain.decision import NT, H, L, M, S, U, checkpoints, levels, risk, route, summary
 from truckwx.domain.explain import MAX_REASONS, WITHHELD_HEADLINE, Explanation, explain
-from truckwx.domain.recommend import Recommendation, State, recommend
+from truckwx.domain.recommend import DecidingKey, Recommendation, State, recommend
 from truckwx.domain.risk import Classification, Driver, RiskLevel
 from truckwx.domain.sampling import mile_marks
 from truckwx.domain.summary import Place, RouteSummary, round_mi, shown_mi, summarize
@@ -413,3 +413,40 @@ def test_a_tiny_no_travel_stretch_is_named_not_hidden() -> None:
         "Route A has 0.1 mi rated No Travel, first at mile 600.1 (Tue 6:00 PM CST, wind), "
         "against 0 mi on Route B."
     )
+
+
+def test_the_winners_tiny_amount_shows_as_a_tenth_of_a_mile() -> None:
+    # The winner's only Severe checkpoint is its destination, owning 0.04 mi.
+    marks = mile_marks(600.08, DEFAULT_INTERVAL_MI)
+    risks = [risk(L)] * (len(marks) - 1) + [risk(S)]
+    b = summarize(checkpoints(marks), risks, 10 * SECONDS_PER_HOUR)
+    a = route(levels((L, 5), (S, 1), (L, 19)))
+    result = explain([a, b], recommend([a, b]), INTERVAL_MI, LOAD_LB, TZ)
+    assert (
+        result.headline == "Route B is recommended: it has fewer miles rated Severe than Route A."
+    )
+    assert result.reasons[0].startswith("Route A has 25 mi rated Severe, ")
+    assert "against 0.1 mi on Route B." in result.reasons[0]
+
+
+def test_a_tie_with_the_runner_up_names_the_tie_even_if_a_later_route_is_slower() -> None:
+    # deciding == (TIE, DURATION): the headline is about the runner-up, not "fastest".
+    same = levels((L, 5), (M, 2), (L, 14))
+    summaries = [route(same), route(same), route(same, extra_minutes=30)]
+    recommendation = recommend(summaries)
+    assert recommendation.deciding == (DecidingKey.TIE, DecidingKey.DURATION)
+    result = explain(summaries, recommendation, INTERVAL_MI, LOAD_LB, TZ)
+    assert result.headline == (
+        "Route A is recommended: it has the same weather risk and travel time as Route B "
+        "and is listed first."
+    )
+
+
+def test_a_mile_marker_at_a_half_rounds_up() -> None:
+    # The Severe checkpoint sits at mile 37.25, which shows as 37.3 (half up), not 37.2.
+    a = summarize(
+        checkpoints([0, 12.5, 37.25, 60]), [risk(L), risk(L), risk(S), risk(L)], SECONDS_PER_HOUR
+    )
+    b = summarize(checkpoints([0, 30, 60]), [risk(L)] * 3, SECONDS_PER_HOUR)
+    result = explain([a, b], recommend([a, b]), INTERVAL_MI, LOAD_LB, TZ)
+    assert "first at mile 37.3 (" in result.reasons[0]
