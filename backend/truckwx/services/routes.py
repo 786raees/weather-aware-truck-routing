@@ -32,6 +32,10 @@ OVERLAP_STEP_MI: Final = 0.1  # routes are compared at points this far apart
 # Server time for a search (NFR-P3 is 3 s): what is back by then is the answer. About 0.3 s
 # is left for our own processing and the response.
 ROUTES_BUDGET_S: Final = 2.7
+# One route is no comparison: with fewer than MIN_ROUTES at the budget, calls still in flight
+# are waited for until there are, the alternatives answer, or this cap is reached.
+MIN_ROUTES: Final = 2
+ROUTES_GRACE_CAP_S: Final = 4.5
 MAX_CALLS: Final = 5  # TomTom calls per search (NFR-R5)
 FIRST_CALLS: Final = 4  # route A, alternatives, and one via-point per side
 # Via-point offset from the midpoint, as a share of the origin-destination distance, clamped.
@@ -238,20 +242,22 @@ def _notice(count: int) -> dict[str, str] | None:
     return {"code": "fewer_routes", "message": f"Only {routes} between these places."}
 
 
-def _gather(
-    futures: dict[int, Future[_Candidate | None]],
+def _take(
+    open_calls: dict[Future[_Candidate | None], int],
     pool: list[_Candidate],
     errors: dict[int, Exception],
 ) -> dict[int, _Candidate | None]:
-    """Wait for one via-point call per side; add each route found to `pool`.
+    """Move the via-point calls that are back out of `open_calls`, their routes into `pool`.
 
-    `errors` keeps each side's latest failure: a side whose later try answered (with a
-    route or an honest "no route") is no longer failing.
+    Returns what each of those sides found. `errors` keeps each side's latest failure: a
+    side whose later try answered (with a route or an honest "no route") is no longer
+    failing.
     """
     found: dict[int, _Candidate | None] = {}
-    for side, future in futures.items():
+    for call in [call for call in open_calls if call.done()]:
+        side = open_calls.pop(call)
         try:
-            found[side] = future.result()
+            found[side] = call.result()
             errors.pop(side, None)
         except (UpstreamError, SearchDeadlineExceeded) as exc:
             errors[side] = exc
@@ -271,23 +277,23 @@ def _succeeded(call: Future[Any]) -> bool:
 
 def _main_routes(
     fast: Future[list[_Candidate]], alts: Future[list[_Candidate]], budget_end: float
-) -> list[_Candidate]:
-    """TomTom's alternatives if back within the budget, else route A alone.
+) -> Future[list[_Candidate]]:
+    """The alternatives call if back within the budget, else route A's call.
 
     With neither back by the budget, whichever main call answers first is used, whenever it
     does (each call is capped by the request deadline). Both failing raises route A's error.
     """
     wait([alts], timeout=_left(budget_end))
     if _succeeded(alts):
-        return alts.result()
+        return alts
     wait([fast], timeout=_left(budget_end))
     while True:
         for call in (fast, alts):
             if _succeeded(call):
-                return call.result()
+                return call
         pending = [call for call in (fast, alts) if not call.done()]
         if not pending:
-            return fast.result()  # both failed: raises
+            return fast  # both failed: its result() raises route A's error
         wait(pending, return_when=FIRST_COMPLETED)
 
 
@@ -301,6 +307,7 @@ def find_routes(origin: LonLat, destination: LonLat, deadline: Deadline) -> dict
     """
     started = monotonic()
     budget_end = started + ROUTES_BUDGET_S
+    grace_end = started + ROUTES_GRACE_CAP_S
     first_mi, retry_mi = via_offsets_mi(origin, destination)
     # All first calls in flight together; the shared httpx client is thread-safe and every
     # call is deadline-capped.
@@ -310,37 +317,52 @@ def find_routes(origin: LonLat, destination: LonLat, deadline: Deadline) -> dict
         alts = executor.submit(
             _main_call, [origin, destination], tomtom.MAX_ALTERNATIVES, deadline
         )
-        vias = {
-            side: executor.submit(_via_route, origin, destination, first_mi, side, VIA, deadline)
+        # Via-point calls whose answer is not taken yet, with their side.
+        open_vias = {
+            executor.submit(_via_route, origin, destination, first_mi, side, VIA, deadline): side
             for side in SIDES
         }
-        pool = list(_main_routes(fast, alts, budget_end))
+        main = _main_routes(fast, alts, budget_end)
+        pool = list(main.result())
         memo: dict[tuple[int, int], bool] = {}
         kept = select(pool, memo)
         errors: dict[int, Exception] = {}
         if len(kept) < MAX_ROUTES:
-            wait(vias.values(), timeout=_left(budget_end))
-            back = {side: call for side, call in vias.items() if call.done()}
-            found = _gather(back, pool, errors)
+            wait(open_vias, timeout=_left(budget_end))
+            found = _take(open_vias, pool, errors)
             kept = select(pool, memo)
             failed = [side for side in found if found[side] not in kept]
             # A retry is the same kind of call as the first round, which took `elapsed`;
             # it only runs if it can be back within the budget, and the cap leaves room for
             # one side.
             elapsed = monotonic() - started
-            settled = all(call.done() for call in (fast, alts, *vias.values()))
+            settled = fast.done() and alts.done() and not open_vias
             if len(kept) < MAX_ROUTES and failed and settled and _left(budget_end) >= elapsed:
-                retries = {
-                    side: executor.submit(
+                for side in failed[: MAX_CALLS - FIRST_CALLS]:
+                    retry = executor.submit(
                         _via_route, origin, destination, retry_mi, side, RETRY, deadline
                     )
-                    for side in failed[: MAX_CALLS - FIRST_CALLS]
-                }
-                wait(retries.values(), timeout=_left(budget_end))
-                _gather(
-                    {side: call for side, call in retries.items() if call.done()}, pool, errors
-                )
+                    open_vias[retry] = side
+                wait(open_vias, timeout=_left(budget_end))
+                _take(open_vias, pool, errors)
                 kept = select(pool, memo)
+        # Grace: fewer than 2 routes is no comparison, so wait on for the calls in flight
+        # until there are 2, the alternatives answer, or the grace cap.
+        awaiting_alts = main is not alts
+        while len(kept) < MIN_ROUTES:
+            if awaiting_alts and alts.done():
+                awaiting_alts = False
+                if _succeeded(alts):
+                    pool.extend(alts.result())
+                    _take(open_vias, pool, errors)
+                    kept = select(pool, memo)
+                    break
+            in_flight = [*open_vias, *([alts] if awaiting_alts else [])]
+            if not in_flight or _left(grace_end) <= 0:
+                break
+            wait(in_flight, timeout=_left(grace_end), return_when=FIRST_COMPLETED)
+            _take(open_vias, pool, errors)
+            kept = select(pool, memo)
         # Every side still failing was needed: its latest answer was an error while routes
         # are missing. A via call not back by the budget is no error, only late.
         if len(kept) < MAX_ROUTES and errors:

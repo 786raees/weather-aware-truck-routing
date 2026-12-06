@@ -378,15 +378,75 @@ def test_a_retry_runs_only_if_it_can_be_back_within_the_budget(
     assert len(result["routes"]) == (2 if retried else 1)
 
 
-def test_a_retry_not_back_by_the_budget_is_dropped(tomtom: Any) -> None:  # noqa: ANN401
+def test_a_retry_back_in_the_grace_period_is_used(tomtom: Any) -> None:  # noqa: ANN401
     fake = tomtom(ONE, left=DUP, right=DUP, left_retry=WEST_VIA)
     fake.time.at.update(alts=0.5, main=0.5, left=0.5, right=0.5, left_retry=3.0)
 
     result = find()
 
-    assert "left_retry" in fake.asked
-    assert len(result["routes"]) == 1
-    assert fake.time.now == 2.7
+    # One route at the budget: the retry already in flight is waited for.
+    assert len(result["routes"]) == 2
+    assert fake.time.now == 3.5
+
+
+@pytest.mark.parametrize(
+    ("at", "count", "answered_at"),
+    [
+        ({"right": 3.0, "left": 4.0}, 2, 3.0),  # a via route at 3.0 s makes 2
+        ({"right": 5.0, "left": 5.0}, 1, 4.5),  # nothing by the cap: 1 route at 4.5 s
+    ],
+)
+def test_with_one_route_at_the_budget_in_flight_calls_are_waited_for_up_to_the_cap(
+    tomtom: Any,  # noqa: ANN401
+    at: dict[str, float],
+    count: int,
+    answered_at: float,
+) -> None:
+    fake = tomtom(THREE, left=WEST_VIA, right=EAST_VIA)
+    fake.time.at.update(alts=6.0, main=0.5, **at)
+
+    result = find()
+
+    assert len(result["routes"]) == count
+    assert fake.time.now == answered_at
+    if count == 1:
+        assert result["notice"] == {
+            "code": "fewer_routes",
+            "message": "Only 1 distinct route exists between these places.",
+        }
+
+
+def test_alternatives_in_the_grace_period_are_the_answer(tomtom: Any) -> None:  # noqa: ANN401
+    fake = tomtom(THREE, left=DUP, right=DUP)
+    fake.time.at.update(alts=3.8, main=0.5, left=4.0, right=4.0)
+
+    result = find()
+
+    assert durations(result) == [30_000, 33_000, 39_000]
+    assert fake.time.now == 3.8
+
+
+def test_two_routes_at_the_budget_get_no_grace(tomtom: Any) -> None:  # noqa: ANN401
+    fake = tomtom(THREE, left=EAST_VIA, right=WEST_VIA)
+    fake.time.at.update(alts=3.0, main=0.5, left=1.0, right=3.0)
+
+    result = find()
+
+    assert durations(result) == [30_000, 33_000]
+    assert fake.time.now == routes.ROUTES_BUDGET_S
+
+
+def test_alternatives_with_one_route_still_wait_for_the_via_routes(
+    tomtom: Any,  # noqa: ANN401
+) -> None:
+    # TomTom's own answer has no alternative here, so the via route in flight is waited for.
+    fake = tomtom(ONE, left=EAST_VIA, right=DUP)
+    fake.time.at.update(alts=1.0, main=0.5, left=3.2, right=1.0)
+
+    result = find()
+
+    assert len(result["routes"]) == 2
+    assert fake.time.now == 3.2
 
 
 @pytest.mark.parametrize(
