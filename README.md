@@ -288,6 +288,10 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
   normalised query (case and extra spaces ignored, key `geo:v1:{sha1}`), so a repeated
   query costs nothing; failures are not cached. An upstream 429 becomes our `503
   upstream_quota_exhausted` with `Retry-After`.
+- **Time budget.** A place search gets 10 s, not the 25 s search deadline, and each attempt
+  phase at most 4 s, so the one retry still fits. A Geoapify that hangs answers `504
+  upstream_timeout` with `{"upstream": "geocoding"}` and "Place search is unavailable. Try
+  again." (FR-01) within those 10 s.
 - **Attribution.** The free plan requires a visible "Powered by Geoapify" link where the
   results are shown, and the data needs "© OpenStreetMap contributors". The frontend shows
   both next to the place search (STORY-13).

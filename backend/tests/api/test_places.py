@@ -9,8 +9,10 @@ from pytest_django.fixtures import Settings
 
 from tests.api.error_shape import assert_error
 from tests.clients.geoapify_data import AUTOCOMPLETE_URL, KEY, load
+from truckwx.api import views
 from truckwx.api.throttling import WindowRateThrottle
 from truckwx.services import places
+from truckwx.services.deadline import PLACES_DEADLINE_S, Deadline
 
 URL = "/api/v1/places"
 
@@ -240,3 +242,28 @@ def test_a_cached_query_answers_in_under_20_ms(
 
     assert response.status_code == 200
     assert (time.perf_counter() - start) * 1000 < 20
+
+
+def test_a_hung_geocoder_answers_504_within_the_places_budget(
+    client: Client,
+    respx_mock: respx.MockRouter,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    now = [0.0]
+
+    def hung(request: httpx.Request) -> httpx.Response:
+        now[0] += request.extensions["timeout"]["read"]
+        raise httpx.ReadTimeout("hung")
+
+    respx_mock.get(AUTOCOMPLETE_URL).mock(side_effect=hung)
+    monkeypatch.setattr(views, "Deadline", lambda s: Deadline(s, clock=lambda: now[0]))
+
+    with caplog.at_level(logging.WARNING, logger="truckwx.api.errors"):
+        response = client.get(URL, {"q": "dall"})
+
+    error = assert_error(response, 504, "upstream_timeout")
+    assert error["details"] == {"upstream": "geocoding"}
+    assert error["message"] == "Place search is unavailable. Try again."
+    assert now[0] <= PLACES_DEADLINE_S
+    assert "upstream geocoding failed" in caplog.text

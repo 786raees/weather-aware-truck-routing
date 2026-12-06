@@ -5,6 +5,10 @@ from collections.abc import Callable
 from typing import Final
 
 SEARCH_DEADLINE_S: Final = 25.0
+# Place search is a single autocomplete call that the user is waiting on while typing: a hung
+# upstream must come back as a geocoding timeout well before the search deadline.
+PLACES_DEADLINE_S: Final = 10.0
+PLACES_ATTEMPT_TIMEOUT_S: Final = 4.0  # two attempts plus backoff fit inside the budget
 
 
 class SearchDeadlineExceeded(Exception):

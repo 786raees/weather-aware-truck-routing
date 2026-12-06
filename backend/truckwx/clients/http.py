@@ -58,16 +58,18 @@ def request(
     *,
     upstream: str,
     deadline: Deadline,
+    attempt_timeout_s: float = math.inf,
     **kwargs: Any,  # noqa: ANN401 - passed through to httpx unchanged
 ) -> httpx.Response:
     """Send with timeouts capped to the deadline; return any response below 500 except 429.
 
-    Raises the typed errors from `clients/errors.py`, or `SearchDeadlineExceeded` when the
-    deadline is spent before or during the call.
+    `attempt_timeout_s` caps each phase of each attempt further, so a caller with a short
+    budget still gets its one retry. Raises the typed errors from `clients/errors.py`, or
+    `SearchDeadlineExceeded` when the deadline is spent before or during the call.
     """
     error: UpstreamError
     for attempt in range(2):
-        remaining = deadline.check()
+        remaining = min(deadline.check(), attempt_timeout_s)
         try:
             response = client.request(method, url, timeout=_timeout(remaining), **kwargs)
         except httpx.TimeoutException:

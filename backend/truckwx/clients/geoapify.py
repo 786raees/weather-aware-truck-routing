@@ -13,7 +13,7 @@ from django.conf import settings
 
 from truckwx.clients import http
 from truckwx.clients.errors import UpstreamBadResponse
-from truckwx.services.deadline import Deadline
+from truckwx.services.deadline import PLACES_ATTEMPT_TIMEOUT_S, Deadline
 
 UPSTREAM: Final = "geocoding"
 MAX_RESULTS: Final = 5
@@ -87,6 +87,7 @@ def autocomplete(text: str, deadline: Deadline) -> list[Place]:
         f"{settings.GEOAPIFY_BASE_URL}/v1/geocode/autocomplete",
         upstream=UPSTREAM,
         deadline=deadline,
+        attempt_timeout_s=PLACES_ATTEMPT_TIMEOUT_S,
         params={"text": text, **PARAMS, "apiKey": settings.GEOAPIFY_API_KEY},
     )
     # Never the body or URL in a message or log line: the URL carries the key.

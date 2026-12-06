@@ -410,6 +410,12 @@ cell is used. Lattice nodes are already at 0.5° steps.
 **`services/deadline.py`:** a `Deadline(25 s)` is created per request and passed down.
 Every client timeout is capped to the time remaining, and on expiry the request raises
 `SearchDeadlineExceeded` → `504`. Gunicorn's `--timeout 30` sits behind it as a backstop.
+Place search has its own, shorter budget because the user is typing while it runs:
+`Deadline(10 s)` and at most 4 s per attempt phase (`PLACES_DEADLINE_S` and
+`PLACES_ATTEMPT_TIMEOUT_S` in `services/deadline.py`). Two attempts and the backoff fit
+inside it, and a hung Geoapify answers `504 upstream_timeout` with
+`{"upstream": "geocoding"}`; the place service maps a spent places deadline to the same
+error, since the geocoding call is all it covers.
 
 ### 2.5 Error model (rule.md §6)
 

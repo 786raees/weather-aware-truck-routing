@@ -9,7 +9,7 @@ from truckwx import __version__
 from truckwx.api.serializers import PlacesQuery
 from truckwx.api.throttling import PlacesThrottle
 from truckwx.services import places as places_service
-from truckwx.services.deadline import Deadline
+from truckwx.services.deadline import PLACES_DEADLINE_S, Deadline
 
 
 def _key_status(key: str) -> str:
@@ -47,4 +47,6 @@ def places(request: Request) -> Response:
     """Lower-48 place suggestions with their IANA timezone (ARCHITECTURE §3.2)."""
     query = PlacesQuery(data=request.query_params)
     query.is_valid(raise_exception=True)
-    return Response({"results": places_service.search(query.validated_data["q"], Deadline())})
+    return Response(
+        {"results": places_service.search(query.validated_data["q"], Deadline(PLACES_DEADLINE_S))}
+    )

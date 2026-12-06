@@ -44,6 +44,27 @@ def test_timeouts_are_capped_to_the_deadline(respx_mock: respx.MockRouter) -> No
     assert max(timeout.values()) <= 1
 
 
+def test_attempt_timeout_caps_each_phase_of_each_attempt(respx_mock: respx.MockRouter) -> None:
+    route = respx_mock.get(URL).mock(side_effect=httpx.ReadTimeout("hung"))
+    with pytest.raises(UpstreamTimeout):
+        http.request(
+            http.make_client(),
+            "GET",
+            URL,
+            upstream="geocoding",
+            deadline=long_deadline(),
+            attempt_timeout_s=4,
+        )
+    assert route.call_count == 2
+    for call in route.calls:
+        assert call.request.extensions["timeout"] == {
+            "connect": 4.0,
+            "read": 4.0,
+            "write": 4.0,
+            "pool": 2.0,
+        }
+
+
 def test_spent_deadline_raises_without_calling(respx_mock: respx.MockRouter) -> None:
     route = respx_mock.get(URL).respond(200)
     with pytest.raises(SearchDeadlineExceeded):

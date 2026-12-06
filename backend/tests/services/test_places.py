@@ -1,14 +1,15 @@
 import hashlib
 import time
 
+import httpx
 import pytest
 import respx
 from pytest_django.fixtures import Settings
 
 from tests.clients.geoapify_data import AUTOCOMPLETE_URL, DALLAS_ID, KEY, load
-from truckwx.clients.errors import UpstreamUnavailable
+from truckwx.clients.errors import UpstreamTimeout, UpstreamUnavailable
 from truckwx.services import places
-from truckwx.services.deadline import Deadline
+from truckwx.services.deadline import PLACES_DEADLINE_S, Deadline
 
 
 @pytest.fixture(autouse=True)
@@ -143,3 +144,41 @@ def test_cached_query_is_answered_in_under_20_ms(respx_mock: respx.MockRouter) -
     elapsed_ms = (time.perf_counter() - start) * 1000
 
     assert elapsed_ms < 20
+
+
+class HungUpstream:
+    """A Geoapify that never answers: each attempt uses up its whole timeout on a fake clock."""
+
+    def __init__(self, phases: tuple[str, ...] = ("read",)) -> None:
+        self.now = 0.0
+        self.phases = phases
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.now += sum(request.extensions["timeout"][phase] for phase in self.phases)
+        raise httpx.ReadTimeout("hung")
+
+
+def test_a_hung_upstream_is_a_geocoding_timeout_inside_the_places_budget(
+    respx_mock: respx.MockRouter,
+) -> None:
+    hung = HungUpstream()
+    route = respx_mock.get(AUTOCOMPLETE_URL).mock(side_effect=hung)
+
+    with pytest.raises(UpstreamTimeout) as info:
+        places.search("dall", Deadline(PLACES_DEADLINE_S, clock=lambda: hung.now))
+
+    assert info.value.upstream == "geocoding"
+    assert route.call_count == 2  # the one retry still fits
+    assert hung.now <= PLACES_DEADLINE_S
+
+
+def test_a_spent_places_deadline_is_a_geocoding_timeout_too(
+    respx_mock: respx.MockRouter,
+) -> None:
+    hung = HungUpstream(phases=("connect", "read"))  # slow to connect, then slow to answer
+    respx_mock.get(AUTOCOMPLETE_URL).mock(side_effect=hung)
+
+    with pytest.raises(UpstreamTimeout) as info:
+        places.search("dall", Deadline(PLACES_DEADLINE_S, clock=lambda: hung.now))
+
+    assert info.value.upstream == "geocoding"
