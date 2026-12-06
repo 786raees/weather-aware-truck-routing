@@ -1,0 +1,195 @@
+import threading
+import time
+
+import httpx
+import pytest
+import respx
+from django.core.cache import cache
+from freezegun import freeze_time
+
+from tests.clients.open_meteo_data import FORECAST_URL, form, point_count, respond
+from truckwx.domain.forecast import HourlySeries
+from truckwx.services import quota, weather
+from truckwx.services.deadline import Deadline, SearchDeadlineExceeded
+from truckwx.services.weather import Failure, Priority, cache_key, get_series
+
+
+def distinct_points(n: int, lon: float = -100.0) -> list[tuple[float, float]]:
+    return [(30.0 + i / 100, lon) for i in range(n)]
+
+
+def deadline() -> Deadline:
+    return Deadline(25, clock=lambda: 0.0)
+
+
+def requested_sizes(route: respx.Route) -> list[int]:
+    return sorted((point_count(call.request) for call in route.calls), reverse=True)
+
+
+def test_230_points_go_out_as_three_requests(respx_mock: respx.MockRouter) -> None:
+    route = respx_mock.post(FORECAST_URL).mock(side_effect=respond)
+    points = distinct_points(230)
+    results = get_series(points, deadline())
+    assert requested_sizes(route) == [100, 100, 30]
+    assert len(results) == 230
+    assert all(isinstance(results[cache_key(*p)], HourlySeries) for p in points)
+
+
+def test_series_land_on_the_point_that_asked_for_them(respx_mock: respx.MockRouter) -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        response = respond(request)
+        body = response.json()
+        for i, location in enumerate(body):  # tag each answer with its request position
+            location["hourly"]["wind_speed_10m"][0] = float(i)
+        return httpx.Response(200, json=body)
+
+    respx_mock.post(FORECAST_URL).mock(side_effect=answer)
+    points = distinct_points(150)
+    results = get_series(points, deadline())
+    for i, point in enumerate(points):
+        series = results[cache_key(*point)]
+        assert isinstance(series, HourlySeries)
+        assert series.wind_mph[0] == i % 100
+
+
+def test_second_call_for_the_same_points_is_served_from_cache(
+    respx_mock: respx.MockRouter,
+) -> None:
+    route = respx_mock.post(FORECAST_URL).mock(side_effect=respond)
+    points = distinct_points(120)
+    first = get_series(points, deadline())
+    calls = route.call_count
+    second = get_series(points, deadline())
+    assert route.call_count == calls
+    assert second.keys() == first.keys()
+
+
+def test_nearby_points_share_one_key() -> None:
+    assert cache_key(32.77631, -96.79691) == cache_key(32.77629, -96.79688) == "wx:v1:32.78,-96.80"
+
+
+def test_cache_entries_live_30_minutes(respx_mock: respx.MockRouter) -> None:
+    route = respx_mock.post(FORECAST_URL).mock(side_effect=respond)
+    points = distinct_points(3)
+    with freeze_time("2026-12-06 12:00:00") as frozen:
+        get_series(points, deadline())
+        frozen.tick(1799)
+        get_series(points, deadline())
+        assert route.call_count == 1
+        frozen.tick(2)
+        get_series(points, deadline())
+        assert route.call_count == 2
+    assert weather.CACHE_TTL_S == 1800
+
+
+def test_duplicate_checkpoints_are_fetched_once(respx_mock: respx.MockRouter) -> None:
+    route = respx_mock.post(FORECAST_URL).mock(side_effect=respond)
+    unique = distinct_points(104)
+    duplicates = [(lat + 0.00001, lon - 0.00001) for lat, lon in unique[:20]]
+    results = get_series(unique + duplicates, deadline())
+    assert sum(requested_sizes(route)) == 104
+    assert len(results) == 104
+
+
+def test_failed_chunk_marks_only_its_points(respx_mock: respx.MockRouter) -> None:
+    points = distinct_points(250)
+    chunk_2_first_lat = str(round(points[100][0], 2))
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if form(request)["latitude"].startswith(chunk_2_first_lat + ","):
+            raise httpx.ReadTimeout("slow")
+        return respond(request)
+
+    route = respx_mock.post(FORECAST_URL).mock(side_effect=answer)
+    results = get_series(points, deadline())
+    assert route.call_count == 4  # chunk 2 was tried twice
+    for i, point in enumerate(points):
+        got = results[cache_key(*point)]
+        if 100 <= i < 200:
+            assert got == Failure("forecast_unavailable")
+        else:
+            assert isinstance(got, HourlySeries)
+    # Failures are not cached: the next search asks only for chunk 2 again.
+    route.side_effect = respond
+    get_series(points, deadline())
+    assert route.call_count == 5
+    assert point_count(route.calls.last.request) == 100
+
+
+@pytest.mark.parametrize(
+    ("response", "reason"),
+    [
+        (httpx.Response(500), "forecast_unavailable"),
+        (httpx.Response(200, json={"oops": 1}), "forecast_unavailable"),
+        (httpx.Response(429, headers={"Retry-After": "60"}), "quota"),
+    ],
+)
+def test_upstream_failures_become_failures(
+    respx_mock: respx.MockRouter, response: httpx.Response, reason: str
+) -> None:
+    respx_mock.post(FORECAST_URL).mock(return_value=response)
+    points = distinct_points(5)
+    results = get_series(points, deadline())
+    assert set(results.values()) == {Failure(reason)}
+
+
+def test_never_more_than_3_requests_in_flight(respx_mock: respx.MockRouter) -> None:
+    in_flight = 0
+    peak = 0
+    lock = threading.Lock()
+
+    def slow(request: httpx.Request) -> httpx.Response:
+        nonlocal in_flight, peak
+        with lock:
+            in_flight += 1
+            peak = max(peak, in_flight)
+        time.sleep(0.05)
+        with lock:
+            in_flight -= 1
+        return respond(request)
+
+    route = respx_mock.post(FORECAST_URL).mock(side_effect=slow)
+    callers = [
+        threading.Thread(target=get_series, args=(distinct_points(250, lon), deadline()))
+        for lon in (-100.0, -90.0)
+    ]
+    for caller in callers:
+        caller.start()
+    for caller in callers:
+        caller.join()
+    assert route.call_count == 6
+    assert peak == weather.MAX_IN_FLIGHT == 3
+
+
+@freeze_time("2026-12-06 12:00:00")
+def test_quota_guard_refuses_chunks_without_calling(respx_mock: respx.MockRouter) -> None:
+    route = respx_mock.post(FORECAST_URL).mock(side_effect=respond)
+    assert quota.reserve(530, 1.0)
+    refused = get_series(distinct_points(100), deadline())
+    assert set(refused.values()) == {Failure("quota")}
+    heatmap = get_series(distinct_points(10, -90.0), deadline(), Priority.HEATMAP)
+    assert set(heatmap.values()) == {Failure("quota")}
+    assert route.call_count == 0
+    checkpoints = get_series(distinct_points(10, -80.0), deadline(), Priority.CHECKPOINT)
+    assert all(isinstance(series, HourlySeries) for series in checkpoints.values())
+    assert route.call_count == 1
+
+
+def test_spent_deadline_raises(respx_mock: respx.MockRouter) -> None:
+    respx_mock.post(FORECAST_URL).mock(side_effect=respond)
+    with pytest.raises(SearchDeadlineExceeded):
+        get_series(distinct_points(3), Deadline(0))
+
+
+@pytest.mark.perf
+def test_384_cached_points_resolve_quickly(respx_mock: respx.MockRouter) -> None:
+    respx_mock.post(FORECAST_URL).mock(side_effect=respond)
+    points = distinct_points(384)
+    get_series(points, deadline())
+    assert all(cache.get(cache_key(*p)) for p in points)
+    best = float("inf")
+    for _ in range(5):
+        start = time.perf_counter()
+        get_series(points, deadline())
+        best = min(best, time.perf_counter() - start)
+    assert best < 0.05
