@@ -12,8 +12,14 @@ from typing import Final
 from django.conf import settings
 from django.core.cache import cache
 
+from truckwx.domain.units import SECONDS_PER_DAY, SECONDS_PER_HOUR, SECONDS_PER_MINUTE
+
 # window name -> (seconds, free-tier calls allowed in it)
-WINDOWS: Final = {"m": (60, 600), "h": (3600, 5_000), "d": (86_400, 10_000)}
+WINDOWS: Final = {
+    "m": (SECONDS_PER_MINUTE, 600),
+    "h": (SECONDS_PER_HOUR, 5_000),
+    "d": (SECONDS_PER_DAY, 10_000),
+}
 CHECKPOINT_THRESHOLD: Final = 0.9  # 10% safety margin
 HEATMAP_THRESHOLD: Final = 0.7  # the map layer yields to the recommendation's checkpoints
 

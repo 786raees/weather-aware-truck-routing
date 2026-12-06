@@ -16,10 +16,11 @@ from django.core.cache import cache
 from truckwx.clients import open_meteo
 from truckwx.clients.errors import UpstreamError, UpstreamRateLimited
 from truckwx.domain.forecast import HourlySeries
+from truckwx.domain.units import SECONDS_PER_MINUTE
 from truckwx.services import quota
 from truckwx.services.deadline import Deadline
 
-CACHE_TTL_S: Final = 30 * 60  # NFR-R2
+CACHE_TTL_S: Final = 30 * SECONDS_PER_MINUTE  # NFR-R2
 MAX_IN_FLIGHT: Final = 3  # Open-Meteo answers 429 above 5 concurrent requests per client
 
 # Process-wide, so /assessments and /heatmap running at once still share the 3 slots.
