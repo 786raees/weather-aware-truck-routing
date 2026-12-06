@@ -42,9 +42,10 @@ tests share one implementation.
 Refs: STORY-03
 ```
 
-The `commit-msg` hook (`.githooks/commit-msg`) enforces the header format, the 72-char limit,
-the scope list above (read from this file, so the list has one source) and section 2. Every
-clone MUST run `git config core.hooksPath .githooks` once.
+The `commit-msg` hook (`.githooks/commit-msg`) enforces the header format, the 72-char limit
+on the header and every body line, the scope list above (read from this file, so the list
+has one source) and section 2. Every clone MUST run `git config core.hooksPath .githooks`
+once.
 
 ## 2. Commit attribution — ABSOLUTE RULE
 
