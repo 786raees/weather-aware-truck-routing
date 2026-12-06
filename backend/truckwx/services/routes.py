@@ -57,9 +57,9 @@ ATTRIBUTION: Final = "Routing © TomTom"
 
 @dataclass(eq=False)
 class _Candidate:
-    """A TomTom route, where it came from, and its 0.1 mi samples for overlap checks.
-
-    The samples are built on first use: a route that is never compared costs nothing.
+    """A TomTom route, where it came from, its 0.1 mi samples for overlap checks and its
+    simplified line. `_ready` builds them in the worker thread that fetched the route,
+    while the request waits on the network, so the answer at the budget only compares.
     """
 
     route: RouteCandidate
@@ -88,6 +88,17 @@ class _Candidate:
         for point in self.samples:
             cells.setdefault(_cell(point), []).append(point)
         return cells
+
+    @cached_property
+    def simplified(self) -> tuple[list[LonLat], list[float]]:
+        return simplify(self.route.coords, self.route.cum_s, SIMPLIFY_TOLERANCE_MI)
+
+
+def _ready(routes: list[RouteCandidate], tier: int) -> list[_Candidate]:
+    candidates = [_Candidate(route, tier) for route in routes]
+    for candidate in candidates:
+        _ = candidate.cells, candidate.simplified
+    return candidates
 
 
 # Grid cells are at least OVERLAP_TOLERANCE_MI wide up to this latitude, so every point
@@ -183,18 +194,30 @@ def via_offsets_mi(origin: LonLat, destination: LonLat) -> tuple[float, float]:
 
 
 def _via_route(
-    origin: LonLat, destination: LonLat, offset_mi: float, side: int, deadline: Deadline
-) -> RouteCandidate | None:
+    origin: LonLat,
+    destination: LonLat,
+    offset_mi: float,
+    side: int,
+    tier: int,
+    deadline: Deadline,
+) -> _Candidate | None:
     """The one route through the via-point, or None when there is none (off-road, water)."""
     via = via_point(origin, destination, offset_mi, side)
     try:
-        return tomtom.calculate([origin, via, destination], 0, deadline)[0]
+        return _ready(tomtom.calculate([origin, via, destination], 0, deadline)[:1], tier)[0]
     except NoRouteFound:
         return None
 
 
-def _payload(label: str, route: RouteCandidate) -> dict[str, Any]:
-    coords, cum_s = simplify(route.coords, route.cum_s, SIMPLIFY_TOLERANCE_MI)
+def _main_call(
+    waypoints: list[LonLat], max_alternatives: int, deadline: Deadline
+) -> list[_Candidate]:
+    return _ready(tomtom.calculate(waypoints, max_alternatives, deadline), MAIN)
+
+
+def _payload(label: str, candidate: _Candidate) -> dict[str, Any]:
+    route = candidate.route
+    coords, cum_s = candidate.simplified
     return {
         "id": label,
         "roads": list(route.roads),
@@ -216,8 +239,7 @@ def _notice(count: int) -> dict[str, str] | None:
 
 
 def _gather(
-    futures: dict[int, Future[RouteCandidate | None]],
-    tier: int,
+    futures: dict[int, Future[_Candidate | None]],
     pool: list[_Candidate],
     errors: dict[int, Exception],
 ) -> dict[int, _Candidate | None]:
@@ -229,12 +251,11 @@ def _gather(
     found: dict[int, _Candidate | None] = {}
     for side, future in futures.items():
         try:
-            route = future.result()
+            found[side] = future.result()
             errors.pop(side, None)
         except (UpstreamError, SearchDeadlineExceeded) as exc:
             errors[side] = exc
-            route = None
-        found[side] = None if route is None else _Candidate(route, tier)
+            found[side] = None
         if (candidate := found[side]) is not None:
             pool.append(candidate)
     return found
@@ -249,8 +270,8 @@ def _succeeded(call: Future[Any]) -> bool:
 
 
 def _main_routes(
-    fast: Future[list[RouteCandidate]], alts: Future[list[RouteCandidate]], budget_end: float
-) -> list[RouteCandidate]:
+    fast: Future[list[_Candidate]], alts: Future[list[_Candidate]], budget_end: float
+) -> list[_Candidate]:
     """TomTom's alternatives if back within the budget, else route A alone.
 
     With neither back by the budget, whichever main call answers first is used, whenever it
@@ -285,22 +306,22 @@ def find_routes(origin: LonLat, destination: LonLat, deadline: Deadline) -> dict
     # call is deadline-capped.
     executor = ThreadPoolExecutor(max_workers=MAX_CALLS)
     try:
-        fast = executor.submit(tomtom.calculate, [origin, destination], 0, deadline)
+        fast = executor.submit(_main_call, [origin, destination], 0, deadline)
         alts = executor.submit(
-            tomtom.calculate, [origin, destination], tomtom.MAX_ALTERNATIVES, deadline
+            _main_call, [origin, destination], tomtom.MAX_ALTERNATIVES, deadline
         )
         vias = {
-            side: executor.submit(_via_route, origin, destination, first_mi, side, deadline)
+            side: executor.submit(_via_route, origin, destination, first_mi, side, VIA, deadline)
             for side in SIDES
         }
-        pool = [_Candidate(route, MAIN) for route in _main_routes(fast, alts, budget_end)]
+        pool = list(_main_routes(fast, alts, budget_end))
         memo: dict[tuple[int, int], bool] = {}
         kept = select(pool, memo)
         errors: dict[int, Exception] = {}
         if len(kept) < MAX_ROUTES:
             wait(vias.values(), timeout=_left(budget_end))
             back = {side: call for side, call in vias.items() if call.done()}
-            found = _gather(back, VIA, pool, errors)
+            found = _gather(back, pool, errors)
             kept = select(pool, memo)
             failed = [side for side in found if found[side] not in kept]
             # A retry is the same kind of call as the first round, which took `elapsed`;
@@ -311,16 +332,13 @@ def find_routes(origin: LonLat, destination: LonLat, deadline: Deadline) -> dict
             if len(kept) < MAX_ROUTES and failed and settled and _left(budget_end) >= elapsed:
                 retries = {
                     side: executor.submit(
-                        _via_route, origin, destination, retry_mi, side, deadline
+                        _via_route, origin, destination, retry_mi, side, RETRY, deadline
                     )
                     for side in failed[: MAX_CALLS - FIRST_CALLS]
                 }
                 wait(retries.values(), timeout=_left(budget_end))
                 _gather(
-                    {side: call for side, call in retries.items() if call.done()},
-                    RETRY,
-                    pool,
-                    errors,
+                    {side: call for side, call in retries.items() if call.done()}, pool, errors
                 )
                 kept = select(pool, memo)
         # Every side still failing was needed: its latest answer was an error while routes
@@ -331,6 +349,6 @@ def find_routes(origin: LonLat, destination: LonLat, deadline: Deadline) -> dict
         # Late calls are left to finish on their own and their answers dropped.
         executor.shutdown(wait=False, cancel_futures=True)
     return {
-        "routes": [_payload(label, c.route) for label, c in zip(LABELS, kept, strict=False)],
+        "routes": [_payload(label, c) for label, c in zip(LABELS, kept, strict=False)],
         "notice": _notice(len(kept)),
     }
