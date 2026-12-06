@@ -1,22 +1,30 @@
 """The heatmap service: corridor, lattice nodes, 49 hours x 4 layers (ARCHITECTURE §3.5, §4)."""
 
+import base64
+import gzip
 import itertools
+import json
 import math
 import random
 import statistics
+import time
 from array import array
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest import mock
 from zoneinfo import ZoneInfo
 
 import httpx
+import numpy as np
 import pytest
 import respx
+import shapely
 
 from tests.api.scenarios import polyline
 from tests.clients.open_meteo_data import FORECAST_URL, RECORDED, form, respond
 from tests.domain.routes import MILES_PER_DEGREE_LAT
+from truckwx.api.serializers import heatmap_body
 from truckwx.clients.errors import UpstreamRateLimited
 from truckwx.domain import classify as classify_module
 from truckwx.domain.forecast import HourlySeries
@@ -179,6 +187,21 @@ def constant(wind: float, rain: float = 0.0, snow: float = 0.0, gust: float = 0.
     return HourlySeries(
         SERIES_START, [wind] * HOURS, [gust] * HOURS, [rain] * HOURS, [0.0] * HOURS, [snow] * HOURS
     )
+
+
+SKELETON = heatmap.Heatmap(
+    step_deg=0.5,
+    i_min=0,
+    j_min=0,
+    rows=20,
+    cols=13,
+    nodes=np.arange(260, dtype=np.uint16),
+    slot_starts=(),
+    levels=np.zeros((4, 49, 260), np.uint8),
+    values=np.zeros((4, 49, 260), np.int16),
+    corridor=shapely.MultiPolygon(),
+    unknown_nodes=0,
+)
 
 
 def slots(count: int = 49) -> list[datetime]:
@@ -477,3 +500,35 @@ def test_corridor_outline_is_a_valid_multipolygon(respx_mock: respx.MockRouter) 
     assert result.corridor.is_valid
     west, _, east, _ = result.corridor.bounds
     assert -106.0 < west < -105.0 and -87.5 < east < -86.5
+
+
+# --- AC 10: classification and encoding stay well inside the request budget.
+
+
+@pytest.mark.perf
+def test_classifying_and_encoding_260_nodes_takes_under_300_ms() -> None:
+    series = varied_series(260)
+    times = []
+    for _ in range(5):
+        started = time.perf_counter()
+        levels, values = classify_nodes(series, slots(), LOAD)
+        body = heatmap_body(replace(SKELETON, levels=levels, values=values), UTC)
+        times.append(time.perf_counter() - started)
+
+    assert len(body["levels"]) == len(base64.b64encode(bytes(4 * 49 * 260)))
+    assert statistics.median(times) < 0.3, times
+
+
+# --- AC 6: the largest payload the cap allows (NFR-P8).
+
+
+@pytest.mark.usefixtures("paid_key")
+def test_a_450_node_response_is_at_most_500_kb_gzipped(respx_mock: respx.MockRouter) -> None:
+    # Distinct weather at every node and hour: the payload compresses least.
+    respx_mock.post(FORECAST_URL).mock(side_effect=varied)
+
+    result = build(WIDE_1500, DEPARTURE, LOAD, deadline())
+    raw = json.dumps(heatmap_body(result, UTC), separators=(",", ":")).encode()
+
+    assert result.step_deg == 0.5 and 440 <= len(result.nodes) <= HEATMAP_MAX_NODES
+    assert len(gzip.compress(raw)) <= 500 * 1024

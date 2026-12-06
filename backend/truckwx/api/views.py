@@ -11,13 +11,16 @@ from rest_framework.response import Response
 from truckwx import __version__
 from truckwx.api.serializers import (
     AssessmentRequest,
+    HeatmapRequest,
     PlacesQuery,
     RoutesRequest,
     assessment_body,
+    heatmap_body,
 )
 from truckwx.api.throttling import PlacesThrottle, RoutesThrottle, ScoringThrottle
 from truckwx.domain.thresholds import TRUCK_GROSS_LB
 from truckwx.services import assessment as assessment_service
+from truckwx.services import heatmap as heatmap_service
 from truckwx.services import places as places_service
 from truckwx.services import routes as routes_service
 from truckwx.services.deadline import PLACES_DEADLINE_S, Deadline
@@ -102,4 +105,24 @@ def assessments(request: Request) -> Response:
     body = assessment_body(result, data, tz)
     elapsed_ms = (time.perf_counter() - started) * 1000
     # Server time without the network, for NFR-P4/P5 (scripts/measure_assessments.py).
+    return Response(body, headers={"Server-Timing": f"app;dur={elapsed_ms:.0f}"})
+
+
+@api_view(["POST"])
+@throttle_classes([ScoringThrottle])
+def heatmap(request: Request) -> Response:
+    """Corridor risk for 49 hours from departure, 4 layers, packed as base64 arrays (§3.5)."""
+    started = time.perf_counter()
+    query = HeatmapRequest(data=request.data)
+    query.is_valid(raise_exception=True)
+    data = query.validated_data
+    result = heatmap_service.build(
+        [route["coordinates"] for route in data["routes"]],
+        data["departure_at"],
+        data["load_lb"],
+        Deadline(),
+    )
+    body = heatmap_body(result, ZoneInfo(data["timezone"]))
+    elapsed_ms = (time.perf_counter() - started) * 1000
+    # Server time without the network, for NFR-P4 (scripts/measure_assessments.py).
     return Response(body, headers={"Server-Timing": f"app;dur={elapsed_ms:.0f}"})
