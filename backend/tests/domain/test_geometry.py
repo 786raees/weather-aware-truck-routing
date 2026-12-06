@@ -184,6 +184,15 @@ def test_simplify_handles_a_route_that_returns_to_its_start() -> None:
     assert kept_s == [0.0, 2.0, 3.0]
 
 
+def test_simplify_measures_to_the_segment_not_the_infinite_line() -> None:
+    # The middle vertex overshoots the end on the same meridian: 0 mi from the line through
+    # the ends, but about 35 mi past the segment, so it is a real turn and is kept.
+    coords = [(-100.0, 30.0), (-100.0, 31.5), (-100.0, 31.0)]
+    kept, kept_s = simplify(coords, [0.0, 1.0, 2.0], tolerance_mi=0.0186)
+    assert kept == coords
+    assert kept_s == [0.0, 1.0, 2.0]
+
+
 def test_simplify_keeps_a_two_vertex_route() -> None:
     coords = [(-100.0, 30.0), (-99.0, 30.0)]
     assert simplify(coords, [0.0, 60.0], tolerance_mi=0.0186) == (coords, [0.0, 60.0])

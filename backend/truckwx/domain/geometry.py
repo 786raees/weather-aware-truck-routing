@@ -131,9 +131,16 @@ def simplify(
         farthest, distance_sq = start, 0.0
         for i in range(start + 1, end):
             px, py = (xs[i] - x0) * cos_lat, ys[i] - y0
-            # Distance to the segment, not the infinite line: t is clamped to [0, 1].
-            t = 0.0 if length_sq == 0 else min(1.0, max(0.0, (px * bx + py * by) / length_sq))
-            dx, dy = px - t * bx, py - t * by
+            # Distance to the segment, not the infinite line: the projection is clamped to its
+            # ends (branches, not min/max calls: this line runs for every vertex).
+            dot = px * bx + py * by
+            if dot <= 0:  # behind the start, or a zero-length segment
+                dx, dy = px, py
+            elif dot >= length_sq:  # past the end
+                dx, dy = px - bx, py - by
+            else:
+                t = dot / length_sq
+                dx, dy = px - t * bx, py - t * by
             d_sq = dx * dx + dy * dy
             if d_sq > distance_sq:
                 farthest, distance_sq = i, d_sq
