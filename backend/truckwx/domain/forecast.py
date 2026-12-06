@@ -97,8 +97,19 @@ def slot_weather(series: HourlySeries, t: datetime) -> SlotWeather | UnknownReas
 
     Both slot ends must be in the series; otherwise the result is `beyond_forecast_range`.
     """
-    start = floor_hour_utc(t)
-    h = (int(start.timestamp()) - series.start_epoch) // SECONDS_PER_HOUR
+    return hour_weather(series, floor_hour_utc(t))
+
+
+def hour_weather(series: HourlySeries, start: datetime) -> SlotWeather | UnknownReason:
+    """`slot_weather` for the slot starting at `start`, a whole UTC hour.
+
+    For callers that read the same slots for many series (the heatmap): the slot is found
+    once, not once per series.
+    """
+    epoch = start.timestamp()
+    if epoch % SECONDS_PER_HOUR:
+        raise ValueError(f"a slot starts on a whole hour, got {start.isoformat()}")
+    h = (int(epoch) - series.start_epoch) // SECONDS_PER_HOUR
     end = h + 1
     if h < 0 or end >= len(series.wind_mph):
         return UnknownReason.BEYOND_FORECAST_RANGE
