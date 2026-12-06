@@ -124,8 +124,9 @@ jobs:
             | sed 's/^/::warning::threshold-like number: /' || true
 
   deploy:
-    # Only a green main deploys: every check job above must pass first (ARCHITECTURE 7.3).
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Every push builds the Vercel output and checks it; only a green main deploys, because
+    # this job needs every check job above (ARCHITECTURE 7.3).
+    if: github.event_name == 'push'
     needs: [backend, frontend, e2e, rules]
     runs-on: ubuntu-latest
     env:
@@ -139,11 +140,34 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: frontend/.nvmrc
-      # Vercel's Python builder installs the function's requirements with uv.
+      # Vercel's Python builder uses api/.python-version only if that Python is installed,
+      # and installs the function's requirements with uv.
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: api/.python-version
       - uses: astral-sh/setup-uv@v10.4.2
       - run: $VERCEL pull --yes --environment=production --token "$VERCEL_TOKEN"
-      - run: $VERCEL build --prod --token "$VERCEL_TOKEN"
-      - name: Function bundle size (Python limit 500 MB uncompressed)
-        run: find .vercel/output/functions -name '*.func' -exec du -sh {} +
-      - run: $VERCEL deploy --prebuilt --prod --token "$VERCEL_TOKEN"
-      - run: node frontend/scripts/smoke-deploy.mjs "$PRODUCTION_URL"
+      - run: $VERCEL build --prod --token "$VERCEL_TOKEN" 2>&1 | tee vercel-build.log
+        shell: bash
+      - name: Function runs Python 3.12 and fits the 500 MB Python limit
+        run: |
+          grep -iE 'using python( version:)? 3\.12\b' vercel-build.log
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          func = Path(".vercel/output/functions/api/index.func")
+          config = json.loads((func / ".vc-config.json").read_text())
+          print("runtime:", config.get("runtime"), "| config keys:", sorted(config))
+          assert config.get("runtime") == "python3.12", config.get("runtime")
+          # The installed packages stay in .vercel/python and are mapped in, not copied.
+          files = {p.resolve() for p in func.rglob("*") if p.is_file()}
+          files |= {Path(v).resolve() for v in config.get("filePathMap", {}).values()}
+          size_mb = sum(p.stat().st_size for p in files) / 1e6
+          print(f"function payload: {size_mb:.1f} MB uncompressed in {len(files)} files")
+          assert size_mb < 500, "over Vercel's 500 MB Python function limit"
+          PY
+      - if: github.ref == 'refs/heads/main'
+        run: $VERCEL deploy --prebuilt --prod --token "$VERCEL_TOKEN"
+      - if: github.ref == 'refs/heads/main'
+        run: node frontend/scripts/smoke-deploy.mjs "$PRODUCTION_URL"
