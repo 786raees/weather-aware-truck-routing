@@ -1,30 +1,27 @@
 """Up to three distinct, reasonable truck routes labelled A/B/C (FR-06, ARCHITECTURE §2.4).
 
-One TomTom call asks for the best route plus two alternatives. Candidates slower than 1.5x
-the fastest, or sharing more than 90% of their length with a kept route, are dropped. While
-fewer than three remain, via-points left and right of the origin-destination midpoint force
-new candidates: one call per side, then one wider retry per side, so at most five TomTom
-calls per search (NFR-R5). Nothing here is cached (ADR-04).
+Candidates slower than 1.5x the fastest, or sharing more than 90% of their length with a
+kept route, are dropped. TomTom takes about 2.5 s to compute alternatives and a via-point
+route takes about 1 s, so the search is speculative (ADR-13): the main call (best route plus
+two alternatives) and the two via-point calls left and right of the midpoint start at once.
+The main call's routes come first; via-point routes only fill a gap, and are not waited for
+when the main call already gave three. A side whose via route was dropped is retried once,
+further out, both sides in parallel: at most five TomTom calls per search (NFR-R5). Nothing
+here is cached (ADR-04).
 """
 
 import math
-from collections.abc import Iterator
-from dataclasses import dataclass, field
+from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import dataclass
+from functools import cached_property
 from typing import Any, Final
 
 from truckwx.clients import tomtom
-from truckwx.clients.errors import NoRouteFound
+from truckwx.clients.errors import NoRouteFound, UpstreamError
 from truckwx.clients.tomtom import RouteCandidate
-from truckwx.domain.geometry import (
-    EARTH_RADIUS_MI,
-    LonLat,
-    cumulative_miles,
-    haversine_mi,
-    point_at_mile,
-    simplify,
-)
+from truckwx.domain.geometry import EARTH_RADIUS_MI, LonLat, haversine_mi, simplify
 from truckwx.domain.units import METERS_PER_MILE
-from truckwx.services.deadline import Deadline
+from truckwx.services.deadline import Deadline, SearchDeadlineExceeded
 
 MAX_ROUTES: Final = 3
 LABELS: Final = "ABC"
@@ -32,13 +29,16 @@ MAX_DURATION_RATIO: Final = 1.5  # "reasonable": no slower than 1.5x the fastest
 MAX_OVERLAP_SHARE: Final = 0.9  # "distinct": no more than 90% of the length shared (FR-06)
 OVERLAP_TOLERANCE_MI: Final = 0.1  # a point within this of the other route is shared
 OVERLAP_STEP_MI: Final = 0.1  # routes are compared at points this far apart
-# Via-point offset from the midpoint, as a share of the origin-destination distance.
+# Via-point offset from the midpoint, as a share of the origin-destination distance, clamped.
 VIA_SHARE: Final = 0.12
 VIA_MIN_MI: Final = 40.0
 VIA_MAX_MI: Final = 150.0
 # The retry per side moves the via-point out by 25 : 12, so it is further out than the first
 # try at every distance, including where the 40-150 mi clamp applied.
 VIA_RETRY_SHARE: Final = 0.25
+SIDES: Final = (1, -1)  # left, then right, of the origin-destination line
+# Tiers order the candidates: the main call's routes are preferred, then first via tries.
+MAIN, VIA, RETRY = 0, 1, 2
 SIMPLIFY_TOLERANCE_MI: Final = 30 / METERS_PER_MILE  # 30 m keeps road shape at map zooms
 COORD_DECIMALS: Final = 5  # about 1 m
 MILES_PER_DEGREE_LAT: Final = EARTH_RADIUS_MI * math.pi / 180
@@ -47,21 +47,37 @@ ATTRIBUTION: Final = "Routing © TomTom"
 
 @dataclass(eq=False)
 class _Candidate:
-    """A TomTom route plus its 0.1 mi samples, bucketed for fast "is it near" lookups."""
+    """A TomTom route, where it came from, and its 0.1 mi samples for overlap checks.
+
+    The samples are built on first use: a route that is never compared costs nothing.
+    """
 
     route: RouteCandidate
-    samples: list[LonLat] = field(init=False)
-    cells: dict[tuple[int, int], list[LonLat]] = field(init=False)
+    tier: int
 
-    def __post_init__(self) -> None:
-        coords = self.route.coords
-        miles = cumulative_miles(coords)
-        steps = int(miles[-1] / OVERLAP_STEP_MI)
-        self.samples = [point_at_mile(coords, miles, i * OVERLAP_STEP_MI) for i in range(steps)]
-        self.samples.append(coords[-1])
-        self.cells = {}
+    @cached_property
+    def samples(self) -> list[LonLat]:
+        coords, miles = self.route.coords, self.route.miles
+        samples = []
+        i = 0
+        # One walk along the line: the vertex index only moves forward.
+        for k in range(int(miles[-1] / OVERLAP_STEP_MI)):
+            mile = k * OVERLAP_STEP_MI
+            while miles[i + 1] < mile:
+                i += 1
+            span = miles[i + 1] - miles[i]
+            f = (mile - miles[i]) / span if span else 0.0
+            (lon0, lat0), (lon1, lat1) = coords[i], coords[i + 1]
+            samples.append((lon0 + f * (lon1 - lon0), lat0 + f * (lat1 - lat0)))
+        samples.append(coords[-1])
+        return samples
+
+    @cached_property
+    def cells(self) -> dict[tuple[int, int], list[LonLat]]:
+        cells: dict[tuple[int, int], list[LonLat]] = {}
         for point in self.samples:
-            self.cells.setdefault(_cell(point), []).append(point)
+            cells.setdefault(_cell(point), []).append(point)
+        return cells
 
 
 # Grid cells are at least OVERLAP_TOLERANCE_MI wide up to this latitude, so every point
@@ -113,18 +129,20 @@ def overlapping(a: _Candidate, b: _Candidate) -> bool:
 
 
 def select(pool: list[_Candidate], memo: dict[tuple[int, int], bool]) -> list[_Candidate]:
-    """The fastest candidates that are reasonable and distinct from each other, at most 3.
+    """Up to 3 reasonable candidates, distinct from each other, by tier then duration.
 
-    `memo` keeps pair results across calls, as the pool grows by one via route at a time.
+    `memo` keeps pair results across calls, as via-point routes join the pool.
     """
     fastest = min(c.route.duration_s for c in pool)
     kept: list[_Candidate] = []
-    for candidate in sorted(pool, key=lambda c: c.route.duration_s):
-        if len(kept) == MAX_ROUTES or candidate.route.duration_s > MAX_DURATION_RATIO * fastest:
+    for candidate in sorted(pool, key=lambda c: (c.tier, c.route.duration_s)):
+        if len(kept) == MAX_ROUTES:
             break
-        if not any(_overlapping(candidate, k, memo) for k in kept):
+        if candidate.route.duration_s <= MAX_DURATION_RATIO * fastest and not any(
+            _overlapping(candidate, k, memo) for k in kept
+        ):
             kept.append(candidate)
-    return kept
+    return sorted(kept, key=lambda c: c.route.duration_s)  # labels A, B, C by travel time
 
 
 def _overlapping(a: _Candidate, b: _Candidate, memo: dict[tuple[int, int], bool]) -> bool:
@@ -151,10 +169,15 @@ def via_offsets_mi(origin: LonLat, destination: LonLat) -> tuple[float, float]:
     return first, first * VIA_RETRY_SHARE / VIA_SHARE
 
 
-def _via_tries(origin: LonLat, destination: LonLat) -> Iterator[tuple[int, LonLat]]:
-    for offset in via_offsets_mi(origin, destination):
-        for side in (1, -1):
-            yield side, via_point(origin, destination, offset, side)
+def _via_route(
+    origin: LonLat, destination: LonLat, offset_mi: float, side: int, deadline: Deadline
+) -> RouteCandidate | None:
+    """The one route through the via-point, or None when there is none (off-road, water)."""
+    via = via_point(origin, destination, offset_mi, side)
+    try:
+        return tomtom.calculate([origin, via, destination], 0, deadline)[0]
+    except NoRouteFound:
+        return None
 
 
 def _payload(label: str, route: RouteCandidate) -> dict[str, Any]:
@@ -179,31 +202,69 @@ def _notice(count: int) -> dict[str, str] | None:
     return {"code": "fewer_routes", "message": f"Only {routes} between these places."}
 
 
+def _gather(
+    futures: dict[int, Future[RouteCandidate | None]],
+    tier: int,
+    pool: list[_Candidate],
+    errors: list[Exception],
+) -> dict[int, _Candidate | None]:
+    """Wait for one via-point call per side; add each route found to `pool`."""
+    found: dict[int, _Candidate | None] = {}
+    for side, future in futures.items():
+        try:
+            route = future.result()
+        except (UpstreamError, SearchDeadlineExceeded) as exc:
+            errors.append(exc)
+            route = None
+        found[side] = None if route is None else _Candidate(route, tier)
+        if (candidate := found[side]) is not None:
+            pool.append(candidate)
+    return found
+
+
 def find_routes(origin: LonLat, destination: LonLat, deadline: Deadline) -> dict[str, Any]:
     """The `/routes` body: routes A, B, C by ascending duration, plus a notice when < 3.
 
     Raises `NoRouteFound` when TomTom finds none, the other typed errors from
-    `clients/errors.py`, or `SearchDeadlineExceeded`.
+    `clients/errors.py`, or `SearchDeadlineExceeded`. A via-point call that fails is only
+    an error when its route was needed: then the honest answer is the failure, not "only N
+    routes exist".
     """
-    first = tomtom.calculate([origin, destination], tomtom.MAX_ALTERNATIVES, deadline)
-    pool = [_Candidate(route) for route in first]
-    memo: dict[tuple[int, int], bool] = {}
-    kept = select(pool, memo)
-    succeeded: set[int] = set()
-    for side, via in _via_tries(origin, destination):
-        if len(kept) == MAX_ROUTES:
-            break
-        if side in succeeded:  # the retry is only for a side whose first try was dropped
-            continue
-        try:
-            routes = tomtom.calculate([origin, via, destination], 0, deadline)
-        except NoRouteFound:  # a via-point off the road network or across water
-            continue
-        candidate = _Candidate(routes[0])
-        pool.append(candidate)
+    first_mi, retry_mi = via_offsets_mi(origin, destination)
+    # Three threads per request, so the main call and both first via tries are in flight
+    # together; the shared httpx client is thread-safe and every call is deadline-capped.
+    executor = ThreadPoolExecutor(max_workers=1 + len(SIDES))
+    try:
+        main = executor.submit(
+            tomtom.calculate, [origin, destination], tomtom.MAX_ALTERNATIVES, deadline
+        )
+        vias = {
+            side: executor.submit(_via_route, origin, destination, first_mi, side, deadline)
+            for side in SIDES
+        }
+        pool = [_Candidate(route, MAIN) for route in main.result()]
+        memo: dict[tuple[int, int], bool] = {}
         kept = select(pool, memo)
-        if candidate in kept:
-            succeeded.add(side)
+        errors: list[Exception] = []
+        if len(kept) < MAX_ROUTES:
+            found = _gather(vias, VIA, pool, errors)
+            kept = select(pool, memo)
+            failed = [side for side in SIDES if found[side] not in kept]
+            if len(kept) < MAX_ROUTES and failed:
+                retries = {
+                    side: executor.submit(
+                        _via_route, origin, destination, retry_mi, side, deadline
+                    )
+                    for side in failed
+                }
+                _gather(retries, RETRY, pool, errors)
+                kept = select(pool, memo)
+        if len(kept) < MAX_ROUTES and errors:
+            raise errors[0]
+    finally:
+        # Unneeded speculative calls are left to finish on their own and their results
+        # dropped; nothing waits for them.
+        executor.shutdown(wait=False, cancel_futures=True)
     return {
         "routes": [_payload(label, c.route) for label, c in zip(LABELS, kept, strict=False)],
         "notice": _notice(len(kept)),

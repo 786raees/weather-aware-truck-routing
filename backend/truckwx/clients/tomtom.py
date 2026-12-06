@@ -59,6 +59,7 @@ class RouteCandidate:
     length_mi: float
     duration_s: float
     roads: tuple[str, ...]  # the two longest road numbers, in driving order ("I-25 N")
+    miles: list[float]  # haversine miles from the origin to each vertex (not scaled)
 
 
 def _time_profile(progress: Any, miles: Sequence[float]) -> list[float]:  # noqa: ANN401
@@ -124,6 +125,7 @@ def _candidate(route: Any) -> RouteCandidate:  # noqa: ANN401 - untrusted JSON, 
         length_mi=float(summary["lengthInMeters"]) / METERS_PER_MILE,
         duration_s=duration_s,
         roads=_roads(route.get("sections", []), miles),
+        miles=miles,
     )
 
 

@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Callable
 from typing import Any
 
 import httpx
@@ -37,6 +38,17 @@ THREE_ROUTES = body(
 def _key(settings: Settings) -> None:
     settings.TOMTOM_API_KEY = KEY
     settings.TOMTOM_BASE_URL = BASE_URL
+
+
+def every(upstream: httpx.Response | Exception) -> Callable[[httpx.Request], httpx.Response]:
+    """Answer every TomTom call (the main one and the parallel via-point ones) the same way."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if isinstance(upstream, Exception):
+            raise upstream
+        return upstream
+
+    return answer
 
 
 def post(client: Client, data: Any, **extra: Any) -> Any:  # noqa: ANN401
@@ -193,7 +205,7 @@ def test_upstream_failures_map_to_the_error_rows(
     status: int,
     code: str,
 ) -> None:
-    respx_mock.get(url__regex=URL_PATTERN).mock(side_effect=[upstream, upstream])
+    respx_mock.get(url__regex=URL_PATTERN).mock(side_effect=every(upstream))
 
     error = assert_error(post(client, trip()), status, code)
 
@@ -226,9 +238,13 @@ def test_identical_requests_each_call_tomtom(client: Client, respx_mock: respx.M
     call = respx_mock.get(url__regex=URL_PATTERN).respond(200, json=THREE_ROUTES)
 
     first = post(client, trip()).json()
+    per_search = call.call_count
     second = post(client, trip()).json()
 
-    assert call.call_count == 2  # no routing cache (NFR-R2, rule.md §8)
+    # No routing cache (NFR-R2, rule.md §8): the second search calls TomTom just as often.
+    # Each makes the main call and the two speculative via-point calls (ADR-13).
+    assert per_search == 3
+    assert call.call_count == 2 * per_search
     assert first == second
 
 
@@ -250,7 +266,7 @@ def test_the_key_never_appears_in_a_response_or_a_log_line(
     caplog: pytest.LogCaptureFixture,
     upstream: httpx.Response | Exception,
 ) -> None:
-    respx_mock.get(url__regex=URL_PATTERN).mock(side_effect=[upstream, upstream])
+    respx_mock.get(url__regex=URL_PATTERN).mock(side_effect=every(upstream))
     caplog.set_level(logging.DEBUG)
 
     response = post(client, trip())
