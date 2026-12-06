@@ -201,6 +201,11 @@ DUP = body(route(detour(0.05), FAST_S * 1.05, legs=2))  # 95% shared with STRAIG
 EAST_VIA = body(route(EAST, FAST_S * 1.1, legs=2))
 WEST_VIA = body(route(WEST, FAST_S * 1.2, legs=2))
 THREE = body(route(WEST, FAST_S * 1.3), route(STRAIGHT, FAST_S), route(EAST, FAST_S * 1.1))
+ONLY_2 = {"code": "fewer_routes", "message": "Only 2 distinct routes exist between these places."}
+IN_TIME_2 = {
+    "code": "fewer_routes_in_time",
+    "message": "Showing the 2 routes found in time; more may exist.",
+}
 
 
 def test_three_distinct_routes_come_back_as_a_b_c_by_duration(tomtom: Any) -> None:  # noqa: ANN401
@@ -324,10 +329,7 @@ def test_via_routes_not_back_by_the_budget_are_dropped_and_not_retried(
     result = find()
 
     assert durations(result) == [30_000, 33_000]
-    assert result["notice"] == {
-        "code": "fewer_routes",
-        "message": "Only 2 distinct routes exist between these places.",
-    }
+    assert result["notice"] == IN_TIME_2  # the right side's answer was dropped, not seen
     assert fake.time.now == 2.7
     assert sorted(fake.asked) == ["alts", "left", "main", "right"]
 
@@ -411,8 +413,8 @@ def test_with_one_route_at_the_budget_in_flight_calls_are_waited_for_up_to_the_c
     assert fake.time.now == answered_at
     if count == 1:
         assert result["notice"] == {
-            "code": "fewer_routes",
-            "message": "Only 1 distinct route exists between these places.",
+            "code": "fewer_routes_in_time",
+            "message": "Showing the 1 route found in time; more may exist.",
         }
 
 
@@ -435,6 +437,7 @@ def test_with_no_main_route_by_the_cap_the_via_routes_are_the_answer(
     result = find()
 
     assert durations(result) == [33_000, 36_000]  # the two via routes
+    assert result["notice"] == IN_TIME_2
     assert fake.time.now == routes.ROUTES_GRACE_CAP_S == 4.5
 
 
@@ -446,6 +449,58 @@ def test_with_no_route_at_all_by_the_cap_routing_timed_out(tomtom: Any) -> None:
         find()
     assert info.value.upstream == "routing"
     assert fake.time.now == 4.5
+
+
+def test_only_n_exist_is_said_when_every_call_answered(tomtom: Any) -> None:  # noqa: ANN401
+    # Alternatives, both via-points and the retry all answered: two routes is all there is.
+    fake = tomtom(ONE, left=DUP, right=EAST_VIA, left_retry=DUP)
+    fake.time.at.update(alts=1.0, main=0.5, left=1.0, right=1.0, left_retry=1.0)
+
+    result = find()
+
+    assert "left_retry" in fake.asked
+    assert result["notice"] == ONLY_2
+
+
+@pytest.mark.parametrize(
+    ("alts", "at", "answered_at"),
+    [
+        (ONE, {"alts": 3.0}, 2.7),  # the alternatives still out: answered from route A
+        (httpx.Response(503), {}, 1.0),  # the alternatives failed; the left retry answered
+        (ONE, {"alts": 1.0, "left_retry": 3.0}, 2.7),  # the retry still out
+    ],
+    ids=["alternatives-late", "alternatives-failed", "retry-late"],
+)
+def test_found_in_time_is_said_when_a_call_did_not_answer(
+    tomtom: Any,  # noqa: ANN401
+    alts: Answer,
+    at: dict[str, float],
+    answered_at: float,
+) -> None:
+    fake = tomtom(alts, main=body(route(STRAIGHT, FAST_S)), left=DUP, right=EAST_VIA)
+    fake.answers["left_retry"] = DUP
+    fake.time.at.update(main=0.5, left=1.0, right=1.0, **at)
+
+    result = find()
+
+    assert durations(result) == [30_000, 33_000]
+    assert result["notice"] == IN_TIME_2
+    assert fake.time.now == answered_at
+
+
+def test_alternatives_failing_in_the_grace_wait_end_it(tomtom: Any) -> None:  # noqa: ANN401
+    fake = tomtom(httpx.Response(503), main=ONE, left=DUP, right=DUP)
+    fake.time.at.update(alts=3.5, main=0.5, left=1.0, right=1.0)
+
+    result = find()
+
+    # One route at the budget, so the grace wait ran; the failed alternatives ended it.
+    assert len(result["routes"]) == 1
+    assert result["notice"] == {
+        "code": "fewer_routes_in_time",
+        "message": "Showing the 1 route found in time; more may exist.",
+    }
+    assert fake.time.now == 3.5
 
 
 def test_two_routes_at_the_budget_get_no_grace(tomtom: Any) -> None:  # noqa: ANN401
