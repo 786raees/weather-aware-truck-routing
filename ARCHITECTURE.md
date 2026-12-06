@@ -416,15 +416,17 @@ cell is used. Lattice nodes are already at 0.5° steps.
      `ROUTES_GRACE_CAP_S` = 4.5 s; then the answer is what is there, with the notice
      below. With 2 or more at the budget nothing changes.
    - Hard cap: `ROUTES_GRACE_CAP_S` ends every search. With no main route by then, the
-     distinct via routes already back are the answer; with none at all the search is
-     `UpstreamTimeout` → 504 `upstream_timeout` `{"upstream": "routing"}` at about 4.5 s,
-     never the 25 s `search_deadline_exceeded`.
+     distinct via routes already back are the answer; with none, and a main call still
+     out, the search is `UpstreamTimeout` → 504 `upstream_timeout` `{"upstream":
+     "routing"}` at about 4.5 s whatever the via calls returned, never the 25 s
+     `search_deadline_exceeded`.
    - US only, no ferries (A-08): `avoid=borderCrossings` keeps the main call in the US,
      but a via-point across the border forces a crossing, and `avoid=ferries` is only a
      preference. So `tomtom.py` drops any route with a ferry section, a non-US country
      section, no country section, or a vertex outside the lower-48 rectangle. A via try
      whose route is dropped counts as a failed try (it is retried like a via-point with
-     no route); a main call with no route left is `NoRouteFound` → 422 `no_route`.
+     no route); a main call with no route left is `NoRouteFound` → 422 `no_route`,
+     raised as soon as either main call gets it, without waiting for the other.
 2. Drop candidates slower than 1.5 × the fastest.
 3. Drop near-duplicates. Overlap is the share of a route's length within 0.1 mi of the
    other (both resampled every 0.1 mi; a grid of 0.1 mi cells answers "is it near"). Two
@@ -442,15 +444,17 @@ cell is used. Lattice nodes are already at 0.5° steps.
      (NFR-R5). The four first calls leave one spare request: route A's client retry
      (timeout, 5xx or 429 with `Retry-After` ≤ 2 s; rule.md §8) or the via retry,
      whichever asks first. The alternatives and via calls never retry in the client.
-   - A failed via call is only an error when its route was needed. Each side keeps only
-     its latest attempt's error: a retry that answers (with a route or an honest "no
-     route") clears the side's earlier failure. If the result is still short and a side's
-     latest attempt failed, the request fails with that error rather than claim "only N
-     routes exist".
+   - Errors (review round 4): a search fails only when no route was kept. Any route kept
+     (route A, the alternatives or a via route) is the answer; a call that failed, was
+     cut off or is still out only makes the notice `fewer_routes_in_time`. With none
+     kept: a main call still out at the cap → 504 routing timeout; every call failed →
+     route A's own error (502, or 503 with `Retry-After` for a 429). Each side keeps only
+     its latest attempt's error, so a retry that answers (with a route or an honest "no
+     route") clears the side's earlier failure.
    - Notice when fewer than 3 (FR-06, A-17): `fewer_routes`, "Only N distinct routes
      exist between these places.", only when every call answered (the alternatives were
-     used, both via-points and any retry started are back). If a call was still out or
-     dropped at the budget or the cap, or the alternatives failed, it is
+     used, both via-points and any retry started are back, and no side's latest try
+     failed). If a call was still out, dropped at the budget or the cap, or failed, it is
      `fewer_routes_in_time`, "Showing the N routes found in time; more may exist."
 5. Label the survivors **A, B, C by ascending duration**. `roads` = the two longest
    `importantRoadStretch` road numbers ("I-40 W").
