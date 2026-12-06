@@ -139,6 +139,7 @@ uv run ruff check --config pyproject.toml . ../api   # ../api: the Vercel entry
 uv run mypy truckwx/domain
 uv run pytest --cov           # 100% branch coverage enforced on truckwx/domain
 uv run pytest -m perf         # timing budgets (left out of the default run; CI runs them)
+DJANGO_SETTINGS_MODULE=tests.settings uv run python manage.py export_api_fixtures --check
 
 cd frontend
 npm run typecheck
@@ -546,6 +547,80 @@ The decision logic lives in `backend/truckwx/domain/` (`summary.py`, `recommend.
   `summary.py` (150 s is 3 min, 18.25% is 18.3%, an average of 0.125 is 0.13), not by
   Python's `round()`, which sends halves to the even digit. Travel time is compared in
   raw seconds.
+
+## Assessments (`POST /api/v1/assessments`)
+
+`backend/truckwx/services/assessment.py` scores the route set the browser sends back:
+sample → ETA → forecast hour → classify → summarise → rank → explain (ARCHITECTURE §3.4).
+
+- **Request.** `{"routes": [...], "departure_at", "timezone", "load_lb", "interval_mi",
+  "scenario"}`. `routes` is the `/routes` answer's list unchanged (A, B, C in that order,
+  since the explanation names routes by position). `departure_at` is an ISO 8601 instant
+  with its offset (a naive time is refused) from 15 min ago to 48 h ahead (A-05);
+  `timezone` an IANA zone name (the origin's, A-12); `load_lb` a JSON integer 0–80,000;
+  `interval_mi` 10, 25 or 50; `scenario` only `null` until the recorded scenario exists
+  (STORY-19). Anything else is `400 invalid_input` with field errors; a body over 2 MB is
+  `413 body_too_large` (our parser checks `Content-Length` before DRF reads anything).
+- **Re-scoring.** The routing API is never called: a load or interval change sends the same
+  route set again. A load change is answered from the weather cache (no Open-Meteo call);
+  an interval change fetches only the new checkpoint positions.
+- **Response.** `basis`, then per route a `summary` (length, duration, departure and
+  arrival, miles per level, average risk, coverage, worst level with mile and time, No
+  Travel stretches with mile range, ETA window, `causes` and `load_rule`, and `badges`:
+  `RECOMMENDED` or `LEAST_RISK` for the best-ranked route, `NO_TRAVEL` for any route with
+  No Travel miles) and its `checkpoints` (mile, attributed miles, position, ETA, the forecast
+  hour, weather values, per-variable levels, `drivers`, `driver_text`, `unknown_reason`);
+  then `recommendation` (`state` `RECOMMENDED | LEAST_RISK | WITHHELD`, `route_id`, which is
+  `null` when withheld, `ranking`, `low_confidence`, the deciding key per other route),
+  `explanation`, `partial_data` (UNKNOWN checkpoints and miles over all routes) and the
+  Open-Meteo attribution.
+- **Shown numbers.** Every number is already at display precision and is the one the
+  explanation quotes: miles 0.1 (a nonzero amount never shows as 0), average risk 0.01,
+  `coverage` the complement of the UNKNOWN percentage at 0.1% (so 0.965 beside "3.5% of
+  miles without forecast"). Wind and gusts are shown at 0.1 mph and rain and snow at 0.01
+  in/hr, half up, except that a shown value never falls in another band than its level:
+  54.96 mph is Severe and shows as 54.9, not 55.0, and 1.004 in/hr of rain (No Travel,
+  strictly above 1.00) shows as 1.01. Instants are in the trip's zone, to the second.
+- **Driver text (FR-10).** Built from the same values: "Wind 47 mph with 42,000 lb load →
+  No Travel (load rule)", "Wind 40 mph and snow 2.5 in/hr → Severe"; an UNKNOWN
+  checkpoint says "Forecast unavailable" or "Beyond forecast range". `drivers[].load_rule`
+  says the load set that variable's level; "(load rule)" in the text means it also set
+  the checkpoint's level.
+- **Weather failures (FR-11, NFR-R3).** A failed or refused Open-Meteo chunk, missing values
+  or an ETA past the forecast make UNKNOWN checkpoints and the answer is still `200`; with
+  no forecast anywhere the recommendation is withheld. Only the 25 s search deadline is an
+  error (`504 search_deadline_exceeded`).
+- **Latency** (in-process against live TomTom and Open-Meteo, Dallas → Denver at 25 mi,
+  weather cache emptied before each of 5 runs with fresh departures, 2026-12-06): cold
+  `/assessments` p50 1.17 s (max 1.79 s, NFR-P5/P4 target 1.5 s), load change p50 0.03 s
+  (target 1 s), interval change 25 → 10 mi p50 1.13 s (target 3 s cold). With `/routes`
+  answering in its 2.7 s budget (p50 2.76 s), the scored result is ready about 4.0 s after
+  the search starts (p50), inside NFR-P4's 6 s, which `/heatmap` (STORY-10) shares by
+  running alongside `/assessments`. A search that needs the 4.5 s grace wait for a
+  second route and then a slow cold weather fetch (1.8 s) is close to 6.3 s plus the
+  network: the p50 holds, the tail depends on TomTom. A `perf` test holds a warm reference
+  request under 300 ms (it takes about 25 ms). `/assessments` sends `Server-Timing:
+  app;dur=<ms>`, and `backend/scripts/measure_assessments.py` repeats the measurement,
+  in-process with `TOMTOM_API_KEY` set or with `--base-url` against a deployment.
+
+### Frontend API fixtures
+
+`frontend/src/test/fixtures/api/<name>.json` hold the real `/routes` and `/assessments`
+answers for `reference` (Dallas → Denver: Moderate, High and Severe, a load-rule
+escalation and one UNKNOWN), `all_no_travel`, `partial` (3 UNKNOWN of 26 checkpoints),
+`withheld`, `fewer_routes`, `low_confidence` (the winner has 17.9% UNKNOWN) and
+`long_trip` (Seattle → Miami, over 48 h of driving). A management command runs both views
+over hand-built TomTom routes and edited recorded Open-Meteo forecasts
+(`backend/tests/api/scenarios.py`), with the clock frozen:
+
+```bash
+cd backend
+DJANGO_SETTINGS_MODULE=tests.settings uv run python manage.py export_api_fixtures          # write
+DJANGO_SETTINGS_MODULE=tests.settings uv run python manage.py export_api_fixtures --check  # compare
+```
+
+CI runs `--check`: a backend change that changes a response fails until the fixtures are
+regenerated and committed. The files are generated, so Prettier skips them.
 
 ## Decisions
 
