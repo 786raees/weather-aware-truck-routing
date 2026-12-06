@@ -17,6 +17,7 @@ from truckwx.domain.thresholds import (
     AVG_RISK_DECIMALS,
     MILES_DECIMALS,
     MIN_SHOWN_MI,
+    MIN_SHOWN_PCT,
     PERCENT_DECIMALS,
     SHARE_DECIMALS,
 )
@@ -45,6 +46,19 @@ def shown_mi(miles: float) -> float:
     so the miles agree with its No Travel stretch and worst level.
     """
     return 0.0 if miles == 0 else max(MIN_SHOWN_MI, round_mi(miles))
+
+
+def shown_pct(share: float) -> float:
+    """A share of miles as a percentage at PERCENT_DECIMALS, as compared and shown.
+
+    0% and 100% only when exact (safety first, like shown_mi): 0.04% shows as 0.1% and a
+    partial 99.96% as 99.9%.
+    """
+    if share in (0, 1):
+        return 100.0 * share
+    return min(
+        100 - MIN_SHOWN_PCT, max(MIN_SHOWN_PCT, round_half_up(100 * share, PERCENT_DECIMALS))
+    )
 
 
 def round_minutes(seconds: float) -> int:
@@ -109,12 +123,16 @@ class RouteSummary:
 
     @property
     def unknown_pct(self) -> float:
-        """UNKNOWN miles as a percentage, at the precision it is compared at."""
-        return round_half_up(100 * self.unknown_share, PERCENT_DECIMALS)
+        """UNKNOWN miles as a percentage, as compared and shown (see shown_pct)."""
+        return shown_pct(self.unknown_share)
 
     @property
     def unknown_pct_whole(self) -> int:
-        """UNKNOWN miles as the whole percentage shown when one decimal is not needed."""
+        """UNKNOWN miles as a whole percentage, shown only where it does not mislead.
+
+        It can read 0 or 100 when the share is not exactly that; the explanation then
+        shows `unknown_pct` with one decimal instead.
+        """
         return int(round_half_up(100 * self.unknown_share))
 
     @property

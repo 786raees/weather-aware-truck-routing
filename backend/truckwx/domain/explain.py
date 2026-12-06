@@ -188,8 +188,10 @@ class _Text:
     def coverage(self, others: Sequence[int]) -> list[str]:
         """The coverage disclosure, when the winner has more UNKNOWN miles than another route.
 
-        Compared at 0.1%, against the best-covered route (the higher ranked one on a tie).
-        Shown as whole percentages unless those would read the same (10.4% vs 9.6%).
+        Compared at the shown 0.1% (any nonzero share is at least 0.1%), against the
+        best-covered route (the higher ranked one on a tie). Shown as whole percentages
+        unless those would read the same (10.4% vs 9.6%) or show 0% or 100% for a share
+        that is not exactly that.
         """
         if not others:
             return []
@@ -197,10 +199,16 @@ class _Text:
         won, other = self.summaries[self.winner], self.summaries[best]
         if won.unknown_pct <= other.unknown_pct:
             return []
-        won_text, best_text = str(won.unknown_pct_whole), str(other.unknown_pct_whole)
-        if won_text == best_text:
-            won_text = f"{won.unknown_pct:.{PERCENT_DECIMALS}f}"
-            best_text = f"{other.unknown_pct:.{PERCENT_DECIMALS}f}"
+        pair = (won, other)
+        # A whole 0 or 100 is honest only when the share is exactly that.
+        honest = all(
+            s.unknown_pct_whole not in (0, 100) or s.unknown_pct_whole == s.unknown_pct
+            for s in pair
+        )
+        if won.unknown_pct_whole != other.unknown_pct_whole and honest:
+            won_text, best_text = (str(s.unknown_pct_whole) for s in pair)
+        else:
+            won_text, best_text = (f"{s.unknown_pct:.{PERCENT_DECIMALS}f}" for s in pair)
         return [
             f"{self._route(self.winner)} has {won_text}% of miles without forecast "
             f"({self._route(best)}: {best_text}%)."

@@ -56,6 +56,8 @@ AVG_RISK_DECIMALS: Final = 2
 SHARE_DECIMALS: Final = 6
 # UNKNOWN miles are compared and shown as a percentage at this many decimals (FR-14).
 PERCENT_DECIMALS: Final = 1
+# The smallest nonzero percentage shown: 0% and 100% only ever mean exactly that.
+MIN_SHOWN_PCT: Final = 10**-PERCENT_DECIMALS
 
 # The provider's route length and the polyline's own length may differ by this share before
 # the route is flagged (FR-08); a route outside it is still served.

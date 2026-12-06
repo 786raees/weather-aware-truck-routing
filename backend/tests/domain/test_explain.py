@@ -375,7 +375,12 @@ def test_times_name_the_zone_in_daylight_time() -> None:
         # A half rounds up: 18.5% shows as 19%, and 2.5% against 1.5% as 3% against 2%.
         (18.5, 2, "Route B has 19% of miles without forecast (Route A: 2%)."),
         (2.5, 1.5, "Route B has 3% of miles without forecast (Route A: 2%)."),
-        (0.04, 0, None),
+        # Any extra UNKNOWN miles on the winner are disclosed (FR-14 "always").
+        (0.04, 0, "Route B has 0.1% of miles without forecast (Route A: 0.0%)."),
+        (99.6, 0, "Route B has 99.6% of miles without forecast (Route A: 0.0%)."),
+        (99.96, 0, "Route B has 99.9% of miles without forecast (Route A: 0.0%)."),
+        (18, 0.4, "Route B has 18.0% of miles without forecast (Route A: 0.4%)."),
+        (0.04, 0.04, None),
         (9.6, 9.6, None),
     ],
 )

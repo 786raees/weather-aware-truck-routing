@@ -28,6 +28,7 @@ from truckwx.domain.summary import (
     round_mi,
     round_minutes,
     shown_mi,
+    shown_pct,
     summarize,
 )
 from truckwx.domain.thresholds import CHECKPOINT_INTERVALS_MI, DEFAULT_INTERVAL_MI, MIN_SHOWN_MI
@@ -226,3 +227,17 @@ def test_shown_mi(miles: float, shown: float) -> None:
 def test_shown_mi_is_zero_only_for_zero(miles: float) -> None:
     assert (shown_mi(miles) > 0) == (miles > 0)
     assert shown_mi(miles) == max(round_mi(miles), MIN_SHOWN_MI if miles else 0.0)
+
+
+@pytest.mark.parametrize(
+    ("share", "pct"),
+    [(0, 0), (1, 100), (0.0004, 0.1), (0.001, 0.1), (0.185, 18.5), (0.5, 50), (0.9996, 99.9)],
+)
+def test_shown_pct(share: float, pct: float) -> None:
+    assert shown_pct(share) == pct
+
+
+@given(st.floats(min_value=0, max_value=1))
+def test_shown_pct_is_zero_or_full_only_when_exact(share: float) -> None:
+    assert (shown_pct(share) == 0) == (share == 0)
+    assert (shown_pct(share) == 100) == (share == 1)
