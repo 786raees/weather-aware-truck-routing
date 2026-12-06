@@ -225,11 +225,12 @@ def test_upstream_failures_map_to_the_error_rows(
     status: int,
     code: str,
 ) -> None:
-    respx_mock.get(url__regex=URL_PATTERN).mock(side_effect=every(upstream))
+    call = respx_mock.get(url__regex=URL_PATTERN).mock(side_effect=every(upstream))
 
     error = assert_error(post(client, trip()), status, code)
 
     assert error["details"]["upstream"] == "routing"
+    assert call.call_count <= 5  # HTTP requests, the client's retries included (NFR-R5)
 
 
 def test_routing_timeout_says_the_route_service_is_unavailable(

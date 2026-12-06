@@ -278,6 +278,14 @@ def test_server_errors_are_retried_once_then_unavailable(respx_mock: respx.MockR
     assert call.call_count == 2
 
 
+def test_a_call_that_may_not_retry_is_sent_once(respx_mock: respx.MockRouter) -> None:
+    call = respx_mock.get(url__regex=URL_PATTERN).respond(503)
+
+    with pytest.raises(UpstreamUnavailable):
+        tomtom.calculate([DALLAS, DENVER], 2, Deadline(25), may_retry=lambda: False)
+    assert call.call_count == 1
+
+
 def test_timeouts_are_typed(respx_mock: respx.MockRouter) -> None:
     respx_mock.get(url__regex=URL_PATTERN).mock(side_effect=httpx.ReadTimeout("slow"))
 

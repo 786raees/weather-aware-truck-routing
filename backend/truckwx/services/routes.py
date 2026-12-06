@@ -10,9 +10,11 @@ back. Late answers are dropped, never waited for. Nothing here is cached (ADR-04
 """
 
 import math
+from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from functools import cached_property
+from threading import Semaphore
 from time import monotonic
 from typing import Any, Final
 
@@ -37,7 +39,9 @@ ROUTES_BUDGET_S: Final = 2.7
 # also the hard limit for the whole search: whatever is back by then is the answer.
 MIN_ROUTES: Final = 2
 ROUTES_GRACE_CAP_S: Final = 4.5
-MAX_CALLS: Final = 5  # TomTom calls per search (NFR-R5)
+# TomTom HTTP requests per search, the shared client's retries included (NFR-R5). The first
+# four calls leave one spare: route A's transport retry or one via-point retry, not both.
+MAX_CALLS: Final = 5
 FIRST_CALLS: Final = 4  # route A, alternatives, and one via-point per side
 # Via-point offset from the midpoint, as a share of the origin-destination distance, clamped.
 # 20% gave the most usable via routes on the eight reference and border trips (6-25% tried,
@@ -209,15 +213,25 @@ def _via_route(
     """The one route through the via-point, or None when there is none (off-road, water)."""
     via = via_point(origin, destination, offset_mi, side)
     try:
-        return _ready(tomtom.calculate([origin, via, destination], 0, deadline)[:1], tier)[0]
+        # Speculative: a failed via call is retried further out, never sent again as is.
+        found = tomtom.calculate([origin, via, destination], 0, deadline, may_retry=_never)
+        return _ready(found[:1], tier)[0]
     except NoRouteFound:
         return None
 
 
+def _never() -> bool:
+    return False
+
+
 def _main_call(
-    waypoints: list[LonLat], max_alternatives: int, deadline: Deadline
+    waypoints: list[LonLat],
+    max_alternatives: int,
+    may_retry: Callable[[], bool],
+    deadline: Deadline,
 ) -> list[_Candidate]:
-    return _ready(tomtom.calculate(waypoints, max_alternatives, deadline), MAIN)
+    found = tomtom.calculate(waypoints, max_alternatives, deadline, may_retry=may_retry)
+    return _ready(found, MAIN)
 
 
 def _payload(label: str, candidate: _Candidate) -> dict[str, Any]:
@@ -327,10 +341,16 @@ def find_routes(origin: LonLat, destination: LonLat, deadline: Deadline) -> dict
     # All first calls in flight together; the shared httpx client is thread-safe and every
     # call is deadline-capped.
     executor = ThreadPoolExecutor(max_workers=MAX_CALLS)
+    spare = Semaphore(MAX_CALLS - FIRST_CALLS)
+
+    def take_spare() -> bool:
+        return spare.acquire(blocking=False)
+
     try:
-        fast = executor.submit(_main_call, [origin, destination], 0, deadline)
+        # Only route A may use the client's retry, and only while the spare request is left.
+        fast = executor.submit(_main_call, [origin, destination], 0, take_spare, deadline)
         alts = executor.submit(
-            _main_call, [origin, destination], tomtom.MAX_ALTERNATIVES, deadline
+            _main_call, [origin, destination], tomtom.MAX_ALTERNATIVES, _never, deadline
         )
         # Via-point calls whose answer is not taken yet, with their side.
         open_vias = {
@@ -353,16 +373,22 @@ def find_routes(origin: LonLat, destination: LonLat, deadline: Deadline) -> dict
                 key=lambda side: side not in errors,
             )
             # A retry is the same kind of call as the first round, which took `elapsed`;
-            # it only runs if it can be back within the budget, and the cap leaves room for
-            # one side.
+            # it only runs if it can be back within the budget, for one side, on the spare
+            # request route A's retry did not take.
             elapsed = monotonic() - started
             settled = fast.done() and alts.done() and not open_vias
-            if len(kept) < MAX_ROUTES and failed and settled and _left(budget_end) >= elapsed:
-                for side in failed[: MAX_CALLS - FIRST_CALLS]:
-                    retry = executor.submit(
-                        _via_route, origin, destination, retry_mi, side, RETRY, deadline
-                    )
-                    open_vias[retry] = side
+            if (
+                len(kept) < MAX_ROUTES
+                and failed
+                and settled
+                and _left(budget_end) >= elapsed
+                and take_spare()
+            ):
+                side = failed[0]
+                retry = executor.submit(
+                    _via_route, origin, destination, retry_mi, side, RETRY, deadline
+                )
+                open_vias[retry] = side
                 wait(open_vias, timeout=_left(budget_end))
                 _take(open_vias, pool, errors)
                 kept = select(pool, memo)

@@ -8,7 +8,7 @@ terms forbid shared caching (ADR-04).
 import itertools
 import math
 import operator
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -159,12 +159,17 @@ def _error_code(response: httpx.Response) -> str | None:
 
 
 def calculate(
-    waypoints: Sequence[LonLat], max_alternatives: int, deadline: Deadline
+    waypoints: Sequence[LonLat],
+    max_alternatives: int,
+    deadline: Deadline,
+    *,
+    may_retry: Callable[[], bool] = lambda: True,
 ) -> list[RouteCandidate]:
     """Truck routes through `waypoints` (origin, any via-points, destination), best first.
 
     Routes that leave the US are dropped; when none is left that is `NoRouteFound`, so a
-    via-point try abroad counts as a failed try. Raises `NoRouteFound`, the other typed
+    via-point try abroad counts as a failed try. `may_retry` decides whether the shared
+    client's one retry may be sent (`http.request`). Raises `NoRouteFound`, the other typed
     errors from `clients/errors.py`, or `SearchDeadlineExceeded`.
     """
     locations = ":".join(f"{lat},{lon}" for lon, lat in waypoints)
@@ -174,6 +179,7 @@ def calculate(
         f"{settings.TOMTOM_BASE_URL}/routing/1/calculateRoute/{locations}/json",
         upstream=UPSTREAM,
         deadline=deadline,
+        may_retry=may_retry,
         params={
             **PARAMS,
             "maxAlternatives": str(max_alternatives),
