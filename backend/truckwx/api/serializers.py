@@ -21,9 +21,23 @@ class PlacesQuery(serializers.Serializer):
     q = serializers.CharField(min_length=3, max_length=100)
 
 
+def _number(value: object) -> bool:
+    # JSON numbers only: bools are ints in Python, and strings must not sneak through.
+    return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
+
+
+class _JsonNumber(serializers.FloatField):
+    """FloatField would accept "39.0" and true; a coordinate must be a JSON number."""
+
+    def to_internal_value(self, data: Any) -> float:  # noqa: ANN401
+        if not _number(data):
+            raise serializers.ValidationError("Must be a number.")
+        return super().to_internal_value(data)
+
+
 def _coordinate(low: float, high: float) -> serializers.FloatField:
     messages = {"min_value": OUTSIDE_LOWER_48, "max_value": OUTSIDE_LOWER_48}
-    return serializers.FloatField(min_value=low, max_value=high, error_messages=messages)
+    return _JsonNumber(min_value=low, max_value=high, error_messages=messages)
 
 
 class Endpoint(serializers.Serializer):
@@ -46,11 +60,6 @@ class RoutesRequest(serializers.Serializer):
         ):
             raise SamePlace
         return attrs
-
-
-def _number(value: object) -> bool:
-    # JSON numbers only: bools are ints in Python, and strings must not sneak through.
-    return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
 
 
 class _Coordinates(serializers.Field):

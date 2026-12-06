@@ -167,6 +167,13 @@ def test_malformed_requests_name_their_fields(
     assert set(error["details"]["fields"]) == fields
 
 
+@pytest.mark.parametrize("lat", ["39.0", True])
+def test_coordinates_must_be_json_numbers(client: Client, lat: object) -> None:
+    error = assert_error(post(client, trip({"lat": lat, "lon": -96.8})), 400, "invalid_input")
+
+    assert error["details"]["fields"]["origin"]["lat"] == ["Must be a number."]
+
+
 def test_label_is_optional(client: Client, respx_mock: respx.MockRouter) -> None:
     respx_mock.get(url__regex=URL_PATTERN).respond(200, json=THREE_ROUTES)
     origin = {"lat": DALLAS["lat"], "lon": DALLAS["lon"]}

@@ -375,8 +375,9 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
   kept vertex's time; coordinates are `[lon, lat]` at 5 decimals. On the five reference
   trips a route had 280 (374 mi) to 1,423 (1,020 mi) vertices, and a three-route response
   was 35–95 KB, 12–33 KB gzipped. A test holds a 1,000 mi route to at most 4,000.
-- **Validation.** Both places must be inside the lower-48 rectangle (`400 invalid_input`
-  on the field) and at least 1 mi apart (`400 same_place`). No drivable route (TomTom's
+- **Validation.** `lat` and `lon` must be JSON numbers (`"39.0"` or `true` is
+  `400 invalid_input`, "Must be a number."). Both places must be inside the lower-48
+  rectangle (`400 invalid_input` on the field) and at least 1 mi apart (`400 same_place`). No drivable route (TomTom's
   `NO_ROUTE_FOUND`, or `MAP_MATCHING_FAILURE` for a point far from any road) is
   `422 no_route`, "No drivable route between these places.". A routing timeout is
   `504 upstream_timeout`, a 5xx or unexpected answer `502 upstream_unavailable`, a 429
