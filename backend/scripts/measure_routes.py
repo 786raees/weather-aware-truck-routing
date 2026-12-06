@@ -9,7 +9,7 @@ the network between this machine and the server.
     # In-process against live TomTom, with the key taken from the environment:
     TOMTOM_API_KEY=... uv run python scripts/measure_routes.py
 
-Each run makes about 15 live TomTom calls. The key is never printed.
+Each run makes about 20 live TomTom calls (4 a trip, 5 with a retry). The key is never printed.
 """
 
 import argparse
