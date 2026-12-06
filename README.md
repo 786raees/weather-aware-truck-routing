@@ -557,7 +557,9 @@ sample → ETA → forecast hour → classify → summarise → rank → explain
   "scenario"}`. `routes` is the `/routes` answer's list unchanged (A, B, C in that order,
   since the explanation names routes by position). `departure_at` is an ISO 8601 instant
   with its offset (a naive time is refused) from 15 min ago to 48 h ahead (A-05);
-  `timezone` an IANA zone name (the origin's, A-12); `load_lb` a JSON integer 0–80,000;
+  `timezone` an IANA `America/*` zone name (the origin's, A-12; every lower-48 origin is in
+  one, so `UTC`, `Etc/GMT+5` or `Pacific/Honolulu` is refused); `load_lb` a JSON integer
+  0–80,000;
   `interval_mi` 10, 25 or 50; `scenario` only `null` until the recorded scenario exists
   (STORY-19). Anything else is `400 invalid_input` with field errors; a body over 2 MB is
   `413 body_too_large` (our parser checks `Content-Length` before DRF reads anything).

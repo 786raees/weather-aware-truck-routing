@@ -287,6 +287,12 @@ def at(delta: timedelta) -> str:
         ({"timezone": "Mars/Olympus_Mons"}, "timezone"),
         ({"timezone": "america/chicago"}, "timezone"),
         ({"timezone": "../../etc/passwd"}, "timezone"),
+        # Lower-48 origins are all in America/ zones (A-08, A-12).
+        ({"timezone": "UTC"}, "timezone"),
+        ({"timezone": "Etc/GMT+5"}, "timezone"),
+        ({"timezone": "Factory"}, "timezone"),
+        ({"timezone": "Pacific/Honolulu"}, "timezone"),
+        ({"scenario": "winter_storm"}, "scenario"),
     ],
 )
 def test_invalid_input_is_a_field_error(
@@ -309,6 +315,7 @@ def test_invalid_input_is_a_field_error(
         {"load_lb": 0},
         {"load_lb": 80_000},
         {"interval_mi": 50},
+        {"timezone": "America/Denver"},
     ],
 )
 def test_the_edges_of_the_allowed_ranges_are_accepted(
@@ -316,7 +323,9 @@ def test_the_edges_of_the_allowed_ranges_are_accepted(
 ) -> None:
     body = assessed(client, SCENARIOS["reference"], **change)
 
-    assert body["basis"]["departure_at"].endswith("-06:00")  # always shown in the trip zone
+    # Always shown in the trip zone: Central, or Mountain when that is the zone sent.
+    offset = "-07:00" if change.get("timezone") == "America/Denver" else "-06:00"
+    assert body["basis"]["departure_at"].endswith(offset)
 
 
 def test_a_route_set_that_goes_back_in_time_is_refused(client: Client) -> None:

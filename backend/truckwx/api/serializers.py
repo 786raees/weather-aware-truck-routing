@@ -226,8 +226,11 @@ class AssessmentRequest(RouteSetSerializer):
         return routes
 
     def validate_timezone(self, value: str) -> str:
-        if value not in _zones():
-            raise serializers.ValidationError("Must be an IANA time zone, e.g. America/Chicago.")
+        # The trip zone is the origin's (A-12), and every lower-48 origin is in an America/ zone.
+        if not value.startswith("America/") or value not in _zones():
+            raise serializers.ValidationError(
+                "Must be an IANA America/ time zone, e.g. America/Chicago."
+            )
         return value
 
     def validate_interval_mi(self, value: int) -> int:
