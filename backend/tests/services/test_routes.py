@@ -650,6 +650,27 @@ def test_a_side_whose_retry_answered_is_not_failing(tomtom: Any) -> None:  # noq
     }
 
 
+def test_the_retry_goes_to_the_side_that_errored_before_a_duplicate(
+    tomtom: Any,  # noqa: ANN401
+) -> None:
+    # The mirror of the case above: the left side only found a duplicate, the right side
+    # errored. Retrying left first would leave the right side's error standing.
+    fake = tomtom(
+        ONE,
+        left=DUP,
+        right=httpx.Response(503),
+        left_retry=DUP,
+        right_retry=EAST_VIA,
+    )
+
+    result = find()
+
+    assert "right_retry" in fake.asked
+    assert "left_retry" not in fake.asked
+    assert len(result["routes"]) == 2
+    assert result["notice"] == ONLY_2
+
+
 def test_a_side_whose_retry_found_no_route_is_not_failing(tomtom: Any) -> None:  # noqa: ANN401
     no_route = httpx.Response(400, json=NO_ROUTE_BODY)
     tomtom(ONE, left=httpx.ReadTimeout("slow"), right=DUP, left_retry=no_route, right_retry=DUP)
