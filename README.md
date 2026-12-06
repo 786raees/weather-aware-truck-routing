@@ -290,14 +290,15 @@ The decision logic lives in `backend/truckwx/domain/` (`summary.py`, `recommend.
   miles are not evidence that it is safe. Its explanation says only that it has no
   forecast and how its travel time compares, never a weather comparison. A route with some
   known miles ranks on them, so two safeguards apply: the recommendation is marked **low
-  confidence** when any route has more than 10% UNKNOWN miles (shares are compared at six
-  decimals so floating-point error cannot cross the bound), and the explanation always
-  says so when the winner has a larger share of miles without forecast than any other
-  route. Shares follow the rule for miles: 0% only when exactly 0 and 100% only when
-  exactly 100, so a nonzero share shows at least 0.1% and a partial one at most 99.9%,
-  and they are compared at that shown value. The sentence uses whole percentages unless
-  they would read the same (10.4% vs 9.6%) or a whole 0% or 100% would mislead, when both
-  show one decimal.
+  confidence** when any route shows more than 10.0% UNKNOWN miles, and the explanation
+  always says so when the winner has a larger share of miles without forecast than any
+  other route. Each route has one shown UNKNOWN percentage, at 0.1%, used everywhere: on
+  the card, in the coverage sentence, between routes and for the low-confidence flag
+  (10.04% shows as 10.0% and is not low confidence; 10.05% shows as 10.1% and is). It
+  follows the rule for miles: 0% only when exactly 0 and 100% only when exactly 100, so a
+  nonzero share shows at least 0.1% and a partial one at most 99.9%. On a tie the
+  sentence names the higher-ranked route ("Route B has 10.5% of miles without forecast
+  (Route A: 9.4%).").
 - **States.** *Recommended* when the best-ranked route has no No Travel miles. *Least
   risk* when it has some, judged on the same shown value that ranks them (a destination
   checkpoint owning 0.04 mi shows as 0.1 mi, so it counts): a route with No Travel miles is
@@ -317,7 +318,7 @@ The decision logic lives in `backend/truckwx/domain/` (`summary.py`, `recommend.
   (miles 0.1, average risk 0.01, whole minutes, coverage percentages), and times are shown
   in the trip's time zone with its abbreviation ("Tue 3:10 PM CST").
 - **Rounding.** Every ranked or shown value is rounded half up by one helper,
-  `round_half_up` in `summary.py` (150 s is 3 min, 18.5% is 19%), not by Python's
+  `round_half_up` in `summary.py` (150 s is 3 min, 18.25% is 18.3%), not by Python's
   `round()`, which sends halves to the even digit.
 
 ## Decisions
