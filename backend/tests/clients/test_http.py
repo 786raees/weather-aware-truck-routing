@@ -7,6 +7,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+import httpcore
 import httpx
 import pytest
 import respx
@@ -308,3 +309,28 @@ def test_the_next_address_is_tried_when_one_refuses(monkeypatch: pytest.MonkeyPa
         )
 
     assert response.text == "ok"
+
+
+def test_lookups_given_up_on_leave_the_pool_free(monkeypatch: pytest.MonkeyPatch) -> None:
+    resolver_free = threading.Event()
+    stalled_calls: list[str] = []
+
+    def getaddrinfo(host: str, port: int, *args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
+        if host == "stall.test":
+            stalled_calls.append(host)
+            resolver_free.wait(30)
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))]
+
+    monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
+    try:
+        for _ in range(http.LOOKUP_WORKERS + 2):  # 4 hold the workers, 2 wait in the queue
+            with pytest.raises(httpcore.ConnectTimeout):
+                http._addresses("stall.test", 80, 0.05)
+    finally:
+        resolver_free.set()
+
+    start = time.monotonic()
+    assert http._addresses("healthy.test", 80, 5.0) == ["127.0.0.1"]
+    assert time.monotonic() - start < MARGIN_S
+    # The 2 queued lookups were cancelled: the resolver never saw them.
+    assert len(stalled_calls) == http.LOOKUP_WORKERS

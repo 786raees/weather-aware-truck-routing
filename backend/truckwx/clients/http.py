@@ -95,6 +95,7 @@ def _addresses(host: str, port: int, timeout: float) -> list[str]:
     try:
         found = lookup.result(timeout)
     except TimeoutError:  # before OSError, which it subclasses
+        lookup.cancel()  # if still queued it never runs, so it holds no worker another needs
         raise httpcore.ConnectTimeout(f"looking up {host} outlasted the attempt") from None
     except OSError as exc:
         raise httpcore.ConnectError(f"looking up {host} failed: {exc}") from exc

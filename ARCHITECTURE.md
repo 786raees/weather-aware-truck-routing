@@ -322,8 +322,9 @@ All clients use one factory in `clients/http.py`:
   restarts its timeout with every read and per address, has none for the lookup, and an
   upstream dripping its headers or body a byte at a time would otherwise never time out
   (NFR-P6). The lookup runs on a pool of 4 threads so it can be abandoned; a stalled one
-  keeps its thread until the resolver answers. Tests run it against real local sockets
-  and a stalled resolver;
+  keeps its thread until the resolver answers, and one still queued is cancelled. While 4
+  lookups are stalled, lookups for every upstream wait (each within its own attempt
+  budget). Tests run it against real local sockets and a stalled resolver;
 - **one retry**, and only for a timeout, 5xx or 429 (rule.md §8):
   - backoff `0.4 s × jitter`;
   - a 429 is retried only when `Retry-After` ≤ 2 s and the deadline allows it.

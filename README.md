@@ -246,12 +246,14 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
   tried to the last byte of the body, must end in that time too, so a stalled resolver or
   an upstream that drips its headers or body a byte at a time cannot hold a request open)
   and at most one retry, for a timeout, a 5xx, or a 429 whose `Retry-After` is at most
-  2 s. A lookup given up on keeps one of 4 worker threads until the resolver answers. A
-  chunk that still fails marks only its own points as `Failure("forecast_unavailable")`
-  (`"quota"` for a 429); those checkpoints become UNKNOWN and the search still succeeds.
-  The one exception is the 25 s search deadline: when it runs out, before a call or while
-  one is waiting, the whole request fails with `SearchDeadlineExceeded` (a 504), even if
-  the chunk's own error was a timeout.
+  2 s. A lookup given up on keeps one of 4 worker threads until the resolver answers (one
+  still queued is cancelled); while 4 lookups are stalled, lookups for every upstream
+  (Open-Meteo, TomTom, Geoapify) wait, within their own budgets. A chunk that still fails
+  marks only its own points as `Failure("forecast_unavailable")` (`"quota"` for a 429);
+  those checkpoints become UNKNOWN and the search still succeeds. The one exception is the
+  25 s search deadline: when it runs out, before a call or while one is waiting, the whole
+  request fails with `SearchDeadlineExceeded` (a 504), even if the chunk's own error was a
+  timeout.
 - **Per instance (known limit).** The cache, quota counters and the 3 request slots live in
   process memory. Production runs on Vercel serverless functions, so each function instance
   has its own: a new instance starts with an empty cache, and with N warm instances the
