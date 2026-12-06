@@ -5,7 +5,7 @@ import pytest
 import respx
 from pytest_django.fixtures import Settings
 
-from tests.clients.geoapify_data import AUTOCOMPLETE_URL, KEY, load
+from tests.clients.geoapify_data import AUTOCOMPLETE_URL, DALLAS_ID, KEY, load
 from truckwx.clients import geoapify
 from truckwx.clients.errors import UpstreamBadResponse, UpstreamTimeout, UpstreamUnavailable
 from truckwx.clients.geoapify import Place
@@ -48,7 +48,7 @@ def test_recorded_dall_answer_becomes_places(respx_mock: respx.MockRouter) -> No
 
     assert len(places) == 5
     assert places[0] == Place(
-        id="geoapify:51fa87e3afff3258c059e2a6abe05c634040f00101f9016d46640000000000c0020892030644616c6c6173",
+        id=DALLAS_ID,
         label="Dallas, TX, USA",
         name="Dallas",
         region="TX",

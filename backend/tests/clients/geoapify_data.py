@@ -7,6 +7,9 @@ from typing import Any
 FIXTURES = Path(__file__).parent / "fixtures" / "geoapify"
 AUTOCOMPLETE_URL = "https://api.geoapify.com/v1/geocode/autocomplete"
 KEY = "test-geoapify-key-never-shown"
+DALLAS_ID = (  # place_id of Dallas, TX in dall.json
+    "geoapify:51fa87e3afff3258c059e2a6abe05c634040f00101f9016d46640000000000c0020892030644616c6c6173"
+)
 
 
 def load(text: str) -> Any:  # noqa: ANN401 - raw JSON
