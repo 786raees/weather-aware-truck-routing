@@ -74,10 +74,10 @@ project. `VITE_*` values are compiled into the public bundle, so they never hold
 | `CORS_ALLOWED_ORIGINS` | backend | No | *(empty)* | Comma-separated origins; empty when the SPA is same-origin |
 | `TOMTOM_API_KEY` | backend | For routing | `your-tomtom-key` | TomTom Routing API key (secret) |
 | `GEOAPIFY_API_KEY` | backend | For place search | `your-geoapify-key` | Geoapify Autocomplete key (secret) |
-| `OPEN_METEO_API_KEY` | backend | No | *(empty)* | Paid Open-Meteo key; empty uses the free endpoint |
+| `OPEN_METEO_API_KEY` | backend | No | *(empty)* | Paid Open-Meteo key: switches to `customer-api.open-meteo.com` and turns off the free-tier quota guard; empty uses the free endpoint |
 | `TOMTOM_BASE_URL` | backend | No | `https://api.tomtom.com` | TomTom API base URL |
 | `GEOAPIFY_BASE_URL` | backend | No | `https://api.geoapify.com` | Geoapify API base URL |
-| `OPEN_METEO_BASE_URL` | backend | No | `https://api.open-meteo.com` | Open-Meteo API base URL |
+| `OPEN_METEO_BASE_URL` | backend | No | `https://api.open-meteo.com` | Open-Meteo API base URL (free endpoint; ignored when `OPEN_METEO_API_KEY` is set) |
 | `LOG_LEVEL` | backend | No (default `INFO`) | `INFO` | Root log level |
 | `PORT` | container | No (default `8000`) | `8000` | Port gunicorn binds to in the Docker image; Vercel and `runserver` ignore it |
 | `VITE_API_BASE_URL` | frontend | No | `/api/v1` | API base URL; same-origin by default |
@@ -211,6 +211,54 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
   lower bound: it decides the checkpoint when it alone reaches No Travel (wind 60 mph at
   one end of the hour, or 1.5 in/hr of rain without showers), and otherwise the value
   counts as missing, because the missing part could be worse.
+
+## External APIs
+
+### Open-Meteo (weather)
+
+`backend/truckwx/clients/open_meteo.py` and `backend/truckwx/services/weather.py`.
+
+- **Request.** One form-encoded `POST /v1/forecast` per chunk of up to 100 points, asking for
+  `wind_speed_10m, wind_gusts_10m, rain, showers, snowfall` in mph and inches, hourly, in
+  UTC, for 8 days (192 hours). The client checks `hourly_units` on every response (Open-Meteo
+  labels mph as `mp/h`); any other unit is a bad response, never a silent conversion. Null,
+  negative or non-numeric values become missing (NaN), so classification makes them
+  UNKNOWN, never 0.
+- **Cost.** Open-Meteo bills by location: every point in a request costs one call, so a
+  100-point request costs 100 calls. A cold 1,000 mi search (about 124 checkpoints plus
+  about 260 heatmap nodes) costs about 384 calls.
+- **Free-tier limits** (per IP): 600 calls a minute, 5,000 an hour, 10,000 a day, and a 429
+  above 5 concurrent requests. That allows about 25 fully cold reference searches a day;
+  warm or overlapping searches cost 0 calls.
+- **Quota guard.** Before a chunk is sent, its calls are counted against all three windows.
+  Checkpoints may fill each window up to 90% (a 10% safety margin); the heatmap stops at
+  70%, so the recommendation keeps the remaining budget. A refused chunk is not sent and its
+  points come back as `Failure("quota")`. A paid key has no window caps, so the guard is
+  off when `OPEN_METEO_API_KEY` is set.
+- **Cache.** One entry per point rounded to 0.01° (about 1 km, finer than any model grid
+  Open-Meteo blends): key `wx:v1:{lat:.2f},{lon:.2f}`, value the full 8-day series stored as
+  float32 arrays (about 4 KB), TTL 30 minutes. Duplicate points in a request are fetched
+  once; failures are never cached.
+- **Concurrency and failures.** Chunks run on a 3-worker pool behind a 3-slot semaphore
+  shared by every request in the process, below Open-Meteo's 5-concurrent limit. Each
+  request has explicit timeouts (connect 5 s, read 15 s, both capped to what is left of
+  the 25 s search deadline) and at most one retry, for a timeout, a 5xx, or a 429 whose
+  `Retry-After` is at most 2 s. A chunk that still fails marks only its own points as
+  `Failure("forecast_unavailable")` (`"quota"` for a 429); those checkpoints become UNKNOWN
+  and the search still succeeds. Only a spent search deadline fails the request.
+- **Per instance (known limit).** The cache, quota counters and the 3 request slots live in
+  process memory. Production runs on Vercel serverless functions, so each function instance
+  has its own: a new instance starts with an empty cache, and with N warm instances the
+  quota guard can let through up to N times its share. Two or more busy instances can also
+  have 6 or more Open-Meteo requests in flight, above its 5-concurrent limit; the extra
+  requests get a 429, which turns only their chunk into `Failure("quota")` (UNKNOWN
+  checkpoints). At demo traffic one warm instance usually serves every request; a shared
+  store (e.g. Redis) is the upgrade if exact limits are ever needed (ARCHITECTURE §2.4).
+- **Terms.** Open-Meteo's free API is for non-commercial use. This is a public portfolio and
+  assessment demo with no ads, subscriptions or revenue, which fits the examples Open-Meteo
+  gives; that is our reading of the terms, not a ruling from Open-Meteo. Commercial use
+  needs a paid key (`OPEN_METEO_API_KEY`). Data is CC BY 4.0: "Weather data by
+  Open-Meteo.com".
 
 ## Decisions
 

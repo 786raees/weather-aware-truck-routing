@@ -332,7 +332,9 @@ a 429.
   serves request after request, so at demo traffic one instance usually holds the cache.
   Under load or after a cold start there can be several, each starting empty: hit rates
   drop, and the quota guard, semaphore and throttle each hold per instance (up to N × the
-  limit with N instances). Accepted for a demo; a shared store (e.g. Redis from the Vercel
+  limit with N instances). Two or more busy instances can exceed Open-Meteo's
+  5-concurrent limit (3 slots each); the extra requests get a 429, which marks only their
+  chunk `Failure("quota")`, so those checkpoints become UNKNOWN. Accepted for a demo; a shared store (e.g. Redis from the Vercel
   Marketplace) is the upgrade if review-day traffic needs exact counters.
 - A restart or a new instance starts with an empty cache, which costs only cold-search
   latency.
