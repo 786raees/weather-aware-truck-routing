@@ -325,9 +325,15 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
 
 - **Truck profile (A-18, ARCHITECTURE C-3).** Every route is computed for a fully loaded
   tractor-trailer: 80,000 lb gross (`vehicleWeight=36287` kg), 53 ft trailer combination
-  (72 ft × 8 ft 6 in × 13 ft 6 in), `vehicleCommercial=true`, `traffic=false`. The user's
+  (72 ft × 8 ft 6 in × 13 ft 6 in, assumption A-20), `vehicleCommercial=true`, `traffic=false`. The user's
   cargo weight never changes the routes, so a load change only re-scores risk; the response
   says so in `profile: {"mode": "truck", "gross_weight_lb": 80000}`.
+- **Truck dimensions are an assumption (PRD A-20).** Source: FHWA, *Federal Size Regulations
+  for Commercial Motor Vehicles* (FHWA-HOP-04-022). Width 8 ft 6 in is the federal 102 in
+  limit. Height 13 ft 6 in is the lowest common state limit (there is no federal one), so
+  routes avoid every bridge a legal truck might not clear. A 53 ft semitrailer runs without a
+  permit in most states. Overall length has no federal limit for a tractor-semitrailer; 72 ft
+  is our estimate for a sleeper tractor plus a 53 ft trailer.
 - **Request.** `GET /routing/1/calculateRoute/{origin}:{destination}/json` with
   `maxAlternatives=2`, the polyline, per-point travel times
   (`extendedRouteRepresentation=travelTime`) and road numbers

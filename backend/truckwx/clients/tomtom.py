@@ -24,7 +24,11 @@ from truckwx.services.deadline import Deadline
 
 UPSTREAM: Final = "routing"
 TRUCK_GROSS_KG: Final = round(TRUCK_GROSS_LB * KILOGRAMS_PER_POUND)  # 36,287 kg
-# Tractor with a 53 ft trailer: 72 ft overall, 8 ft 6 in wide, 13 ft 6 in high (metres).
+# Assumption (PRD A-20): a tractor with a 53 ft semitrailer, 72 ft x 8 ft 6 in x 13 ft 6 in.
+# Source: FHWA, Federal Size Regulations for Commercial Motor Vehicles (FHWA-HOP-04-022).
+# Width is the federal 102 in limit; height is the lowest common state limit (no federal
+# one); overall length has no federal limit, so 72 ft is our estimate for a sleeper tractor
+# plus the trailer. Each value errs towards the larger truck.
 VEHICLE_LENGTH_M: Final = 21.95
 VEHICLE_WIDTH_M: Final = 2.59
 VEHICLE_HEIGHT_M: Final = 4.11
