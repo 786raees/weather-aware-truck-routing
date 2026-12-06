@@ -1,8 +1,10 @@
 import gzip
 import json
 import logging
+import socket
 import threading
 import time
+from collections.abc import Callable
 from typing import Any
 
 import httpx
@@ -240,3 +242,64 @@ def test_each_attempt_is_cut_off_at_its_own_cap(
     assert raised is UpstreamTimeout  # two capped attempts, deadline not spent
     assert len(sleeps) == 1  # one retry
     assert 0.8 <= elapsed < 0.8 + MARGIN_S
+
+
+REAL_GETADDRINFO = socket.getaddrinfo
+UNREACHABLE = ["10.255.255.1", "10.255.255.2", "10.255.255.3"]  # private, nothing answers
+
+
+def resolving(monkeypatch: pytest.MonkeyPatch, name: str, lookup: Callable[[], list[str]]) -> None:
+    """Make `name` resolve to what `lookup` returns; other names resolve as usual."""
+
+    def getaddrinfo(host: str, port: int, *args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
+        if host != name:
+            return REAL_GETADDRINFO(host, port, *args, **kwargs)
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port)) for ip in lookup()]
+
+    monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
+
+
+def test_several_unreachable_addresses_share_one_attempt_cap(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    resolving(monkeypatch, "multi.test", lambda: UNREACHABLE)
+
+    raised, elapsed = timed("http://multi.test/x", Deadline(10.0), attempt_timeout_s=1.0)
+
+    # A timeout where packets to 10.x are dropped, refused at once where there is no route.
+    assert raised in (UpstreamTimeout, UpstreamUnavailable)
+    assert elapsed < 2 * 1.0 + MARGIN_S  # two attempts of 1 s, not 1 s per address
+
+
+def test_a_stalled_name_lookup_is_cut_off_at_the_attempt_cap(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    answer = threading.Event()
+
+    def stalled() -> list[str]:
+        answer.wait(30)  # a resolver that does not answer
+        return ["127.0.0.1"]
+
+    resolving(monkeypatch, "slowdns.test", stalled)
+    try:
+        raised, elapsed = timed("http://slowdns.test/x", Deadline(10.0), attempt_timeout_s=1.0)
+    finally:
+        answer.set()  # frees the lookup workers
+
+    assert raised is UpstreamTimeout
+    assert 2 * 1.0 <= elapsed < 2 * 1.0 + MARGIN_S
+
+
+def test_the_next_address_is_tried_when_one_refuses(monkeypatch: pytest.MonkeyPatch) -> None:
+    answer = (b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok", b" ")
+    with drip_server(*answer) as url:  # listens on 127.0.0.1 only: 127.0.0.2 refuses
+        resolving(monkeypatch, "two.test", lambda: ["127.0.0.2", "127.0.0.1"])
+        response = http.request(
+            http.make_client(),
+            "GET",
+            url.replace("127.0.0.1", "two.test"),
+            upstream="weather",
+            deadline=Deadline(10.0),
+        )
+
+    assert response.text == "ok"

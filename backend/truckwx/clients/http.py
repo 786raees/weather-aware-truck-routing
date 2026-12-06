@@ -4,16 +4,22 @@ Retries only a timeout, a 5xx, or a 429 whose `Retry-After` is at most 2 s, and 
 deadline leaves room for the wait (rule.md §8, ARCHITECTURE §2.3).
 
 httpx's timeouts are per network operation, so an upstream that drips a byte at a time (in
-the headers or the body) would restart the read timeout forever. Every connect, TLS
+the headers or the body) would restart the read timeout forever, and a connect gets the
+whole timeout once per address and none for the name lookup. Every lookup, connect, TLS
 handshake, read and write therefore goes through `_BoundedBackend`, which caps it to what is
-left of the attempt on the wall clock: a whole attempt ends within its budget (NFR-P6).
+left of the attempt on the wall clock: a whole attempt, from the name lookup to the last
+byte, ends within its budget (NFR-P6). A lookup the attempt gave up on keeps its worker
+thread until the resolver answers; at most `LOOKUP_WORKERS` such threads exist.
 """
 
+import ipaddress
 import math
 import random
+import socket
 import ssl
 import time
 from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
 from contextvars import ContextVar
 from typing import Any, Final
 
@@ -34,10 +40,13 @@ WRITE_TIMEOUT_S: Final = 5.0
 POOL_TIMEOUT_S: Final = 2.0
 BACKOFF_S: Final = 0.4
 MAX_RETRY_AFTER_S: Final = 2
+LOOKUP_WORKERS: Final = 4
 
 _sleep = time.sleep  # tests replace this so retries do not wait
 # Monotonic time by which the current attempt must end; per thread, as sync I/O runs there.
 _attempt_end: ContextVar[float] = ContextVar("attempt_end", default=math.inf)
+# getaddrinfo has no timeout of its own, so it runs here and the caller waits only its budget.
+_lookups = ThreadPoolExecutor(max_workers=LOOKUP_WORKERS, thread_name_prefix="dns-lookup")
 
 
 def _left(timeout: float | None, expired: type[Exception]) -> float:
@@ -74,6 +83,22 @@ class _BoundedStream(httpcore.NetworkStream):
         return self._stream.get_extra_info(info)
 
 
+def _addresses(host: str, port: int, timeout: float) -> list[str]:
+    """The IP addresses of `host`, looked up within `timeout`."""
+    try:
+        return [str(ipaddress.ip_address(host))]  # already an address: nothing to look up
+    except ValueError:
+        pass
+    lookup = _lookups.submit(socket.getaddrinfo, host, port, type=socket.SOCK_STREAM)
+    try:
+        found = lookup.result(timeout)
+    except TimeoutError:  # before OSError, which it subclasses
+        raise httpcore.ConnectTimeout(f"looking up {host} outlasted the attempt") from None
+    except OSError as exc:
+        raise httpcore.ConnectError(f"looking up {host} failed: {exc}") from exc
+    return list(dict.fromkeys(str(info[4][0]) for info in found))
+
+
 class _BoundedBackend(httpcore.NetworkBackend):
     def __init__(self) -> None:
         self._backend = httpcore.SyncBackend()
@@ -86,9 +111,21 @@ class _BoundedBackend(httpcore.NetworkBackend):
         local_address: str | None = None,
         socket_options: Iterable[Any] | None = None,
     ) -> httpcore.NetworkStream:
-        timeout = _left(timeout, httpcore.ConnectTimeout)
-        stream = self._backend.connect_tcp(host, port, timeout, local_address, socket_options)
-        return _BoundedStream(stream)
+        error: Exception = httpcore.ConnectError(f"{host} has no address")
+        for address in _addresses(host, port, _left(timeout, httpcore.ConnectTimeout)):
+            try:  # each address gets what is left, not a fresh timeout
+                stream = self._backend.connect_tcp(
+                    address,
+                    port,
+                    _left(timeout, httpcore.ConnectTimeout),
+                    local_address,
+                    socket_options,
+                )
+            except (httpcore.ConnectError, httpcore.ConnectTimeout) as exc:
+                error = exc
+            else:
+                return _BoundedStream(stream)
+        raise error
 
     def sleep(self, seconds: float) -> None:
         self._backend.sleep(seconds)
@@ -132,7 +169,7 @@ def request(
 ) -> httpx.Response:
     """Send with timeouts capped to the deadline; return any response below 500 except 429.
 
-    `attempt_timeout_s` caps each attempt as a whole (connect to last byte), so a caller
+    `attempt_timeout_s` caps each attempt as a whole (name lookup to last byte), so a caller
     with a short budget still gets its one retry. Raises the typed errors from
     `clients/errors.py`, or `SearchDeadlineExceeded` when the deadline is spent before or
     during the call.

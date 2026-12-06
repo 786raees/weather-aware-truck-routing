@@ -242,14 +242,16 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
 - **Concurrency and failures.** Chunks run on a 3-worker pool behind a 3-slot semaphore
   shared by every request in the process, below Open-Meteo's 5-concurrent limit. Each
   request has explicit timeouts (connect 5 s, read 15 s, both capped to what is left of
-  the 25 s search deadline; the whole attempt, from connecting to the last byte of the
-  body, must end in that time too, so an upstream that drips its headers or body a byte at
-  a time cannot hold a request open) and at most one retry, for a timeout, a 5xx, or a
-  429 whose `Retry-After` is at most 2 s. A chunk that still fails marks only its own points as
-  `Failure("forecast_unavailable")` (`"quota"` for a 429); those checkpoints become UNKNOWN
-  and the search still succeeds. The one exception is the 25 s search deadline: when it
-  runs out, before a call or while one is waiting, the whole request fails with
-  `SearchDeadlineExceeded` (a 504), even if the chunk's own error was a timeout.
+  the 25 s search deadline; the whole attempt, from the name lookup through every address
+  tried to the last byte of the body, must end in that time too, so a stalled resolver or
+  an upstream that drips its headers or body a byte at a time cannot hold a request open)
+  and at most one retry, for a timeout, a 5xx, or a 429 whose `Retry-After` is at most
+  2 s. A lookup given up on keeps one of 4 worker threads until the resolver answers. A
+  chunk that still fails marks only its own points as `Failure("forecast_unavailable")`
+  (`"quota"` for a 429); those checkpoints become UNKNOWN and the search still succeeds.
+  The one exception is the 25 s search deadline: when it runs out, before a call or while
+  one is waiting, the whole request fails with `SearchDeadlineExceeded` (a 504), even if
+  the chunk's own error was a timeout.
 - **Per instance (known limit).** The cache, quota counters and the 3 request slots live in
   process memory. Production runs on Vercel serverless functions, so each function instance
   has its own: a new instance starts with an empty cache, and with N warm instances the
@@ -303,10 +305,10 @@ The route math lives in `backend/truckwx/domain/` (`geometry.py`, `sampling.py`,
   query costs nothing; failures are not cached. An upstream 429 becomes our `503
   upstream_quota_exhausted` with `Retry-After`.
 - **Time budget.** A place search gets 10 s, not the 25 s search deadline, and each attempt
-  at most 8 s on the wall clock, connect to last byte: Geoapify's slowest measured answer, a bare street address ("1600
-  pennsylvania"), takes 6.6–7.6 s with any filter. A Geoapify that hangs answers `504
-  upstream_timeout` with `{"upstream": "geocoding"}` and "Place search is unavailable. Try
-  again." (FR-01) within those 10 s.
+  at most 8 s on the wall clock, from the name lookup to the last byte: Geoapify's slowest
+  measured answer, a bare street address ("1600 pennsylvania"), takes 6.6–7.6 s with any
+  filter. A Geoapify that hangs answers `504 upstream_timeout` with `{"upstream":
+  "geocoding"}` and "Place search is unavailable. Try again." (FR-01) within those 10 s.
 - **Attribution.** The free plan requires a visible "Powered by Geoapify" link where the
   results are shown, and the data needs "© OpenStreetMap contributors". The frontend shows
   both next to the place search (STORY-13).
