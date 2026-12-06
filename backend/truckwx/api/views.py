@@ -6,9 +6,11 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from truckwx import __version__
-from truckwx.api.serializers import PlacesQuery
-from truckwx.api.throttling import PlacesThrottle
+from truckwx.api.serializers import PlacesQuery, RoutesRequest
+from truckwx.api.throttling import PlacesThrottle, RoutesThrottle
+from truckwx.domain.thresholds import TRUCK_GROSS_LB
 from truckwx.services import places as places_service
+from truckwx.services import routes as routes_service
 from truckwx.services.deadline import PLACES_DEADLINE_S, Deadline
 
 
@@ -49,4 +51,23 @@ def places(request: Request) -> Response:
     query.is_valid(raise_exception=True)
     return Response(
         {"results": places_service.search(query.validated_data["q"], Deadline(PLACES_DEADLINE_S))}
+    )
+
+
+@api_view(["POST"])
+@throttle_classes([RoutesThrottle])
+def routes(request: Request) -> Response:
+    """Up to 3 distinct truck routes, A/B/C by travel time (ARCHITECTURE §3.3). Never cached."""
+    query = RoutesRequest(data=request.data)
+    query.is_valid(raise_exception=True)
+    origin, destination = query.validated_data["origin"], query.validated_data["destination"]
+    body = routes_service.find_routes(
+        (origin["lon"], origin["lat"]), (destination["lon"], destination["lat"]), Deadline()
+    )
+    return Response(
+        {
+            **body,
+            "profile": {"mode": "truck", "gross_weight_lb": TRUCK_GROSS_LB},
+            "attribution": routes_service.ATTRIBUTION,
+        }
     )
