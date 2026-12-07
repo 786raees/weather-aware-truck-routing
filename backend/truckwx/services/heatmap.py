@@ -241,11 +241,13 @@ def build(
     for step in LATTICE_STEPS:  # pragma: no branch - the last step ends the loop
         nodes = corridor_nodes(area, step)
         positions = [node_position(i, j, step) for i, j in nodes]
-        missing = unfetched(positions)
-        # Read after this step's geometry, the slow part of planning. Each chunk's
-        # reservation counts the room again, live (weather.get_series).
-        held_back = len(unfetched(checkpoints))
-        room = quota.room(threshold, held_back)
+        # Read after this step's geometry, the slow part of planning, as one snapshot under
+        # the quota lock, so nodes another request put in flight are not counted both as
+        # missing and as spent. Each chunk's reservation counts the room again, live.
+        with quota.lock:
+            missing = unfetched(positions)
+            held_back = len(unfetched(checkpoints))
+            room = quota.room(threshold, held_back)
         if len(nodes) <= HEATMAP_MAX_NODES and len(missing) <= min(room.values()):
             break
     # A minute with no room still serves a partial map when any node is cached or in flight.
