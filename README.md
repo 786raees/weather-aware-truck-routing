@@ -8,10 +8,11 @@ site on one origin.
 Live: **https://truckwx.vercel.app** (health: `/api/v1/health`).
 
 Status: the deploy skeleton is live (STORY-02): the SPA shell and `/api/v1/health` run on
-Vercel, and the risk domain is built (STORY-03, STORY-04). Search, map and heatmap are not
-built yet. The architecture summary, external APIs and the rest of the rules are added by
-the stories that build them. Design details: [ARCHITECTURE.md](ARCHITECTURE.md);
-requirements: [PRD.md](PRD.md); project rules: [rule.md](rule.md).
+Vercel, and the risk domain is built (STORY-03, STORY-04). The heatmap layer runs on a dev
+harness (STORY-11); the search page and its map are not built yet. The architecture
+summary, external APIs and the rest of the rules are added by the stories that build them.
+Design details: [ARCHITECTURE.md](ARCHITECTURE.md); requirements: [PRD.md](PRD.md); project
+rules: [rule.md](rule.md).
 
 ## Quick start
 
@@ -147,7 +148,8 @@ npm run lint
 npm run format:check
 npm test
 npm run build && npm run check:bundle   # initial JS + CSS <= 250 KB gzip
-npm run e2e                   # Playwright smoke test (run `npx playwright install chromium` once)
+npm run e2e                   # Playwright smoke + heatmap specs (`npx playwright install chromium`)
+npm run perf:slider           # heatmap long tasks in headed Chrome (see "Heatmap layer")
 ```
 
 ## Risk rules
@@ -734,6 +736,75 @@ request (FR-19, FR-20, ARCHITECTURE §3.5 and §4).
   1.6 s); another keeps classifying and encoding 260 nodes × 49 hours × 4 layers of
   distinct weather under 300 ms. `/heatmap` sends `Server-Timing`.
 
+## Heatmap layer (frontend)
+
+`frontend/src/map/` draws the `/heatmap` response as one MapLibre custom WebGL2 layer
+(ARCHITECTURE §4.4, ADR-06). Scrubbing the hour changes one uniform; nothing is fetched,
+decoded, uploaded or re-created.
+
+- **Worker decode.** `heatmap.worker.ts` decodes the base64 arrays, packs the levels into a
+  `rows × cols × 49` `RGBA8UI` texture array (R overall, G wind, B rain, A snow; 255 = no
+  node), triangulates the corridor `MultiPolygon` with its holes (earcut, Web Mercator) and
+  transfers the buffers back. The main thread only uploads them, once per response.
+- **Shader.** The fragment shader finds the 4 lattice nodes around each pixel and blends
+  their palette colours with smoothstep weights, so the field is smooth at any zoom while a
+  colour always comes from a real level, never an interpolated one. Nodes outside the
+  corridor are left out; UNKNOWN nodes (level 5) draw a diagonal hatch in the `unknown`
+  token, never the Low colour. Any lattice step (0.5°, 1.0°, 2.0°) renders the same way:
+  the step is a uniform. The palette is a 6 × 1 texture built from `tokens.risk`.
+- **Hour change.** `setHour` cross-fades from the previous hour in 150 ms (`uMix`), and is
+  instant under `prefers-reduced-motion: reduce`. `setVariable`, `setVisible` and
+  `setOpacity` are uniform changes too.
+- **Order.** The field sits above every basemap fill and road and below the basemap's
+  place labels, so town names stay readable; route lines go above it (STORY-15).
+- **MapLibre** (pinned) and its worker load lazily on first map use, so they stay out of
+  the initial bundle. `basemap.ts` turns positron's solid "dashed" lines (`[2, 0]`) into
+  plain lines: MapLibre otherwise compiles its dash shader on the first frame at zoom 6, a
+  60–75 ms main-thread task.
+- **Hover.** `sampleHeatmap()` (pure TS, `lattice.ts`) returns the nearest node's level and
+  raw values for an hour and layer, or `null` off the corridor.
+
+### Dev harness (`/__dev/heatmap/`)
+
+A separate Vite entry that `npm run build` leaves out. It shows a fixture's heatmap with a
+plain hour slider, Play (2 h/s), a variable select, a visibility toggle and a hover
+readout; `?fixture=<name>` picks one of `src/test/fixtures/api/*.json`.
+
+```bash
+cd frontend
+npm run dev                   # http://localhost:5173/__dev/heatmap/
+npm run build:harness         # dist-harness/, served by `npm run preview -- --mode harness`
+```
+
+The Playwright specs in `e2e/heatmap.spec.ts` run against it: corridor clipping, layer
+order, the hatch over UNKNOWN nodes (screenshot pixel readback), the 2.0° step, no request
+or layer change while scrubbing, and reduced motion. Headless Chrome renders with
+SwiftShader there, and the specs ignore only its "GPU stall due to ReadPixels" driver
+notice.
+
+### `npm run perf:slider`
+
+```bash
+cd frontend
+npm run perf:slider                         # builds the harness, then measures
+npm run perf:slider -- --no-build           # reuse dist-harness/
+npm run perf:slider -- --blank-basemap      # heatmap only, no basemap tiles
+PERF_CHANNEL=msedge npm run perf:slider     # another installed browser (default: chrome)
+```
+
+It serves the harness, opens it in headed Chrome at 1440 × 900 and records every
+main-thread task over 50 ms (`PerformanceObserver`) and the frame gaps while it:
+
+1. drags the hour 0 → 48 → 0, plays at 2 h/s for 6 s, then pans and zooms;
+2. loads a synthetic 450-node heatmap (worker decode, upload, first frame);
+3. drags the hour 0 → 48 → 0 over that heatmap.
+
+It writes a Chrome trace (`perf-results/slider-trace.json`, open it in DevTools →
+Performance) and `perf-results/summary.json`, and exits 1 on any long task.
+Result on the reference laptop (Intel iGPU, Chrome 158, 2026-12-07): no long task in any
+phase; 1,305 frames in phase 1 at a median 57 fps (p95 frame gap 18.1 ms), where an idle
+page also runs at 56–57 fps on this display.
+
 ## Decisions
 
 - **Repository layout** (rule.md §4): `backend/` (Django + DRF API), `frontend/` (React +
@@ -757,3 +828,8 @@ request (FR-19, FR-20, ARCHITECTURE §3.5 and §4).
 - **TypeScript 6.0, not 7:** typescript-eslint supports TypeScript below 6.1 only.
 - **Health `version`:** the backend package version (`truckwx.__version__`), so no extra
   environment variable is needed.
+- **Heatmap as a custom WebGL2 layer** (ADR-06): one texture upload per response and one
+  uniform per hour keep scrubbing free of main-thread work. deck.gl was rejected for its
+  bundle size and per-tick layer descriptors, MapLibre's `heatmap` layer for its density
+  semantics (it sums points; risk levels must not add up), and GeoJSON cells because every
+  tick would re-layout them.
