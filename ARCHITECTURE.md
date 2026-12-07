@@ -826,6 +826,8 @@ The largest response (N = 400, the cap) is ≈ 200 KB gzip. Both are under NFR-P
    through a ref, not React state.
 7. **Draw order:** the layer is inserted `beforeId` the first route layer, so it sits above
    the basemap and below routes and markers (PRD §4.3).
+   STORY-15: add the route line layers `beforeId` the basemap's first symbol layer
+   (`firstSymbolLayer`, as the dev harness does), so place names stay above the routes.
 
 **Why this holds 60 fps:**
 - A tick does under 0.1 ms of JS.
