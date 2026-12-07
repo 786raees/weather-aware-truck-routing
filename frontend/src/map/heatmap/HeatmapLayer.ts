@@ -201,9 +201,11 @@ export class HeatmapLayer implements CustomLayerInterface {
   /**
    * Shows hour `hour` (0 = departure). A single step (a key, Play) cross-fades; an hour that
    * arrives within a fade of the last one (a slider drag) switches at once, so the field
-   * tracks the thumb. Reduced motion always switches at once.
+   * tracks the thumb. Reduced motion always switches at once. An hour that is not a finite
+   * number (NaN, ±Infinity) is ignored.
    */
   setHour(hour: number): void {
+    if (!Number.isFinite(hour)) return;
     const last = (this.data?.hourCount ?? Number.POSITIVE_INFINITY) - 1;
     const next = Math.max(0, Math.min(Math.round(hour), last));
     if (next === this.hour) return;

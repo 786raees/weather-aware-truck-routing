@@ -131,6 +131,16 @@ describe('hour changes', () => {
     layer.render(gl, args);
     expect(uniform('uHour')).toEqual([48, 0, 3]);
   });
+
+  test('ignore an hour that is not a finite number', () => {
+    const { layer, gl, uniform } = setup();
+    layer.setHour(7);
+    map.triggerRepaint.mockClear();
+    for (const hour of [NaN, Infinity, -Infinity]) layer.setHour(hour);
+    expect(map.triggerRepaint).not.toHaveBeenCalled();
+    layer.render(gl, args);
+    expect(uniform('uHour')).toEqual([7]);
+  });
 });
 
 describe('other setters', () => {
