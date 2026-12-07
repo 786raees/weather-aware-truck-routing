@@ -41,6 +41,9 @@ export class MapController {
       renderWorldCopies: false,
       // Labels appear at once instead of fading in over many extra frames.
       fadeDuration: 0,
+      // The basemap only ever arrives through muteBasemap, whose output the unit tests pin;
+      // re-validating its ~55 layers on every load is about 40 ms of main thread.
+      validateStyle: false,
       locale: { 'Map.Title': 'Map. Arrow keys pan, plus and minus zoom.' },
     });
     // The camera centres on the part of the map an overlay panel leaves free.
