@@ -188,12 +188,18 @@ export class HarnessSession {
     this.writeHover();
   }
 
+  /** Keeps the corridor clear of the panel where it floats over the map (≥ 768 px). */
   private fitPadding(): { top: number; right: number; bottom: number; left: number } {
+    const pad = { top: FIT_PADDING_PX, right: FIT_PADDING_PX, bottom: FIT_PADDING_PX };
     const map = this.controller?.map.getContainer().getBoundingClientRect();
     const panel = this.view.panel.getBoundingClientRect();
-    const floats = map !== undefined && panel.top < map.bottom && panel.right < map.right;
-    const left = floats ? panel.right - map.left + FIT_PADDING_PX : FIT_PADDING_PX;
-    return { top: FIT_PADDING_PX, right: FIT_PADDING_PX, bottom: FIT_PADDING_PX, left };
+    // Below 768 px the panel sits under the map, not over it.
+    if (!map || panel.top >= map.bottom || panel.right >= map.right)
+      return { ...pad, left: FIT_PADDING_PX };
+    // Wider than half the map (768 portrait), it covers the bottom; otherwise the left.
+    if (panel.width > map.width / 2)
+      return { ...pad, bottom: map.bottom - panel.top + FIT_PADDING_PX, left: FIT_PADDING_PX };
+    return { ...pad, left: panel.right - map.left + FIT_PADDING_PX };
   }
 
   private hoverAt(lngLat: LngLat | null): void {

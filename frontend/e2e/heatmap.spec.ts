@@ -33,7 +33,10 @@ const STEP = 0.5; // the reference fixture's lattice step, degrees
 
 const reference = JSON.parse(
   readFileSync(new URL('../src/test/fixtures/api/reference.json', import.meta.url), 'utf8'),
-) as { routes: { routes: { coordinates: [number, number][] }[] } };
+) as {
+  routes: { routes: { coordinates: [number, number][] }[] };
+  heatmap: { corridor: { coordinates: [number, number][][][] } };
+};
 const routeA = reference.routes.routes[0]?.coordinates ?? [];
 const [routeLon = 0, routeLat = 0] = routeA[Math.floor(routeA.length / 2)] ?? [];
 const ON_ROUTE = { lon: routeLon, lat: routeLat };
@@ -260,6 +263,25 @@ test.describe('heatmap harness', () => {
     );
     for (const pixel of pixels) expect(distance(pixel, overBackground('low'))).toBeGreaterThan(FAR);
     expect(pixels.some((p) => distance(p, overBackground('unknown')) < 2 * NEAR)).toBe(true);
+  });
+
+  test('at 768 portrait the camera fits the corridor above the panel, across the map', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await openHarness(page);
+    const points = reference.heatmap.corridor.coordinates.flatMap((polygon) => polygon[0] ?? []);
+    const lons = points.map(([lon]) => lon);
+    const lats = points.map(([, lat]) => lat);
+    const [south, north] = [Math.min(...lats), Math.max(...lats)];
+    const [west, east] = [Math.min(...lons), Math.max(...lons)];
+    const bottomLeft = await project(page, { lon: west, lat: south });
+    const topRight = await project(page, { lon: east, lat: north });
+    const panel = await page.getByRole('region', { name: /Heatmap harness/ }).boundingBox();
+    if (!panel) throw new Error('no panel');
+    expect(bottomLeft.y).toBeLessThan(panel.y); // the whole corridor is above the panel
+    expect(topRight.y).toBeGreaterThan(0);
+    expect(topRight.x - bottomLeft.x).toBeGreaterThan(768 / 2); // not squeezed into a column
   });
 
   test('renders the 2.0° lattice of a long trip', async ({ page }) => {
