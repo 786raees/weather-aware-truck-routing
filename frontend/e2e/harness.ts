@@ -63,13 +63,31 @@ export function overBackground(level: keyof typeof mapTokens.heatOpacity, alphaS
 export const distance = (a: Rgb, b: Rgb): number =>
   Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
+/** The first colour in a computed CSS value: `rgb(…)`/`rgba(…)` or `color(srgb …)`. */
+export function parseColour(css: string): Rgb {
+  const srgb = /color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)/.exec(css);
+  if (srgb) return [1, 2, 3].map((k) => Number(srgb[k]) * 255) as unknown as Rgb;
+  const rgbMatch = /rgba?\((\d+(?:\.\d+)?), (\d+(?:\.\d+)?), (\d+(?:\.\d+)?)/.exec(css);
+  if (rgbMatch) return [1, 2, 3].map((k) => Number(rgbMatch[k])) as unknown as Rgb;
+  throw new Error(`no colour in ${css}`);
+}
+
+const linear = (v: number): number => {
+  const s = v / 255;
+  return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+};
+
+/** WCAG contrast ratio of two colours. */
+export function contrastRatio(a: Rgb, b: Rgb): number {
+  const luminance = (c: Rgb) =>
+    0.2126 * linear(c[0]) + 0.7152 * linear(c[1]) + 0.0722 * linear(c[2]);
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
+}
+
 /** sRGB to CIELAB (D65). */
 function lab(c: Rgb): [number, number, number] {
-  const lin = (v: number) => {
-    const s = v / 255;
-    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  };
-  const [r, g, b] = [lin(c[0]), lin(c[1]), lin(c[2])];
+  const [r, g, b] = [linear(c[0]), linear(c[1]), linear(c[2])];
   const f = (t: number) => (t > 216 / 24389 ? Math.cbrt(t) : (841 / 108) * t + 4 / 29);
   const fx = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047);
   const fy = f(0.2126 * r + 0.7152 * g + 0.0722 * b);

@@ -7,6 +7,7 @@ import {
   BLANK_STYLE,
   cellCentre,
   centreOn,
+  contrastRatio,
   deltaE,
   distance,
   distanceToMix,
@@ -15,6 +16,7 @@ import {
   isHeadlessReadbackNotice,
   openHarness,
   overBackground,
+  parseColour,
   pixelAt,
   project,
   ROUTE_LINE,
@@ -395,6 +397,21 @@ test.describe('heatmap harness', () => {
     await openHarness(page);
     const panel = await page.getByRole('region', { name: /Heatmap harness/ }).boundingBox();
     expect(panel?.width).toBe(416);
+  });
+
+  test('the select and button edges keep 3:1 against the panel and their fill', async ({
+    page,
+  }) => {
+    await openHarness(page);
+    for (const control of [
+      page.getByLabel('Variable'),
+      page.getByRole('button', { name: 'Play' }),
+    ]) {
+      const edge = parseColour(await control.evaluate((el) => getComputedStyle(el).boxShadow));
+      // WCAG 1.4.11: against the panel outside the edge and the control's fill inside it.
+      expect(contrastRatio(edge, rgb(tokens.color.surface))).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(edge, rgb(tokens.color.bg))).toBeGreaterThanOrEqual(3);
+    }
   });
 
   test('the Show heatmap checkbox takes clicks across a 44 px square around it', async ({

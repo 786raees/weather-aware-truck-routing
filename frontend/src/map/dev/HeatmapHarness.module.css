@@ -8,6 +8,10 @@
 .root {
   /* The 44 px touch target (ARCHITECTURE §5.5), built from the spacing tokens. */
   --target: calc(var(--space-8) + var(--space-3));
+  /* Form-control edges at 3:1 or more on the surface and the background (WCAG 1.4.11); the
+     border token is a divider colour (1.3:1). Mixed from tokens until STORY-12's palette
+     has a control-edge token. */
+  --control-edge: color-mix(in srgb, var(--color-text-muted) 75%, var(--color-surface));
   position: fixed;
   inset: 0;
   display: grid;
@@ -155,7 +159,7 @@
   background: var(--color-bg);
   border: 0;
   border-radius: var(--radius-md);
-  box-shadow: inset 0 0 0 calc(var(--space-1) / 4) var(--color-border);
+  box-shadow: inset 0 0 0 calc(var(--space-1) / 4) var(--control-edge);
 }
 
 .button {
