@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest';
-import { BasemapError } from './MapController';
+import { expect, test, vi } from 'vitest';
+import { BasemapError, collapseAttributionAfter } from './MapController';
 
 const STYLE = 'https://tiles.openfreemap.org/styles/positron';
 
@@ -18,4 +18,21 @@ test('a basemap that never answered names the style host', () => {
       'The basemap did not load (no response from tiles.openfreemap.org). Check the connection, then retry.',
     );
   }
+});
+
+test('a compact attribution folds after the delay; a wide one is left alone', () => {
+  vi.useFakeTimers();
+  const container = document.createElement('div');
+  container.innerHTML =
+    '<details class="maplibregl-ctrl-attrib maplibregl-compact maplibregl-compact-show" open></details>' +
+    '<details class="maplibregl-ctrl-attrib" open></details>';
+  const [compact, wide] = container.querySelectorAll('details');
+  collapseAttributionAfter(container, 5000);
+  vi.advanceTimersByTime(4999);
+  expect(compact?.className).toContain('maplibregl-compact-show');
+  vi.advanceTimersByTime(1);
+  expect(compact?.className).toBe('maplibregl-ctrl-attrib maplibregl-compact');
+  expect(wide?.className).toBe('maplibregl-ctrl-attrib');
+  expect(wide?.open).toBe(true);
+  vi.useRealTimers();
 });

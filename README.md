@@ -799,7 +799,11 @@ fixture with a storm band moving east 0.2° an hour from 106°W (No Travel wind 
 at +7 h, over Oklahoma City at +42 h), made in the page so the slider and the cross-fade
 have weather to show. The panel comes before the map in the tab order. `/__dev/heatmap`
 without the slash redirects there (dev server and harness preview). If the basemap style
-does not load (an HTTP error, offline), the page says so and offers Retry.
+does not load (an HTTP error, offline), the page says so and offers Retry. On a map 640 px
+wide or less MapLibre's credit is compact: it shows on load and folds to its (i) button
+after five seconds (`mapTokens.attributionCollapseMs`, as the OSMF attribution guidelines
+allow) or on the first drag. Where the panel sits under the map, the camera fit keeps the
+corridor clear of that credit.
 
 ```bash
 cd frontend
@@ -812,10 +816,11 @@ order, the hatch over UNKNOWN nodes (screenshot pixel readback), the centre half
 node's cell within ΔE 5 of High, the blend band between a No Travel and a Low node (a mix
 of their colours, never an averaged level), the 2.0° step, no request or layer change
 while scrubbing, each variable's own layer at the snow node at +6 h, the moving storm, the
-camera fit at 768 × 1024, the tab order, the canvas focus ring and the checkbox's 44 px
-target, a basemap style that answers 500 or is unreachable (the alert, then Retry), the
-path without its slash, and reduced motion. Headless Chrome renders with SwiftShader
-there, and the specs ignore only its "GPU stall due to ReadPixels" driver notice.
+camera fit at 768 × 1024, the fit above the credit on a phone and its fold, the tab order,
+the canvas focus ring and the checkbox's 44 px target, a basemap style that answers 500 or
+is unreachable (the alert, then Retry), the path without its slash, and reduced motion.
+Headless Chrome renders with SwiftShader there, and the specs ignore only its "GPU stall
+due to ReadPixels" driver notice.
 
 ### `npm run perf:slider`
 

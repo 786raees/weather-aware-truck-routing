@@ -8,6 +8,7 @@ import { HeatmapDecoder } from './heatmap/decoder';
 import { HeatmapLayer } from './heatmap/HeatmapLayer';
 import type { DecodedHeatmap, HeatmapInput } from './heatmap/types';
 import { loadMapLibre } from './loadMapLibre';
+import { mapTokens } from './mapTokens';
 
 /** OpenFreeMap positron unless `VITE_MAP_STYLE_URL` names another style (risk R4). */
 export const MAP_STYLE_URL =
@@ -36,6 +37,19 @@ export class BasemapError extends Error {
   }
 }
 
+/**
+ * Folds a narrow map's attribution to its (i) button after `ms`, as MapLibre itself does on
+ * the first drag; a wide map's credit is not compact and stays as it is. The button still
+ * opens it (OSMF attribution guidelines).
+ */
+export function collapseAttributionAfter(container: HTMLElement, ms: number): void {
+  setTimeout(() => {
+    container
+      .querySelector('.maplibregl-compact-show')
+      ?.classList.remove('maplibregl-compact-show');
+  }, ms);
+}
+
 const LOWER_48: LngLatBoundsLike = [
   [-125, 24],
   [-66.5, 49.5],
@@ -56,6 +70,7 @@ export class MapController {
     this.map = map;
     // Below the place labels; route lines added before the same layer later sit above it.
     map.addLayer(this.heat, firstSymbolLayer(map));
+    collapseAttributionAfter(map.getContainer(), mapTokens.attributionCollapseMs);
   }
 
   /**

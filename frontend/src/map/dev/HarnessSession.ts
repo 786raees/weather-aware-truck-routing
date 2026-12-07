@@ -177,14 +177,23 @@ export class HarnessSession {
     this.writeHover();
   }
 
-  /** Keeps the corridor clear of the panel where it floats over the map (≥ 768 px). */
+  /** Keeps the corridor clear of the panel where it floats over the map (≥ 768 px), and of
+   * the attribution where the panel is stacked under the map. */
   private fitPadding(): { top: number; right: number; bottom: number; left: number } {
     const gap = mapTokens.fitPaddingPx;
     const pad = { top: gap, right: gap, bottom: gap };
-    const map = this.controller?.map.getContainer().getBoundingClientRect();
+    const container = this.controller?.map.getContainer();
+    const map = container?.getBoundingClientRect();
     const panel = this.view.panel.getBoundingClientRect();
-    // Below 768 px the panel sits under the map, not over it.
-    if (!map || panel.top >= map.bottom || panel.right >= map.right) return { ...pad, left: gap };
+    if (!map) return { ...pad, left: gap };
+    // Below 768 px the panel sits under the map, not over it; the credit in the map's
+    // bottom-right corner (two lines on a phone) is then all that covers its lower edge.
+    if (panel.top >= map.bottom || panel.right >= map.right) {
+      const corner = container?.querySelector('.maplibregl-ctrl-bottom-right');
+      const credit = corner?.getBoundingClientRect();
+      const bottom = credit?.height ? map.bottom - credit.top + gap : gap;
+      return { ...pad, bottom, left: gap };
+    }
     // Wider than half the map (768 portrait), it covers the bottom; otherwise the left.
     if (panel.width > map.width / 2)
       return { ...pad, bottom: map.bottom - panel.top + gap, left: gap };

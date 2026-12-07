@@ -365,6 +365,44 @@ test.describe('heatmap harness', () => {
     expect(pixels.some((p) => distance(p, overBackground('unknown')) < 2 * NEAR)).toBe(true);
   });
 
+  test('on a phone the corridor fits above the credit, which folds to its (i) button', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    // OpenFreeMap's own credit, so the control wraps to two lines as it does on positron.
+    const credit =
+      '<a href="https://openfreemap.org">OpenFreeMap</a> <a href="https://www.openmaptiles.org/">&copy; OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+    const empty = { type: 'FeatureCollection', features: [] };
+    await page.route('https://tiles.openfreemap.org/**', (route) =>
+      route.fulfill({
+        json: {
+          ...BLANK_STYLE,
+          sources: { credit: { type: 'geojson', data: empty, attribution: credit } },
+          // MapLibre credits only the sources a layer draws.
+          layers: [...BLANK_STYLE.layers, { id: 'credit', type: 'circle', source: 'credit' }],
+        },
+      }),
+    );
+    await page.goto(`${HARNESS_URL}?fixture=reference`);
+    await page.waitForFunction(() => window.__heatmapHarness !== undefined);
+    await settle(page);
+    const attribution = page.locator('.maplibregl-ctrl-attrib');
+    const box = await attribution.boundingBox();
+    if (!box) throw new Error('no attribution');
+    expect(box.height).toBeGreaterThan(30); // still open: the fit made room for two lines
+    const points = reference.heatmap.corridor.coordinates.flatMap((polygon) => polygon[0] ?? []);
+    const south = Math.min(...points.map(([, lat]) => lat));
+    const west = Math.min(...points.map(([lon]) => lon));
+    expect((await project(page, { lon: west, lat: south })).y).toBeLessThan(box.y);
+    // Folded after the OSMF's five seconds; the (i) button opens it again.
+    await expect(attribution).not.toHaveClass(/maplibregl-compact-show/, {
+      timeout: mapTokens.attributionCollapseMs + 5000,
+    });
+    expect((await attribution.boundingBox())?.height).toBeLessThan(30);
+    await page.getByTitle('Toggle attribution').click();
+    await expect(attribution).toHaveClass(/maplibregl-compact-show/);
+  });
+
   test('at 768 portrait the camera fits the corridor above the panel, across the map', async ({
     page,
   }) => {
