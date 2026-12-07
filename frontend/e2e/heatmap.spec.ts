@@ -18,6 +18,7 @@ import {
   pixelAt,
   project,
   ROUTE_LINE,
+  type Rgb,
   screenshotPixels,
   setHourInput,
   settle,
@@ -25,6 +26,7 @@ import {
 
 // Scenario nodes of the reference fixture (backend tests/api/scenarios.py).
 const GUSTY = { lat: 35.5, lon: -101.5 }; // No Travel overall and wind at every hour
+const LOW_WEST = { lat: 35.5, lon: -102.0 }; // GUSTY's west neighbour: Low on every layer
 const SNOW = { lat: 36.5, lon: -102.0 }; // Low at +0 h; snow High from +6 h to +17 h
 const GAP = { lat: 37.0, lon: -102.5 }; // no forecast: UNKNOWN at every hour
 const OUTSIDE = { lat: 32.5, lon: -105.5 }; // south-west lattice cell, outside the corridor
@@ -238,6 +240,47 @@ test.describe('heatmap harness', () => {
       const pixels = await screenshotPixels(page, await cellCentre(page, node, STEP));
       const worst = Math.max(...pixels.map((p) => deltaE(p, high)));
       expect(worst, `${node.lat}, ${node.lon}`).toBeLessThan(5);
+    }
+  });
+
+  test('between No Travel and Low nodes the band blends their colours, never their levels', async ({
+    page,
+  }) => {
+    await openHarness(page);
+    await hideRoutes(page);
+    await centreOn(page, { lat: GUSTY.lat, lon: (GUSTY.lon + LOW_WEST.lon) / 2 }, 7.5);
+    // Points across the band, in cells west of the No Travel node; the midline is at 0.5.
+    const half = mapTokens.heatBlendHalfWidth;
+    const targets = [0.5 - half / 2, 0.5, 0.5 + half / 2].map((cells) => GUSTY.lon - cells * STEP);
+    // Each target's whole device pixel, and the longitude at that pixel's centre.
+    const samples = await page.evaluate(
+      ({ lat, lons }) => {
+        const map = window.__heatmapHarness?.controller.map;
+        if (!map) throw new Error('harness not ready');
+        const box = map.getContainer().getBoundingClientRect();
+        return lons.map((lon) => {
+          const p = map.project([lon, lat]);
+          const [x, y] = [Math.round(box.left + p.x), Math.round(box.top + p.y)];
+          return { x, y, lon: map.unproject([x + 0.5 - box.left, y + 0.5 - box.top]).lng };
+        });
+      },
+      { lat: GUSTY.lat, lons: targets },
+    );
+    const pixels = await screenshotPixels(page, samples);
+    const [noTravel, low] = [overBackground('noTravel'), overBackground('low')];
+    for (const [k, { lon }] of samples.entries()) {
+      const cells = (GUSTY.lon - lon) / STEP;
+      const t = Math.min(1, Math.max(0, (cells - (0.5 - half)) / (2 * half)));
+      const w = t * t * (3 - 2 * t); // the shader's smoothstep: the Low node's weight
+      // Premultiplied colours drawn over the ground mix linearly: a point on the line between
+      // the two levels' colours. Averaging the levels (4 and 0) would draw Severe, High or
+      // Moderate here instead.
+      const mix = [0, 1, 2].map((c) => (noTravel[c] ?? 0) * (1 - w) + (low[c] ?? 0) * w);
+      const pixel = pixels[k] ?? BACKGROUND;
+      const label = `${cells.toFixed(3)} cells west, Low weight ${w.toFixed(2)}`;
+      expect(distance(pixel, mix as unknown as Rgb), label).toBeLessThan(NEAR);
+      expect(distance(pixel, overBackground('high')), label).toBeGreaterThan(FAR);
+      expect(distance(pixel, overBackground('moderate')), label).toBeGreaterThan(FAR);
     }
   });
 
