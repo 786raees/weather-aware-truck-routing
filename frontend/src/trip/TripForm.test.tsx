@@ -82,9 +82,9 @@ async function pick(
 ) {
   await user.clear(field);
   await user.keyboard(text);
-  await screen.findByRole('option', { name: option });
-  const options = screen.getAllByRole('option').map((item) => item.getAttribute('aria-label'));
-  for (let i = 0; i <= options.indexOf(option); i += 1) {
+  const target = await screen.findByRole('option', { name: option });
+  const index = screen.getAllByRole('option').indexOf(target);
+  for (let i = 0; i <= index; i += 1) {
     await user.keyboard('{ArrowDown}');
   }
   await user.keyboard('{Enter}');
@@ -233,6 +233,54 @@ describe('place comboboxes', () => {
     expect(await screen.findByRole('option', { name: 'Dallas, TX' })).toBeInTheDocument();
     expect(form().queryByText(message)).not.toBeInTheDocument();
     expect(origin()).toHaveValue('dall');
+  });
+
+  test('a retry that finds nothing opens the list on "No US places match."', async () => {
+    let down = true;
+    server.use(
+      http.get(PLACES_URL, () =>
+        down
+          ? HttpResponse.json(
+              { error: { code: 'upstream_unavailable', message: 'x' } },
+              { status: 503 },
+            )
+          : HttpResponse.json({ results: [] }),
+      ),
+    );
+    const { user } = setup();
+    await user.type(origin(), 'zzzz');
+    expect(await form().findByText('Place search is unavailable. Try again.')).toBeInTheDocument();
+    down = false;
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('No US places match.')).toBeInTheDocument();
+    expect(origin()).toHaveAttribute('aria-expanded', 'true');
+    expect(form().queryByText('Place search is unavailable. Try again.')).not.toBeInTheDocument();
+  });
+
+  test('a retry that fails again keeps the message and does not open the list later', async () => {
+    let calls = 0;
+    server.use(
+      http.get(PLACES_URL, () => {
+        calls += 1;
+        return calls < 3
+          ? HttpResponse.json(
+              { error: { code: 'upstream_unavailable', message: 'x' } },
+              { status: 503 },
+            )
+          : HttpResponse.json({ results: [] });
+      }),
+    );
+    const { user } = setup();
+    await user.type(origin(), 'zzzz');
+    const message = 'Place search is unavailable. Try again.';
+    expect(await form().findByText(message)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+    expect(form().getByText(message)).toBeInTheDocument();
+    expect(origin()).toHaveAttribute('aria-expanded', 'false');
+    await user.keyboard('{Escape}');
+    await user.type(origin(), 'z'); // a fresh search succeeds: the list opens as typed, once
+    expect(await screen.findByText('No US places match.')).toBeInTheDocument();
   });
 
   test('swap exchanges origin and destination', async () => {

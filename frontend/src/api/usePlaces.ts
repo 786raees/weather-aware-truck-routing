@@ -49,6 +49,7 @@ export function usePlaces(text: string, enabled: boolean) {
   // "dal" then "d": the debounced query is still "dal" for 250 ms; its answer is not shown.
   const results: readonly Place[] =
     status === 'short' ? [] : (result.data?.results.slice(0, MAX_SUGGESTIONS) ?? []);
-
-  return { results, status, retry: () => void result.refetch() };
+  // Resolves to whether the search answered this time.
+  const retry = () => result.refetch().then((answer) => answer.isSuccess);
+  return { results, status, retry };
 }

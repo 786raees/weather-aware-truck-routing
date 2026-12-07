@@ -36,7 +36,7 @@ async function invalidForm(page: Page) {
   const form = page.getByRole('form', { name: 'Trip' });
   await expect(form.getByText('Enter whole pounds from 0 to 80,000 lb.')).toBeVisible();
   await expect(submit(page)).toHaveAttribute('aria-disabled', 'true');
-  await expect(form.getByText('Choose a destination from the list')).toBeVisible();
+  await expect(form.getByText('Choose a destination from the list.')).toBeVisible();
 }
 
 for (const viewport of [
@@ -49,6 +49,45 @@ for (const viewport of [
     await openApp(page);
     await invalidForm(page);
     expect(await axeViolations(page)).toEqual([]);
+  });
+}
+
+for (const viewport of [
+  { width: 1440, height: 900 },
+  { width: 360, height: 800 },
+]) {
+  test(`the open suggestion list has no axe violations at ${viewport.width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await stubPlaces(page);
+    await openApp(page);
+    await origin(page).fill('dall');
+    await expect(page.getByRole('option', { name: 'Dallas, TX' })).toBeVisible();
+    // While its list is open, React Aria hides the page outside the combobox from screen
+    // readers (aria-hidden), so they stay in the field and its list. axe then reports three
+    // consequences, none a WCAG failure: the page's controls are still focusable under
+    // aria-hidden (aria-hidden-focus), the h1 is hidden (page-has-heading-one, best practice)
+    // and the list, portalled to <body>, is outside a landmark (region, best practice). Tab
+    // closes the list and un-hides the page before focus moves, so no one reaches a hidden
+    // control (checked below). Everything else must be clean.
+    const list = await page.getByRole('listbox').getAttribute('id');
+    const violations = await axeViolations(page);
+    const expected = new Set(['aria-hidden-focus', 'page-has-heading-one', 'region']);
+    expect(violations.filter(({ id }) => !expected.has(id))).toEqual([]);
+    expect(violations.find(({ id }) => id === 'region')?.targets ?? [`#${list}`]).toEqual([
+      `#${list}`,
+    ]);
+
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('listbox')).toBeHidden();
+    const hiddenFocus = await page.evaluate(
+      () => document.activeElement?.closest('[aria-hidden="true"]') !== null,
+    );
+    expect(hiddenFocus).toBe(false);
+    // (React Aria's own hidden date input is tabindex -1: never reached.)
+    const reachable = '[aria-hidden="true"] :is(a, button, input):not([tabindex="-1"])';
+    expect(await page.locator(reachable).count()).toBe(0);
   });
 }
 
@@ -159,8 +198,9 @@ test('mobile: 44 px targets and a numeric keyboard for the weight', async ({ pag
     const box = await control.boundingBox();
     expect(box?.height).toBeGreaterThanOrEqual(42); // 44 px control less its 1 px border
   }
+  // Each checkpoint option is a full 44 px target, edge to edge in its track.
   for (const radio of await form.locator('label:has(input[type=radio])').all()) {
-    expect((await radio.boundingBox())?.height).toBeGreaterThanOrEqual(34);
+    expect((await radio.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   }
   const formBox = await form.boundingBox();
   const originBox = await origin(page).boundingBox();

@@ -36,7 +36,8 @@ function parts(place: Place): { primary: string; secondary: string } {
     : { primary: text, secondary: '' };
 }
 
-/** Opens the list once a retried search has suggestions (it closed while search was down). */
+/** Opens the list once a retried search has answered (it closed while search was down), so
+ *  its suggestions, or "No US places match.", show. */
 function OpenWhenReady({
   ready,
   onOpened,
@@ -74,16 +75,16 @@ export const PlaceCombobox = memo(function PlaceCombobox({
   action,
 }: PlaceComboboxProps) {
   const { text, place } = useTripForm((state) => state[field]);
-  const setText = useTripForm((state) => state.setText);
-  const choose = useTripForm((state) => state.choose);
   const { results, status, retry } = usePlaces(text, place === null);
-  const errorId = useId();
-  const input = useRef<HTMLInputElement>(null);
-  const [retrying, setRetrying] = useState(false);
-
   // A chosen place stays the only item, so the collection always holds the selected key.
   const items = place ? [place] : results;
   const message = status === 'error' && !place ? GEOCODER_DOWN : error;
+  const setText = useTripForm((state) => state.setText);
+  const choose = useTripForm((state) => state.choose);
+  const errorId = useId();
+  const input = useRef<HTMLInputElement>(null);
+  // Set when a retried search succeeds; cleared once the list is open, or when it fails.
+  const [reopen, setReopen] = useState(false);
 
   const onSelectionChange = (key: Key | null) => {
     const chosen = items.find((item) => item.id === key);
@@ -120,10 +121,7 @@ export const PlaceCombobox = memo(function PlaceCombobox({
           />
           {place && !message && <Check className={styles.resolvedIcon} />}
         </div>
-        <OpenWhenReady
-          ready={retrying && status === 'success' && results.length > 0}
-          onOpened={() => setRetrying(false)}
-        />
+        <OpenWhenReady ready={reopen && status === 'success'} onOpened={() => setReopen(false)} />
         <Popover className={styles.popover} offset={4}>
           <ListBox<Place>
             className={styles.listbox}
@@ -132,15 +130,18 @@ export const PlaceCombobox = memo(function PlaceCombobox({
             {(item) => {
               const { primary, secondary } = parts(item);
               return (
-                // The name and region are separate spans; the label reads them as "Dallas, TX".
-                <ListBoxItem
-                  id={item.id}
-                  textValue={placeText(item)}
-                  aria-label={placeText(item)}
-                  className={styles.option}
-                >
-                  <span className={styles.optionName}>{primary}</span>
-                  {secondary && <span className={styles.optionRegion}>{secondary}</span>}
+                // The option is named by its own (hidden) text, "Dallas, TX"; the two visible
+                // spans show the same words without the comma, so no aria-label disagrees.
+                <ListBoxItem id={item.id} textValue={placeText(item)} className={styles.option}>
+                  <span className="visually-hidden">{placeText(item)}</span>
+                  <span className={styles.optionName} aria-hidden="true">
+                    {primary}
+                  </span>
+                  {secondary && (
+                    <span className={styles.optionRegion} aria-hidden="true">
+                      {secondary}
+                    </span>
+                  )}
                 </ListBoxItem>
               );
             }}
@@ -154,9 +155,8 @@ export const PlaceCombobox = memo(function PlaceCombobox({
             <Button
               className={styles.inlineAction}
               onPress={() => {
-                setRetrying(true);
                 input.current?.focus(); // back to the text, which is kept
-                retry();
+                void retry().then(setReopen);
               }}
             >
               Retry

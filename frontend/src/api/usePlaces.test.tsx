@@ -170,7 +170,11 @@ test('a 503 is an error; retry asks again', async () => {
   act(() => vi.advanceTimersByTime(PLACES_DEBOUNCE_MS));
   vi.useRealTimers(); // the debounce is done: let the request run
   await waitFor(() => expect(hook.result.current.status).toBe('error'));
-  act(() => hook.result.current.retry());
+  let answered: boolean | undefined;
+  await act(async () => {
+    answered = await hook.result.current.retry();
+  });
+  expect(answered).toBe(true); // the field opens its list on this
   await waitFor(() => expect(hook.result.current.status).toBe('success'));
   expect(calls).toBe(2);
 });
