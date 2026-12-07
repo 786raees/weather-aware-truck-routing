@@ -378,6 +378,28 @@ test.describe('heatmap harness', () => {
     expect(outline).toContain('solid');
   });
 
+  test('the Show heatmap checkbox takes clicks across a 44 px square around it', async ({
+    page,
+  }) => {
+    await openHarness(page);
+    const checkbox = page.getByLabel('Show heatmap');
+    const box = await checkbox.boundingBox();
+    if (!box) throw new Error('no checkbox');
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    // The square's corners (ARCHITECTURE §5.5: targets ≥ 44 px), each a click that toggles.
+    let checked = true;
+    for (const [dx, dy] of [
+      [-21, -21],
+      [21, -21],
+      [-21, 21],
+      [21, 21],
+    ] as const) {
+      await page.mouse.click(x + dx, y + dy);
+      checked = !checked;
+      await expect(checkbox, `${dx}, ${dy}`).toBeChecked({ checked });
+    }
+  });
+
   test('the moving fixture carries a storm across the corridor as the hour moves', async ({
     page,
   }) => {
