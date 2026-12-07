@@ -26,9 +26,14 @@ export const mapTokens = {
   noTravelMarkPeriodPx: 10,
   noTravelMarkRadiusPx: 1.5,
   noTravelMarkStrength: 0.3,
-  /** Placeholder route line on the dev harness (STORY-15 draws the real routes). */
-  routeWidthPx: 3,
-  routeCasingWidthPx: 6,
+  /** Placeholder route line on the dev harness (STORY-15 draws the real routes): widths in
+   * CSS pixels at `routeThinZoom` and below and at `routeFullZoom` and above, linear between.
+   * At a whole-trip view a 60 mi corridor is a few pixels wide, so a full-width line and
+   * casing would cover its field. */
+  routeThinZoom: 3,
+  routeFullZoom: 6,
+  routeWidthPx: { thin: 1.5, full: 3 },
+  routeCasingWidthPx: { thin: 3, full: 6 },
   /** Space kept between the fitted corridor and the map's edges, the floating panel or the
    * attribution. */
   fitPaddingPx: 48,

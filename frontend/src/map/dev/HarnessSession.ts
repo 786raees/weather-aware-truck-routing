@@ -1,4 +1,9 @@
-import type { GeoJSONSource, GeoJSONSourceSpecification, LngLat } from 'maplibre-gl';
+import type {
+  ExpressionSpecification,
+  GeoJSONSource,
+  GeoJSONSourceSpecification,
+  LngLat,
+} from 'maplibre-gl';
 import { tokens } from '../../design/tokens';
 import { sampleHeatmap } from '../heatmap/lattice';
 import type { DecodedHeatmap, HeatVariable } from '../heatmap/types';
@@ -9,6 +14,12 @@ import { parseFixture, type HarnessHeatmap } from './fixture';
 import { HOVER_HINTS, hourLabeller, hoverText } from './labels';
 const PLAY_MS_PER_HOUR = 500; // 2 h/s (STORY-11 AC 6)
 const ROUTES_SOURCE = 'harness-routes';
+
+/** A route line width that grows with zoom from its thin to its full value (mapTokens). */
+function byZoom({ thin, full }: { thin: number; full: number }): ExpressionSpecification {
+  const { routeThinZoom, routeFullZoom } = mapTokens;
+  return ['interpolate', ['linear'], ['zoom'], routeThinZoom, thin, routeFullZoom, full];
+}
 
 export interface HarnessSummary {
   readonly step: number;
@@ -67,7 +78,10 @@ export class HarnessSession {
         type: 'line',
         source: ROUTES_SOURCE,
         layout: line,
-        paint: { 'line-color': tokens.color.surface, 'line-width': mapTokens.routeCasingWidthPx },
+        paint: {
+          'line-color': tokens.color.surface,
+          'line-width': byZoom(mapTokens.routeCasingWidthPx),
+        },
       },
       labels,
     );
@@ -77,7 +91,7 @@ export class HarnessSession {
         type: 'line',
         source: ROUTES_SOURCE,
         layout: line,
-        paint: { 'line-color': tokens.color.text, 'line-width': mapTokens.routeWidthPx },
+        paint: { 'line-color': tokens.color.text, 'line-width': byZoom(mapTokens.routeWidthPx) },
       },
       labels,
     );

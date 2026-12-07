@@ -472,6 +472,39 @@ test.describe('heatmap harness', () => {
     await expect(attribution).toHaveClass(/maplibregl-compact-show/);
   });
 
+  test('on a phone the long trip’s field shows beside its route lines, which thin out', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await openHarness(page, 'long_trip');
+    const zoom = await page.evaluate(() => window.__heatmapHarness?.controller.map.getZoom());
+    expect(zoom).toBeLessThan(mapTokens.routeThinZoom); // the whole trip: the thinnest lines
+    const map = await page.locator('.maplibregl-canvas').boundingBox();
+    if (!map) throw new Error('no map');
+    const points = Array.from(
+      { length: Math.floor(map.width / 2) * Math.floor(map.height / 2) },
+      (_, k) => ({
+        x: map.x + 2 * (k % Math.floor(map.width / 2)),
+        y: map.y + 2 * Math.floor(k / Math.floor(map.width / 2)),
+      }),
+    );
+    // A heat pixel is none of the basemap, the line, its casing, or their antialiased mixes.
+    const surface = rgb(tokens.color.surface);
+    const heat = async () =>
+      (await screenshotPixels(page, points)).filter(
+        (p) =>
+          distance(p, BACKGROUND) > FAR &&
+          distanceToMix(p, ROUTE_LINE, surface) > FAR &&
+          distanceToMix(p, ROUTE_LINE, BACKGROUND) > FAR &&
+          distanceToMix(p, surface, BACKGROUND) > FAR,
+      ).length;
+    const withLines = await heat();
+    await hideRoutes(page);
+    const field = await heat();
+    // 56% of the field shows beside the thin lines; full-width (3 and 6 px) lines left 21%.
+    expect(withLines).toBeGreaterThan(0.4 * field);
+  });
+
   test('at 768 portrait the camera fits the corridor above the panel, across the map', async ({
     page,
   }) => {

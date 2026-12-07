@@ -238,14 +238,13 @@ export async function screenshotPixels(
         const context = canvas.getContext('2d');
         if (!context) throw new Error('no 2d context');
         context.drawImage(bitmap, 0, 0);
+        // One read for every point: a read per point takes seconds for a whole map.
+        const { data, width, height } = context.getImageData(0, 0, bitmap.width, bitmap.height);
         return points.map(({ x, y }) => {
-          const [r = 0, g = 0, b = 0] = context.getImageData(
-            Math.round(x),
-            Math.round(y),
-            1,
-            1,
-          ).data;
-          return [r, g, b] as [number, number, number];
+          const [i, j] = [Math.round(x), Math.round(y)];
+          if (i < 0 || j < 0 || i >= width || j >= height) return [0, 0, 0];
+          const k = 4 * (j * width + i);
+          return [data[k] ?? 0, data[k + 1] ?? 0, data[k + 2] ?? 0];
         });
       },
       { b64: png.toString('base64'), points },
