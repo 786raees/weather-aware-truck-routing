@@ -446,6 +446,7 @@ test.describe('heatmap harness', () => {
     const [r, g, b] = [1, 3, 5].map((k) => parseInt(tokens.color.focus.slice(k, k + 2), 16));
     expect(outline).toContain(`rgb(${r}, ${g}, ${b})`);
     expect(outline).toContain('solid');
+    expect(outline).toContain('3px'); // one px more than the controls' ring, over the busy map
 
     // MapLibre's attribution toggle comes next, with the same ring instead of its own glow.
     await page.keyboard.press('Tab');

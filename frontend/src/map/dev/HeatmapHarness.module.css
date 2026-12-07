@@ -33,10 +33,10 @@
 }
 
 /* MapLibre's canvas takes focus to pan with the keys; the ring is inset because the canvas
-   fills the viewport. */
+   fills the viewport, and 3 px rather than 2 so it holds against the busy map. */
 .map :global(.maplibregl-canvas):focus-visible {
-  outline: calc(var(--space-1) / 2) solid var(--color-focus);
-  outline-offset: calc(var(--space-1) / -2);
+  outline: calc(var(--space-1) * 3 / 4) solid var(--color-focus);
+  outline-offset: calc(var(--space-1) * -3 / 4);
 }
 
 /* The loading toast and the error banner: one width at every size, centred over the map. */
