@@ -2,7 +2,13 @@ import { toCalendarDateTime, toZoned } from '@internationalized/date';
 import { memo, useEffect, useId } from 'react';
 import { Button, DateField, DateInput, DateSegment, Label, TimeField } from 'react-aria-components';
 import { useAnnounce } from '../app/announce';
-import { formatTime, zoneAbbreviation, zoneName, type DepartureProblem } from './departure';
+import {
+  formatTime,
+  relativeDay,
+  zoneAbbreviation,
+  zoneName,
+  type DepartureProblem,
+} from './departure';
 import { FieldMessage } from './FieldMessage';
 import { Info } from './icons';
 import { tripZone, useTripForm } from './store';
@@ -101,8 +107,9 @@ export const DepartureField = memo(function DepartureField({
       </div>
       <p id={ids.helper} className={styles.helper}>
         {hasOrigin
-          ? `${name}, the origin's time zone.`
-          : `${name}, your time zone until you choose an origin.`}
+          ? `${name}, the origin's time zone`
+          : `${name}, your time zone until you choose an origin`}
+        {departure.date && ` · ${relativeDay(departure.date, nowMs, zone)}`}.
       </p>
       {note && (
         <p id={ids.note} className={styles.note}>

@@ -29,7 +29,7 @@ async function invalidForm(page: Page) {
   await origin(page).fill('dall');
   await page.getByRole('option', { name: 'Dallas, TX' }).click();
   await destination(page).fill('zzzz');
-  await expect(page.getByText('No US places match')).toBeVisible();
+  await expect(page.getByText('No US places match.')).toBeVisible();
   await page.keyboard.press('Escape');
   await load(page).fill('4.5');
   await load(page).blur();

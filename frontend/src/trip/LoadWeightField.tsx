@@ -20,7 +20,8 @@ export const LoadWeightField = memo(function LoadWeightField({
   const setLoadText = useTripForm((state) => state.setLoadText);
   const [left, setLeft] = useState(false);
   const errorId = useId();
-  const shown = (left || showError) && error !== null;
+  // Leaving an empty field is not an error until a submit is tried.
+  const shown = (showError || (left && loadText.trim() !== '')) && error !== null;
 
   const onBlur = () => {
     setLeft(true);

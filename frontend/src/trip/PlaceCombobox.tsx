@@ -21,10 +21,10 @@ import styles from './TripForm.module.css';
 export const GEOCODER_DOWN = 'Place search is unavailable. Try again.';
 
 const EMPTY: Record<PlacesStatus, string> = {
-  short: `Type ${limits.place_query_min_chars} or more letters`,
+  short: `Type ${limits.place_query_min_chars} or more letters.`,
   loading: 'Searching…',
-  error: 'Place search is unavailable',
-  success: 'No US places match',
+  error: 'Place search is unavailable.',
+  success: 'No US places match.',
 };
 
 /** "Dallas" and "TX": the name first, the rest of the label as secondary text. */
@@ -118,7 +118,7 @@ export const PlaceCombobox = memo(function PlaceCombobox({
             spellCheck={false}
             autoComplete="off"
           />
-          {place && <Check className={styles.resolvedIcon} />}
+          {place && !message && <Check className={styles.resolvedIcon} />}
         </div>
         <OpenWhenReady
           ready={retrying && status === 'success' && results.length > 0}

@@ -52,6 +52,16 @@ export const zoneAbbreviation = (ms: number, zone: string): string => zonePart(m
 /** "Central Time": the zone's name whatever the season. */
 export const zoneName = (ms: number, zone: string): string => zonePart(ms, zone, 'longGeneric');
 
+/** "Today", "Tomorrow", "Yesterday" or the weekday: where `date` falls from now in `zone`. */
+export function relativeDay(date: CalendarDate, nowMs: number, zone: string): string {
+  const now = fromAbsolute(nowMs, zone);
+  const days = date.compare(new CalendarDate(now.year, now.month, now.day));
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Tomorrow';
+  if (days === -1) return 'Yesterday';
+  return format(date.toDate(zone).getTime(), zone, { weekday: 'long' });
+}
+
 /** "8:00 AM" */
 export const formatTime = (time: Time): string =>
   format(Date.UTC(2000, 0, 1, time.hour, time.minute), 'UTC', {

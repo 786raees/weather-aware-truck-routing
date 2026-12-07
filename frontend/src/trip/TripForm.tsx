@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Button } from 'react-aria-components';
 import { useAnnounce } from '../app/announce';
 import { DepartureField } from './DepartureField';
@@ -10,7 +10,7 @@ import { useShallow } from 'zustand/shallow';
 import { useTripForm } from './store';
 import { SubmitButton } from './SubmitButton';
 import { useNow } from './useNow';
-import { validateTrip, type Trip } from './validate';
+import { SAME_PLACE, validateTrip, type Trip } from './validate';
 import styles from './TripForm.module.css';
 
 interface TripFormProps {
@@ -22,21 +22,27 @@ interface TripFormProps {
 export function TripForm({ onSubmit }: TripFormProps) {
   const nowMs = useNow();
   const announce = useAnnounce();
-  const [attempted, setAttempted] = useState(false);
+  // Blocked submits so far: after the first, every unfinished field shows why.
+  const [blocked, setBlocked] = useState(0);
+  const attempted = blocked > 0;
+  const form = useRef<HTMLFormElement>(null);
   // Only the messages: a keystroke re-renders this form (and through it the other fields)
   // only when an error or the submit reason changes. Each field reads its own value.
-  const { destinationError, departureError, departureProblem, loadError, reason } = useTripForm(
-    useShallow((state) => {
-      const { errors, ...rest } = validateTrip(state, nowMs);
-      return {
-        destinationError: errors.destination,
-        departureError: errors.departure,
-        departureProblem: rest.departureProblem,
-        loadError: errors.load,
-        reason: rest.reason,
-      };
-    }),
-  );
+  const { originError, destinationError, departureError, departureProblem, loadError, reason } =
+    useTripForm(
+      useShallow((state) => {
+        const { errors, ...rest } = validateTrip(state, nowMs);
+        return {
+          originError: attempted ? errors.origin : null,
+          destinationError:
+            attempted || errors.destination === SAME_PLACE ? errors.destination : null,
+          departureError: errors.departure,
+          departureProblem: rest.departureProblem,
+          loadError: errors.load,
+          reason: rest.reason,
+        };
+      }),
+    );
   const tick = useTripForm((state) => state.tick);
   const swap = useTripForm((state) => state.swap);
   useEffect(() => tick(nowMs), [tick, nowMs]);
@@ -47,12 +53,17 @@ export function TripForm({ onSubmit }: TripFormProps) {
     const { trip, reason: why } = validateTrip(useTripForm.getState(), Date.now());
     if (trip) onSubmit?.(trip);
     else {
-      setAttempted(true);
+      setBlocked((count) => count + 1);
       // Assertive: a blocked submit is a blocking error, and the field errors it reveals
       // would otherwise replace it in the polite region.
       if (why) announce(why, { assertive: true });
     }
   };
+
+  // A blocked submit moves focus to the first field in error, once the errors are shown.
+  useEffect(() => {
+    if (blocked > 0) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [blocked]);
 
   // Memoised: a new element each render would re-render the (memoised) destination field.
   const swapButton = useMemo(
@@ -66,8 +77,8 @@ export function TripForm({ onSubmit }: TripFormProps) {
   );
 
   return (
-    <form className={styles.form} aria-label="Trip" noValidate onSubmit={submit}>
-      <PlaceCombobox field="origin" label="Origin" />
+    <form ref={form} className={styles.form} aria-label="Trip" noValidate onSubmit={submit}>
+      <PlaceCombobox field="origin" label="Origin" error={originError} />
       <PlaceCombobox
         field="destination"
         label="Destination"

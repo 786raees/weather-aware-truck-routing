@@ -18,10 +18,15 @@ export interface Trip {
   readonly intervalMi: number;
 }
 
-export const SAME_PLACE = 'Origin and destination are the same place';
+export const SAME_PLACE = 'Origin and destination are the same place.';
+export const CHOOSE_ORIGIN = 'Choose an origin from the list.';
+export const CHOOSE_DESTINATION = 'Choose a destination from the list.';
 
 export interface Validation {
   readonly errors: {
+    /** An unchosen place: the form shows it once a submit was tried. */
+    readonly origin: string | null;
+    /** The same place as the origin (shown at once), or unchosen. */
     readonly destination: string | null;
     readonly departure: string | null;
     readonly load: string | null;
@@ -45,17 +50,18 @@ export function validateTrip(state: State, nowMs: number): Validation {
       : false;
 
   const errors = {
-    destination: samePlace ? SAME_PLACE : null,
+    origin: origin.place ? null : CHOOSE_ORIGIN,
+    destination: samePlace ? SAME_PLACE : destination.place ? null : CHOOSE_DESTINATION,
     departure: departure.ok ? null : departure.error,
     load: loadLb === null ? LOAD_ERROR : null,
   };
   let reason: string | null = null;
-  if (!origin.place) reason = 'Choose an origin from the list';
-  else if (!destination.place) reason = 'Choose a destination from the list';
+  if (!origin.place) reason = CHOOSE_ORIGIN;
+  else if (!destination.place) reason = CHOOSE_DESTINATION;
   else if (samePlace) reason = SAME_PLACE;
-  else if (!departure.ok) reason = 'Fix the departure date and time';
-  else if (state.loadText.trim() === '') reason = 'Enter the load weight';
-  else if (loadLb === null) reason = 'Fix the load weight';
+  else if (!departure.ok) reason = 'Fix the departure date and time.';
+  else if (state.loadText.trim() === '') reason = 'Enter the load weight.';
+  else if (loadLb === null) reason = 'Fix the load weight.';
 
   const trip =
     reason === null && origin.place && destination.place && departure.ok && loadLb !== null

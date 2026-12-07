@@ -146,7 +146,7 @@ describe('place comboboxes', () => {
     await user.type(origin(), 'zzzz');
     expect(await screen.findByText('Searching…')).toBeInTheDocument();
     act(() => release());
-    expect(await screen.findByText('No US places match')).toBeInTheDocument();
+    expect(await screen.findByText('No US places match.')).toBeInTheDocument();
   });
 
   test('AC 3: editing one character after choosing un-resolves the field', async () => {
@@ -158,12 +158,12 @@ describe('place comboboxes', () => {
     expect(origin()).toHaveValue('Dallas, T');
     expect(useTripForm.getState().origin.place).toBeNull();
     expect(submit()).toHaveAttribute('aria-disabled', 'true');
-    expect(reason()).toBe('Choose an origin from the list');
+    expect(reason()).toBe('Choose an origin from the list.');
 
     await pick(user, origin(), 'dall', 'Dallas, TX');
     expect(reason()).toBeNull();
     await user.type(destination(), 'x');
-    expect(reason()).toBe('Choose a destination from the list');
+    expect(reason()).toBe('Choose a destination from the list.');
   });
 
   test('AC 4: places 0.4 mi apart are the same place', async () => {
@@ -194,7 +194,7 @@ describe('place comboboxes', () => {
     await pick(user, origin(), 'dall', 'Dallas, TX');
     await pick(user, destination(), 'reunion', 'Reunion Tower, Dallas, TX');
 
-    const message = 'Origin and destination are the same place';
+    const message = 'Origin and destination are the same place.';
     expect(describedBy(destination())).toContain(message);
     expect(destination()).toHaveAttribute('aria-invalid', 'true');
     expect(status()).toHaveTextContent(message);
@@ -258,7 +258,7 @@ describe('departure', () => {
     expect(timeText()).toBe('08:00 AM CST');
     expect(screen.getByRole('group', { name: 'Departure date' })).toHaveTextContent('12/08/2026');
     expect(
-      form().getByText('Central Time, your time zone until you choose an origin.'),
+      form().getByText('Central Time, your time zone until you choose an origin · Today.'),
     ).toBeInTheDocument();
 
     act(() => useTripForm.getState().setTime(new Time(13, 45)));
@@ -277,7 +277,7 @@ describe('departure', () => {
     act(() => useTripForm.getState().setTime(new Time(8, 0)));
 
     expect(timeText()).toBe('08:00 AM MST');
-    expect(form().getByText("Mountain Time, the origin's time zone.")).toBeInTheDocument();
+    expect(form().getByText("Mountain Time, the origin's time zone · Today.")).toBeInTheDocument();
     await user.click(submit());
     expect(onSubmit).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -362,7 +362,7 @@ describe('departure', () => {
     expect(describedBy(screen.getByRole('group', { name: 'Time' }))).toContain(message);
     expect(describedBy(screen.getByRole('group', { name: 'Departure date' }))).toContain(message);
     expect(status()).toHaveTextContent(message);
-    expect(reason()).toBe('Fix the departure date and time');
+    expect(reason()).toBe('Fix the departure date and time.');
   });
 
   test('AC 8: typing an hour in the past by keyboard shows the window', async () => {
@@ -430,12 +430,12 @@ describe('load weight', () => {
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ loadLb: 42000 }));
   });
 
-  test.each(['80001', '-1', '4.5', ''])(
+  test.each(['80001', '-1', '4.5'])(
     'AC 10: "%s" is a field error, linked and announced',
     async (text) => {
       const { user } = setup();
       await user.click(load());
-      if (text) await user.type(load(), text);
+      await user.type(load(), text);
       await user.tab();
       const message = 'Enter whole pounds from 0 to 80,000 lb.';
       expect(describedBy(load())).toContain(message);
@@ -443,6 +443,19 @@ describe('load weight', () => {
       expect(status()).toHaveTextContent(message);
     },
   );
+
+  test('AC 10: "" is a field error once a submit is tried, not on tabbing past', async () => {
+    const { user } = setup();
+    await user.click(load());
+    await user.tab();
+    expect(load()).not.toHaveAttribute('aria-invalid');
+    await user.click(load());
+    await user.keyboard('{Enter}'); // a blocked submit
+    const message = 'Enter whole pounds from 0 to 80,000 lb.';
+    expect(describedBy(load())).toContain(message);
+    expect(load()).toHaveAttribute('aria-invalid', 'true');
+    expect(status()).toHaveTextContent(message);
+  });
 
   test('the field shows the helper, a numeric keyboard and formats on leaving', async () => {
     const { user } = setup();
@@ -525,14 +538,31 @@ describe('example trip and submit', () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
+  test('S2: a blocked submit marks every unfinished field and focuses the first', async () => {
+    const { user } = setup();
+    expect(origin()).not.toHaveAttribute('aria-invalid'); // nothing is red before a submit
+    await user.click(submit());
+    expect(origin()).toHaveAttribute('aria-invalid', 'true');
+    expect(describedBy(origin())).toContain('Choose an origin from the list.');
+    expect(destination()).toHaveAttribute('aria-invalid', 'true');
+    expect(describedBy(destination())).toContain('Choose a destination from the list.');
+    expect(load()).toHaveAttribute('aria-invalid', 'true');
+    expect(origin()).toHaveFocus();
+
+    await pick(user, origin(), 'dall', 'Dallas, TX');
+    expect(origin()).not.toHaveAttribute('aria-invalid');
+    await user.click(submit());
+    expect(destination()).toHaveFocus();
+  });
+
   test('S2: the disabled reason follows field order', async () => {
     const { user } = setup();
     expect(submit()).toHaveAttribute('aria-disabled', 'true');
-    expect(reason()).toBe('Choose an origin from the list');
+    expect(reason()).toBe('Choose an origin from the list.');
     await user.click(screen.getByRole('button', { name: /Try Dallas, TX/ }));
     await user.clear(load());
-    expect(reason()).toBe('Enter the load weight');
+    expect(reason()).toBe('Enter the load weight.');
     await user.type(load(), '4.5');
-    expect(reason()).toBe('Fix the load weight');
+    expect(reason()).toBe('Fix the load weight.');
   });
 });

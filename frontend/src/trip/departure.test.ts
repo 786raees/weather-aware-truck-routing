@@ -1,6 +1,12 @@
-import { CalendarDate, Time } from '@internationalized/date';
+import { CalendarDate, parseDate, Time } from '@internationalized/date';
 import { describe, expect, test } from 'vitest';
-import { defaultDeparture, resolveDeparture, zoneAbbreviation, zoneName } from './departure';
+import {
+  defaultDeparture,
+  relativeDay,
+  resolveDeparture,
+  zoneAbbreviation,
+  zoneName,
+} from './departure';
 
 const CHICAGO = 'America/Chicago';
 const DENVER = 'America/Denver';
@@ -101,6 +107,16 @@ describe('allowed window: now − 15 min to now + 48 h (AC 8)', () => {
       resolveDeparture({ date: new CalendarDate(2026, 12, 8), time: null }, CHICAGO, NOW),
     ).toEqual({ ok: false, error: 'Enter a departure time.', problem: 'time' });
   });
+});
+
+test('the departure date reads as a day relative to now in the zone', () => {
+  const day = (iso: string) => relativeDay(parseDate(iso), NOW, CHICAGO);
+  expect(day('2026-12-08')).toBe('Today');
+  expect(day('2026-12-09')).toBe('Tomorrow');
+  expect(day('2026-12-07')).toBe('Yesterday');
+  expect(day('2026-12-10')).toBe('Thursday');
+  // 07:52 in Chicago is already 03:52 on the 9th in Kiritimati (UTC+14).
+  expect(relativeDay(parseDate('2026-12-09'), NOW, 'Pacific/Kiritimati')).toBe('Today');
 });
 
 describe('daylight saving (AC 9)', () => {
