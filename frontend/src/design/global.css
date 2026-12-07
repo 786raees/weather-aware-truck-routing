@@ -56,7 +56,7 @@ button {
 a {
   color: var(--color-accent);
   text-underline-offset: 0.18em;
-  text-decoration-thickness: 1px;
+  text-decoration-thickness: var(--border-width-hairline);
 }
 
 a:hover {

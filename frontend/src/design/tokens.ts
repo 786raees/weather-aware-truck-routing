@@ -92,6 +92,9 @@ export const tokens = {
     sheetPeek: 'min(240px, 42dvh)',
     sheetTopGap: '48px',
     header: '56px',
+    // Reading width of a map notice: a blocking card, and the smaller corner banner.
+    notice: '26rem',
+    noticeBanner: '22rem',
   },
   breakpoint: { tablet: 768, desktop: 1280 },
 } as const;
