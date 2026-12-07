@@ -934,18 +934,20 @@ map code imports the module directly. Under `prefers-reduced-motion: reduce` the
 every `--duration-*` to `0s`, so every transition built from the tokens switches off with it.
 
 - **Neutrals** are low-saturation cool greys, so risk is the only saturated colour on screen.
-- **Risk scale** (Low → No Travel, then UNKNOWN): `#b98315`, `#a84b07`, `#87121c`, `#4f041c`,
-  `#11002b`, and a neutral `#71777d`. The hue runs gold → plum and OKLCH lightness drops at
-  least 12 points per level, so the order survives greyscale. `tokens.a11y.test.ts` checks
-  that every risk colour is at least 3:1 on the panel and on the basemap land; that
-  neighbouring levels stay at least ΔE 10 apart (OKLab) for normal, protan, deutan and tritan
-  vision (Viénot/Brettel simulation); that UNKNOWN is neutral and never close to a level;
-  and that text is at least 4.5:1 and focus ring and control outlines at least 3:1. The
-  3:1 floor on near-white backgrounds is why Low is a dark gold rather than a pale yellow,
-  and the 12-point steps are why No Travel is a very dark plum. Water is left out of the
-  check: routes cross it only on bridges.
+- **Risk scale** (Low → No Travel, then UNKNOWN): `#b46d0f`, `#973e16`, `#740604`, `#4a002a`,
+  `#010055`, and a neutral `#71777d`. The hue runs amber → red → wine → navy. OKLCH
+  lightness drops 12 points per level, then at least 6 between the two darkest, so the order
+  survives greyscale; chroma stays at or above 0.12 (0.11 for Severe and No Travel), so no
+  level reads as black. `tokens.a11y.test.ts` checks that every risk colour is at least 3:1
+  on the panel, the basemap land and water, and the road casing; that neighbouring levels
+  stay more than ΔE 10 apart (OKLab) for normal, protan, deutan and tritan vision
+  (Viénot/Brettel simulation); that UNKNOWN is neutral and never close to a level; and that
+  text is at least 4.5:1 and focus ring and control outlines at least 3:1. The 3:1 floor on
+  water is why Low is a deep amber rather than a yellow. Chroma 0.12 on all five levels is
+  out of reach: inside sRGB, no such palette also keeps Severe and No Travel apart for
+  protan vision.
 - **Type:** Inter (variable, Latin subset, self-hosted from `@fontsource-variable/inter`)
-  with tabular numerals everywhere; four sizes (12, 14, 16, 20 px).
+  with tabular numerals on figures (the `.num` class); four sizes (12, 14, 16, 20 px).
 - **Basemap:** OpenFreeMap Positron with its paints replaced from `tokens.map` on load
   (`src/design/basemap.ts`). If the style cannot load, the map switches to a plain
   land-coloured style and shows "Basemap unavailable" (risk R4). Its lines and labels are
@@ -967,7 +969,7 @@ One `LiveRegion` (polite and assertive) announces changes. Without WebGL2 the ma
 never downloaded and the map area explains why (S11); a failed map download shows a retry.
 
 **Map chunk.** MapLibre is loaded with `React.lazy`, so it stays out of the 250 KB initial
-budget (76.6 KB gzip at STORY-12). Until STORY-11's `MapController` lands, a local stub with
+budget (77.3 KB gzip at STORY-12). Until STORY-11's `MapController` lands, a local stub with
 the same shape (`src/app/mapControllerStub.ts`) owns the map.
 
 ## Decisions
