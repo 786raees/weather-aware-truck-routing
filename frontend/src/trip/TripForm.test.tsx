@@ -62,7 +62,7 @@ const status = () => screen.getByRole('status', { hidden: true });
 const form = () => within(screen.getByRole('form', { name: 'Trip', hidden: true }));
 // "8:00 AM CST": the time segments (Intl adds bidi isolates and a narrow space) and the zone.
 const timeText = () => {
-  const time = screen.getByRole('group', { name: 'Time' }).textContent ?? '';
+  const time = screen.getByRole('group', { name: 'Time', hidden: true }).textContent ?? '';
   const zone = form().getByText(/^[A-Z]{3}$/).textContent;
   return `${time.replace(/[\u2066-\u2069]/g, '').replace(/\u202f/g, ' ')} ${zone}`;
 };
@@ -272,6 +272,8 @@ describe('departure', () => {
     await pick(user, origin(), 'denver', 'Denver, CO');
     await pick(user, destination(), 'dall', 'Dallas, TX');
     await user.type(load(), '42000');
+    expect(timeText()).toBe('07:00 AM MST'); // the default: 06:52 in Denver, rounded up
+    act(() => useTripForm.getState().setTime(new Time(8, 0)));
 
     expect(timeText()).toBe('08:00 AM MST');
     expect(form().getByText("Mountain Time, the origin's time zone.")).toBeInTheDocument();
@@ -295,6 +297,52 @@ describe('departure', () => {
         timezone: 'America/Chicago',
       }),
     );
+  });
+
+  test('an untouched default follows the zone; un-resolving keeps it, emptying drops it', async () => {
+    setLocalTimeZone('America/Los_Angeles');
+    useTripForm.setState(initialTripForm(NOW));
+    const { user } = setup();
+    expect(timeText()).toBe('06:00 AM PST'); // 05:52 in Los Angeles, rounded up
+    await pick(user, origin(), 'dall', 'Dallas, TX');
+    expect(timeText()).toBe('08:00 AM CST'); // the next quarter hour in the origin's zone
+    expect(form().queryByText(/^Time zone changed/)).not.toBeInTheDocument();
+
+    await user.type(origin(), '{Backspace}'); // un-resolved: still the origin's zone
+    expect(timeText()).toBe('08:00 AM CST');
+    expect(form().getByText(/^Central Time, the origin's time zone/)).toBeInTheDocument();
+    await user.clear(origin()); // emptied: back to the browser's zone
+    expect(timeText()).toBe('06:00 AM PST');
+    expect(form().queryByText(/^Time zone changed/)).not.toBeInTheDocument();
+  });
+
+  test('a departure the user set keeps its wall clock across a zone change, with a note', async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole('button', { name: /Try Dallas, TX/ }));
+    act(() => useTripForm.getState().setTime(new Time(9, 0)));
+    await user.click(screen.getByRole('button', { name: 'Swap origin and destination' }));
+    expect(timeText()).toBe('09:00 AM MST');
+    const note = 'Time zone changed to Mountain Time. Departure kept at 9:00 AM.';
+    expect(form().getByText(note)).toBeInTheDocument();
+    expect(status()).toHaveTextContent(note);
+
+    act(() => useTripForm.getState().setTime(new Time(9, 15))); // any edit clears the note
+    expect(form().queryByText(/^Time zone changed/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Swap origin and destination' }));
+    expect(form().getByText(/^Time zone changed to Central Time/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Now' })); // back to the default
+    expect(timeText()).toBe('08:00 AM CST');
+    expect(form().queryByText(/^Time zone changed/)).not.toBeInTheDocument();
+  });
+
+  test('an untouched default rolls forward: 31 idle minutes later it is still valid', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NOW });
+    setup();
+    expect(timeText()).toBe('08:00 AM CST');
+    act(() => vi.advanceTimersByTime(31 * 60_000)); // 08:23
+    expect(timeText()).toBe('08:30 AM CST');
+    expect(form().queryByText(/^Departure must be between/)).not.toBeInTheDocument();
+    expect(useTripForm.getState().departureTouched).toBe(false);
   });
 
   test.each([
@@ -399,6 +447,24 @@ test('AC 11: the interval is a radio group, 25 by default, moved by arrow keys',
 });
 
 describe('example trip and submit', () => {
+  test.each([
+    ['America/Los_Angeles', '06:00 AM PST'],
+    ['Pacific/Honolulu', '04:00 AM HST'],
+  ])('AC 12: in %s the example gives a valid trip from the origin', async (zone, local) => {
+    setLocalTimeZone(zone);
+    useTripForm.setState(initialTripForm(NOW));
+    const { user, onSubmit } = setup();
+    expect(timeText()).toBe(local);
+    await user.click(screen.getByRole('button', { name: /Try Dallas, TX/ }));
+    expect(timeText()).toBe('08:00 AM CST');
+    expect(form().queryByText(/^Time zone changed/)).not.toBeInTheDocument();
+    expect(reason()).toBeNull();
+    await user.click(submit());
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ departure: '2026-12-08T08:00:00-06:00' }),
+    );
+  });
+
   test('AC 12: the chip fills both places, keeps the departure and sets 42,000 lb', async () => {
     const { user, onSubmit } = setup();
     await user.click(screen.getByRole('button', { name: /Try Dallas, TX/ }));

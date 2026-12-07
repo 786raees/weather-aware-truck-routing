@@ -1,5 +1,5 @@
 import { toCalendarDateTime, toZoned } from '@internationalized/date';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId } from 'react';
 import { Button, DateField, DateInput, DateSegment, Label, TimeField } from 'react-aria-components';
 import { useAnnounce } from '../app/announce';
 import { formatTime, zoneAbbreviation, zoneName } from './departure';
@@ -21,12 +21,14 @@ interface DepartureFieldProps {
 
 /**
  * Departure date and time, read in the origin's zone (the browser's before an origin is
- * chosen) with the zone shown beside the time (FR-02). A zone change keeps the wall clock.
+ * chosen) with the zone shown beside the time (FR-02). A zone change keeps a wall clock the
+ * user set, with a note; an untouched default moves to the next quarter hour in the new zone.
  */
 export function DepartureField({ error, nowMs }: DepartureFieldProps) {
   const departure = useTripForm((state) => state.departure);
   const zone = useTripForm(tripZone);
-  const hasOrigin = useTripForm((state) => state.origin.place !== null);
+  const hasOrigin = useTripForm((state) => state.origin.zone !== null);
+  const zoneNote = useTripForm((state) => state.zoneNote);
   const { setDate, setTime, resetDeparture } = useTripForm.getState();
   const announce = useAnnounce();
   const ids = { helper: useId(), note: useId(), error: useId() };
@@ -40,14 +42,9 @@ export function DepartureField({ error, nowMs }: DepartureFieldProps) {
       : nowMs;
   const name = zoneName(at, zone);
 
-  // Adjusting state while rendering: React's pattern for reacting to a changed input.
-  const [shownZone, setShownZone] = useState(zone);
-  const [note, setNote] = useState<string | null>(null);
-  if (shownZone !== zone) {
-    setShownZone(zone);
-    const kept = departure.time ? ` Departure kept at ${formatTime(departure.time)}.` : '';
-    setNote(`Time zone changed to ${name}.${kept}`);
-  }
+  // Any date or time edit clears the note, so the time it names is the one in the field.
+  const kept = departure.time ? ` Departure kept at ${formatTime(departure.time)}.` : '';
+  const note = zoneNote ? `Time zone changed to ${name}.${kept}` : null;
   useEffect(() => {
     if (note) announce(note);
   }, [announce, note]);

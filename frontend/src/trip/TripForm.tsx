@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Button } from 'react-aria-components';
 import { useAnnounce } from '../app/announce';
 import { DepartureField } from './DepartureField';
@@ -24,6 +24,8 @@ export function TripForm({ onSubmit }: TripFormProps) {
   const announce = useAnnounce();
   const [attempted, setAttempted] = useState(false);
   const { errors, reason } = validateTrip(state, nowMs);
+  const { tick } = state;
+  useEffect(() => tick(nowMs), [tick, nowMs]);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
