@@ -1,6 +1,7 @@
 /**
- * Map values the shared tokens module does not define yet.
- * TODO(STORY-12): move these into src/design/tokens.ts and import them from there.
+ * Map and heatmap values the shared tokens module does not define yet: named numbers only.
+ * Every colour the map draws comes from src/design/tokens.ts (risk scale, text, surface).
+ * TODO(STORY-11): merged into tokens.ts when STORY-11 rebases onto STORY-12.
  */
 export const mapTokens = {
   /** Heatmap field opacity over the muted basemap, per level: worse levels weigh more, so
@@ -19,4 +20,6 @@ export const mapTokens = {
   /** Placeholder route line on the dev harness (STORY-15 draws the real routes). */
   routeWidthPx: 3,
   routeCasingWidthPx: 6,
+  /** Space kept between the fitted corridor and the map's edges or the floating panel. */
+  fitPaddingPx: 48,
 } as const;
