@@ -413,6 +413,17 @@ test.describe('heatmap harness', () => {
     expect(partial.length).toBeGreaterThan(0);
   });
 
+  test('the story’s path without the trailing slash opens the harness', async ({ page }) => {
+    await page.route('https://tiles.openfreemap.org/**', (route) =>
+      route.fulfill({ json: BLANK_STYLE }),
+    );
+    await page.goto(`${HARNESS_URL.replace(/\/$/, '')}?fixture=withheld`);
+    await expect(page).toHaveURL(`${HARNESS_URL}?fixture=withheld`);
+    await expect(page.getByRole('heading', { name: /Heatmap harness/ })).toBeVisible();
+    await page.waitForFunction(() => window.__heatmapHarness !== undefined);
+    await expect(page.getByLabel('Fixture')).toHaveValue('withheld');
+  });
+
   for (const [failure, answer] of [
     ['answers 500', (route: Route) => route.fulfill({ status: 500, body: 'down' })],
     ['is unreachable', (route: Route) => route.abort('internetdisconnected')],

@@ -1,9 +1,15 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
+import { harnessRedirectPlugin } from './scripts/harness-redirect.ts';
 import { tokensPlugin } from './scripts/tokens-plugin.ts';
 
-export default defineConfig(({ mode }) => ({
-  plugins: [react(), tokensPlugin()],
+export default defineConfig(({ command, mode, isPreview }) => ({
+  plugins: [
+    react(),
+    tokensPlugin(),
+    // The harness page exists in dev and in harness builds; production previews have none.
+    ...((command === 'serve' && !isPreview) || mode === 'harness' ? [harnessRedirectPlugin()] : []),
+  ],
   build: {
     manifest: true, // read by scripts/check-bundle.mjs
     // MapLibre's lazy chunk is about 1.1 MB minified; check-bundle budgets the initial load.
