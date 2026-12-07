@@ -84,7 +84,7 @@ test('shows the error with a retry when the fixture cannot load', async () => {
   expect(screen.getByRole('slider', { name: 'Forecast hour' })).toBeDisabled();
 });
 
-test('a basemap that fails says so in its own words', async () => {
+test('a basemap that fails says so in its own words, and the alert is the only message', async () => {
   const style = 'https://tiles.openfreemap.org/styles/positron';
   render(<HeatmapHarness />);
   await act(async () => {
@@ -96,6 +96,8 @@ test('a basemap that fails says so in its own words', async () => {
     /^The basemap did not load \(HTTP 500 from tiles\.openfreemap\.org\)\. Check the connection, then retry\.Retry$/,
   );
   expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
+  expect(screen.queryByText(/Point at the corridor/)).not.toBeInTheDocument();
+  expect(screen.queryByText('No heatmap yet')).not.toBeInTheDocument();
 });
 
 test('ignores the start that StrictMode aborts and shows the one that stays', async () => {

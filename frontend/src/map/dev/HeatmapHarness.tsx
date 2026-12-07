@@ -112,7 +112,11 @@ export function HeatmapHarness() {
             </select>
           </label>
           <p className={styles.meta}>
-            {status.kind === 'ready' ? describe(status.summary) : 'No heatmap yet'}
+            {status.kind === 'ready'
+              ? describe(status.summary)
+              : status.kind === 'loading'
+                ? 'No heatmap yet'
+                : ''}
           </p>
         </header>
 
@@ -181,8 +185,9 @@ export function HeatmapHarness() {
           </label>
         </div>
 
+        {/* The session writes the readout; in the error state the alert is the only message. */}
         <output ref={hoverRef} className={styles.hover} aria-live="off">
-          Point at the corridor to read the nearest node.
+          {status.kind === 'error' ? '' : 'Point at the corridor to read the nearest node.'}
         </output>
       </section>
       {status.kind !== 'ready' && (
