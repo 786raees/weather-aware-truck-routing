@@ -76,6 +76,17 @@
   transition: background-color var(--duration-fast) var(--easing-standard);
 }
 
+/* The corner banner is non-blocking, so its action is secondary: outlined, not filled. */
+.banner .action {
+  border: var(--border-width-hairline) solid var(--color-border-control);
+  background: var(--color-surface);
+  color: var(--color-accent);
+}
+
+.banner .action:hover {
+  background: var(--color-surface-muted);
+}
+
 .action[aria-disabled='true'] {
   cursor: progress;
 }
