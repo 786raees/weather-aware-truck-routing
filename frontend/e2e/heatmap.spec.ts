@@ -469,6 +469,22 @@ test.describe('heatmap harness', () => {
     await expect(page.getByLabel('Fixture')).toHaveValue('withheld');
   });
 
+  test('an unknown fixture name fails at once, with the list asking for a choice', async ({
+    page,
+  }) => {
+    const started = Date.now();
+    await page.goto(`${HARNESS_URL}?fixture=nope`);
+    await expect(page.getByRole('alert')).toHaveText(
+      'There is no fixture named “nope”. Choose one from the list.',
+    );
+    expect(Date.now() - started).toBeLessThan(3_000); // not after the map has loaded
+    await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+    await expect(page.getByLabel('Fixture')).toHaveValue('');
+    await expect(page.getByLabel('Fixture').locator('option:checked')).toHaveText(
+      'Choose a fixture',
+    );
+  });
+
   for (const [failure, answer, said] of [
     ['answers 500', (route: Route) => route.fulfill({ status: 500, body: 'down' }), 'HTTP 500'],
     ['is unreachable', (route: Route) => route.abort('internetdisconnected'), 'no response'],

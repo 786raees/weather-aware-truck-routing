@@ -21,10 +21,12 @@ declare global {
 type Status =
   | { readonly kind: 'loading' }
   | { readonly kind: 'ready'; readonly summary: HarnessSummary }
-  | { readonly kind: 'error'; readonly message: string };
+  | { readonly kind: 'error'; readonly message: string; readonly retry: boolean };
 
 const params = new URLSearchParams(window.location.search);
 const fixtureName = params.get('fixture') ?? 'reference';
+// `?src=` loads any file; otherwise the name must be one the select lists.
+const knownFixture = params.has('src') || FIXTURE_NAMES.includes(fixtureName);
 
 function describe({ step, nodes, unknownNodes, partial }: HarnessSummary): string {
   const unknown = `${unknownNodes} ${unknownNodes === 1 ? 'node' : 'nodes'} with Unknown hours`;
@@ -42,9 +44,18 @@ export function HeatmapHarness() {
   const playRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const sessionRef = useRef<HarnessSession | null>(null);
-  const [status, setStatus] = useState<Status>({ kind: 'loading' });
+  const [status, setStatus] = useState<Status>(() =>
+    knownFixture
+      ? { kind: 'loading' }
+      : {
+          kind: 'error',
+          message: `There is no fixture named “${fixtureName}”. Choose one from the list.`,
+          retry: false, // reloading would ask for the same name
+        },
+  );
 
   useEffect(() => {
+    if (!knownFixture) return; // no map to start until a fixture is chosen
     const [container, slider, time, hover, play, panel] = [
       mapRef.current,
       sliderRef.current,
@@ -62,7 +73,7 @@ export function HeatmapHarness() {
         error instanceof BasemapError
           ? error.message
           : `Could not show the heatmap: ${error instanceof Error ? error.message : String(error)}`;
-      setStatus({ kind: 'error', message });
+      setStatus({ kind: 'error', message, retry: true });
     };
     session
       .start(container)
@@ -98,13 +109,18 @@ export function HeatmapHarness() {
             <span className={styles.label}>Fixture</span>
             <select
               className={styles.select}
-              defaultValue={fixtureName}
+              defaultValue={knownFixture ? fixtureName : ''}
               onChange={(e) => {
                 params.set('fixture', e.currentTarget.value);
                 params.delete('src');
                 location.search = params.toString();
               }}
             >
+              {!knownFixture && (
+                <option value="" disabled>
+                  Choose a fixture
+                </option>
+              )}
               {FIXTURE_NAMES.map((name) => (
                 <option key={name} value={name}>
                   {name}
@@ -198,9 +214,11 @@ export function HeatmapHarness() {
           ) : (
             <>
               <span>{status.message}</span>
-              <button type="button" className={styles.button} onClick={() => location.reload()}>
-                Retry
-              </button>
+              {status.retry && (
+                <button type="button" className={styles.button} onClick={() => location.reload()}>
+                  Retry
+                </button>
+              )}
             </>
           )}
         </div>

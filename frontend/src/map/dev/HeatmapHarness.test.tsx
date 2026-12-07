@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { userEvent } from '@testing-library/user-event';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { BasemapError } from '../MapController';
 import { HeatmapHarness } from './HeatmapHarness';
 import type { HarnessSummary } from './HarnessSession';
@@ -42,6 +42,10 @@ const summary: HarnessSummary = {
   partial: false,
   hours: 49,
 };
+
+afterEach(() => {
+  window.history.replaceState(null, '', '/');
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -100,6 +104,21 @@ test('a basemap that fails says so in its own words, and the alert is the only m
   expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
   expect(screen.queryByText(/Point at the corridor/)).not.toBeInTheDocument();
   expect(screen.queryByText('No heatmap yet')).not.toBeInTheDocument();
+});
+
+test('an unknown fixture name fails at once, without starting the map or offering Retry', async () => {
+  window.history.replaceState(null, '', '/__dev/heatmap/?fixture=nope');
+  vi.resetModules(); // the page reads its query once, on import
+  const { HeatmapHarness: Page } = await import('./HeatmapHarness');
+  render(<Page />);
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'There is no fixture named “nope”. Choose one from the list.',
+  );
+  expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+  expect(session.starts).toHaveLength(0);
+  const select = screen.getByRole('combobox', { name: 'Fixture' });
+  expect(select).toHaveDisplayValue('Choose a fixture');
+  expect(screen.getByRole('option', { name: 'Choose a fixture' })).toBeDisabled();
 });
 
 test('ignores the start that StrictMode aborts and shows the one that stays', async () => {
