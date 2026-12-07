@@ -338,6 +338,47 @@ test.describe('heatmap harness', () => {
     expect(pixels.some((p) => distance(p, gap) < NEAR)).toBe(true);
   });
 
+  test('No Travel dots stay inside the No Travel cell: its neighbours carry none', async ({
+    page,
+  }) => {
+    await openHarness(page);
+    await hideRoutes(page);
+    const period = mapTokens.noTravelMarkPeriodPx;
+    const side = 2 * period + 1;
+    const square = ({ x, y }: { x: number; y: number }) =>
+      Array.from({ length: side ** 2 }, (_, k) => ({
+        x: x - period + (k % side),
+        y: y - period + Math.floor(k / side),
+      }));
+    // The largest gap between a pixel and the mean of the four pixels half a dot period away:
+    // about 0 over a smooth blend, the dot's own contrast where a dot sits.
+    const dotContrast = (pixels: Rgb[]) => {
+      const half = period / 2;
+      const at = (i: number, j: number): Rgb => pixels[j * side + i] ?? BACKGROUND;
+      let worst = 0;
+      for (let j = half; j < side - half; j++) {
+        for (let i = half; i < side - half; i++) {
+          const around = [at(i - half, j), at(i + half, j), at(i, j - half), at(i, j + half)];
+          const mean = [0, 1, 2].map((c) => around.reduce((a, p) => a + (p[c] ?? 0), 0) / 4);
+          worst = Math.max(worst, distance(at(i, j), mean as unknown as Rgb));
+        }
+      }
+      return worst;
+    };
+    const centre = await centreOn(page, GUSTY, 7.5);
+    expect(dotContrast(await screenshotPixels(page, square(centre)))).toBeGreaterThan(20);
+    // 0.68 cell from the No Travel node, inside the Low node west of it and the Severe node
+    // south of it, where the No Travel node still has about 13% of the weight.
+    for (const at of [
+      { lat: GUSTY.lat, lon: GUSTY.lon - 0.68 * STEP },
+      { lat: GUSTY.lat - 0.68 * STEP, lon: GUSTY.lon },
+    ]) {
+      const point = await project(page, at);
+      const pixels = await screenshotPixels(page, square(point));
+      expect(dotContrast(pixels), `${at.lat}, ${at.lon}`).toBeLessThan(3);
+    }
+  });
+
   test('No Travel cells carry sparse dots, and a High cell none', async ({ page }) => {
     await openHarness(page);
     await hideRoutes(page);

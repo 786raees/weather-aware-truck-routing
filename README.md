@@ -758,8 +758,9 @@ decoded, uploaded or re-created.
   diagonal hatch in the `unknown` token, never the Low colour, at full strength up to that
   band. No Travel nodes (level 4) carry sparse round dots, their colour moved 30% toward
   the surface token every 10 px, so the worst level does not rest on hue alone; the dots
-  fade out through the band with the node. Any lattice step (0.5°, 1.0°, 2.0°) renders the
-  same way: the step is a uniform.
+  show only where the No Travel node holds at least half the blend weight, so they never
+  mark a neighbour's cell. Any lattice step (0.5°, 1.0°, 2.0°) renders the same way: the
+  step is a uniform.
 - **Corridor edge.** The worker adds a fringe along every corridor ring edge, which the
   vertex shader pushes one device pixel out and the fragment shader fades by coverage, so
   the edge is smooth without MSAA. MSAA was measured and left off: on the reference
@@ -815,7 +816,8 @@ npm run build:harness         # dist-harness/, served by `npm run preview -- --m
 The Playwright specs in `e2e/heatmap.spec.ts` run against it: corridor clipping, layer
 order, the hatch over UNKNOWN nodes (screenshot pixel readback), the centre half of each
 level's cell within ΔE 5 of that level, the blend band between a No Travel and a Low node
-(a mix of their colours, never an averaged level), the 2.0° step, no request or layer change
+(a mix of their colours, never an averaged level), no No Travel dots in the cells next to
+a No Travel node, the 2.0° step, no request or layer change
 while scrubbing, each variable's own layer at the snow node at +6 h, the moving storm, the
 camera fit at 768 × 1024, the fit above the credit on a phone and its fold, the tab order,
 the canvas focus ring and the checkbox's 44 px target, the tighter panel below 480 px that

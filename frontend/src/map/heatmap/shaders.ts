@@ -76,23 +76,31 @@ float nodeWeight(vec2 o) {
 // no invented in-between class; an UNKNOWN node keeps its full hatch through its core. Nodes
 // outside the corridor's lattice do not count: the field ends at the corridor edge with the
 // colours of the nodes inside it. Colours are premultiplied, as MapLibre's blending expects.
-// A No Travel node's colour carries its dots (mark: 0 between dots, up to uMark.z on one).
+// A No Travel node's colour carries its dots (mark: 0 between dots, up to uMark.z on one),
+// only where that node has at least half the weight, so they never mark a neighbour's cell.
 vec4 colourAt(vec2 grid, int hour, vec4 hatch, float mark) {
   vec2 base = floor(grid);
   ivec2 cell = ivec2(base);
-  vec4 sum = vec4(0.0);
+  uint levels[4];
+  float w[4];
   float weight = 0.0;
   for (int k = 0; k < 4; k++) {
     ivec2 step = ivec2(k & 1, k >> 1);
-    uint level = levelAt(cell + step, hour);
-    if (level == NO_NODE) continue;
-    float w = nodeWeight(grid - base - vec2(step));
-    vec4 c = level >= UNKNOWN ? hatch : paletteColour(level);
-    if (level == NO_TRAVEL) c.rgb = mix(c.rgb, uMarkColour * c.a, mark);
-    sum += w * c;
-    weight += w;
+    levels[k] = levelAt(cell + step, hour);
+    w[k] = levels[k] == NO_NODE ? 0.0 : nodeWeight(grid - base - vec2(step));
+    weight += w[k];
   }
-  return weight > 0.0 ? sum / weight : hatch;
+  if (weight <= 0.0) return hatch;
+  vec4 sum = vec4(0.0);
+  for (int k = 0; k < 4; k++) {
+    if (w[k] <= 0.0) continue;
+    vec4 c = levels[k] >= UNKNOWN ? hatch : paletteColour(levels[k]);
+    if (levels[k] == NO_TRAVEL) {
+      c.rgb = mix(c.rgb, uMarkColour * c.a, mark * smoothstep(0.5, 0.8, w[k] / weight));
+    }
+    sum += w[k] * c;
+  }
+  return sum / weight;
 }
 
 void main() {
