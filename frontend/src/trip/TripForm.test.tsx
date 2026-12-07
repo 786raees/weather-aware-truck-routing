@@ -158,22 +158,34 @@ describe('place comboboxes', () => {
   });
 
   test('an open list stays open, saying "Searching…", while a search runs', async () => {
-    let released = false;
     const pending: (() => void)[] = [];
     server.use(
-      http.get(PLACES_URL, async () => {
-        if (!released) await new Promise<void>((resolve) => pending.push(resolve));
+      http.get(PLACES_URL, async ({ request }) => {
+        // "zzzz" answers at once; the longer text waits until released.
+        if (new URL(request.url).searchParams.get('q') !== 'zzzz')
+          await new Promise<void>((resolve) => pending.push(resolve));
         return HttpResponse.json({ results: [] });
       }),
     );
     const { user } = await setup();
-    await user.type(origin(), 'zzzz'); // opened at "z" on "Type 3 or more letters."
-    expect(await screen.findByRole('listbox')).toHaveTextContent('Searching…');
-    await act(async () => {
-      released = true;
-      pending.forEach((resolve) => resolve());
-    });
+    await user.type(origin(), 'zzzz');
     expect(await screen.findByText('No US places match.')).toBeInTheDocument();
+    await user.keyboard('q');
+    expect(await screen.findByRole('listbox')).toHaveTextContent('Searching…');
+    expect(origin()).toHaveAttribute('aria-expanded', 'true');
+    await vi.waitFor(() => expect(pending).toHaveLength(1)); // the debounced search is sent
+    await act(async () => pending.forEach((resolve) => resolve()));
+    expect(await screen.findByText('No US places match.')).toBeInTheDocument();
+  });
+
+  test('too few letters: a hint under the field, and no list', async () => {
+    const { user } = await setup();
+    await user.type(origin(), 'sp');
+    expect(form().getByText('Type 3 or more letters.')).toBeInTheDocument();
+    expect(describedBy(origin())).toBe('Type 3 or more letters.');
+    expect(origin()).toHaveAttribute('aria-expanded', 'false');
+    await user.clear(origin());
+    expect(form().queryByText('Type 3 or more letters.')).not.toBeInTheDocument();
   });
 
   test('AC 3: editing one character after choosing un-resolves the field', async () => {

@@ -204,7 +204,7 @@
 }
 
 /* Under the field, in the gap before the next one, so it shows without moving the form. */
-.searching {
+.hint {
   position: absolute;
   top: 100%;
   left: 0;

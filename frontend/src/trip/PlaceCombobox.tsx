@@ -101,11 +101,19 @@ export const PlaceCombobox = memo(function PlaceCombobox({
   const { results, status, retry } = usePlaces(text, place === null);
   // A chosen place stays the only item, so the collection always holds the selected key.
   const items = useMemo(() => (place ? [place] : results), [place, results]);
-  // The first search for a text has nothing to list yet: unless the list is already open, it
-  // stays shut and a helper under the field says "Searching…".
+  // The list opens only on something to choose, or "No US places match.": before that (too
+  // few letters, or the first search for a text running) a helper under the field says why,
+  // unless the list is already open, where it says the same.
   const searching = status === 'loading' && items.length === 0;
   const [open, setOpen] = useState(false);
   const message = status === 'error' && !place ? GEOCODER_DOWN : error;
+  const hint =
+    open || message
+      ? null
+      : searching || (status === 'short' && text.trim() !== '')
+        ? EMPTY[status]
+        : null;
+  const hintId = useId();
   const setText = useTripForm((state) => state.setText);
   const choose = useTripForm((state) => state.choose);
   const errorId = useId();
@@ -130,16 +138,14 @@ export const PlaceCombobox = memo(function PlaceCombobox({
         selectedKey={place?.id ?? null}
         onSelectionChange={onSelectionChange}
         allowsCustomValue
-        // The list opens empty only to say "Type 3 or more letters." or "No US places match."
-        // (an open list stays open while a search runs); while search is down it closes, and
-        // the error and Retry show under the field.
-        allowsEmptyCollection={
-          status === 'short' || status === 'success' || (open && status === 'loading')
-        }
+        // A shut list opens empty only to say "No US places match."; an open one stays open as
+        // the text changes. While search is down it closes, and the error and Retry show under
+        // the field.
+        allowsEmptyCollection={open ? status !== 'error' : status === 'success'}
         onOpenChange={setOpen}
         menuTrigger="input"
         isInvalid={message !== null}
-        aria-describedby={message ? errorId : undefined}
+        aria-describedby={message ? errorId : hint ? hintId : undefined}
       >
         <Label className={styles.label}>{label}</Label>
         <div className={`${styles.control} ${styles.comboControl}`} data-field-control>
@@ -185,7 +191,11 @@ export const PlaceCombobox = memo(function PlaceCombobox({
           </ListBox>
         </Popover>
       </ComboBox>
-      {searching && !open && !message && <p className={styles.searching}>{EMPTY.loading}</p>}
+      {hint && (
+        <p id={hintId} className={styles.hint}>
+          {hint}
+        </p>
+      )}
       {message && (
         <div className={styles.messageRow}>
           <FieldMessage id={errorId} message={message} />
