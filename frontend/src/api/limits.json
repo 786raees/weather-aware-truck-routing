@@ -1,0 +1,1 @@
+{"load_min_lb":0,"load_max_lb":80000,"intervals_mi":[10,25,50],"default_interval_mi":25,"same_place_mi":1.0,"departure_earliest_s":900,"departure_latest_s":172800,"place_query_min_chars":3,"place_query_max_chars":100}
