@@ -269,3 +269,26 @@
 .mapArea .map :global(.maplibregl-ctrl) :is(button, summary, a):focus {
   box-shadow: none;
 }
+
+/* Phones: the stacked panel gives the map more room. Tighter spacing and the fixture label
+   beside its select; every control keeps its 44 px target. */
+@media (max-width: 479.98px) {
+  .panel {
+    gap: var(--space-2);
+    padding: var(--space-3);
+  }
+
+  .header {
+    gap: var(--space-1);
+  }
+
+  .title {
+    font-size: var(--font-size-md);
+  }
+
+  .header .field {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--space-3);
+  }
+}

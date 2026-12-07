@@ -491,6 +491,32 @@ test.describe('heatmap harness', () => {
     });
   }
 
+  test('below 480 px the panel is tighter, and every control keeps its 44 px target', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 480, height: 800 });
+    await openHarness(page);
+    const panel = page.getByRole('region', { name: /Heatmap harness/ });
+    const wide = (await panel.boundingBox())?.height ?? 0;
+    await page.setViewportSize({ width: 360, height: 800 });
+    expect((await panel.boundingBox())?.height).toBeLessThan(wide - 24);
+    // The fixture label sits beside its select, within its height, not above it.
+    const label = await page.getByText('Fixture', { exact: true }).boundingBox();
+    const select = await page.getByLabel('Fixture').boundingBox();
+    if (!label || !select) throw new Error('no fixture field');
+    expect(label.y).toBeGreaterThanOrEqual(select.y);
+    expect(label.y + label.height).toBeLessThanOrEqual(select.y + select.height);
+    for (const control of [
+      page.getByLabel('Fixture'),
+      page.getByLabel('Forecast hour'),
+      page.getByRole('button', { name: 'Play' }),
+      page.getByLabel('Variable'),
+      page.locator('label', { hasText: 'Show heatmap' }),
+    ]) {
+      expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    }
+  });
+
   test('the panel is 416 px wide, padding included', async ({ page }) => {
     await openHarness(page);
     const panel = await page.getByRole('region', { name: /Heatmap harness/ }).boundingBox();
