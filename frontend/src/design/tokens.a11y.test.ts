@@ -14,15 +14,26 @@ const ORDER: readonly RiskLevel[] = ['low', 'moderate', 'high', 'severe', 'noTra
 const VISIONS: readonly Vision[] = ['normal', 'protan', 'deutan', 'tritan'];
 // OKLab ΔE ×100: 2 is barely noticeable; 10 keeps neighbouring levels apart on a map line.
 const MIN_DELTA_E = 10;
-// ARCHITECTURE 5.4: each step darkens by at least 12 OKLCH lightness points.
-const MIN_LIGHTNESS_STEP = 0.12;
+// OKLCH lightness each level drops from the one before. The darkest steps are smaller: below
+// L ≈ 0.27 there is no room for 0.12 steps that still carry colour.
+const MIN_LIGHTNESS_STEP: Record<Exclude<RiskLevel, 'low' | 'unknown'>, number> = {
+  moderate: 0.12,
+  high: 0.12,
+  severe: 0.06,
+  noTravel: 0.06,
+};
+// OKLCH chroma, so no level reads as black or grey. Severe and No Travel get 0.11: at 0.12
+// for every level, no palette inside sRGB also keeps protan ΔE above MIN_DELTA_E.
+const MIN_CHROMA = { low: 0.12, moderate: 0.12, high: 0.12, severe: 0.11, noTravel: 0.11 };
 
-// The backgrounds risk colour is drawn on: the panel, and the basemap land a route runs
-// over. Water is left out: routes cross it only on bridges, where the casing line separates.
+// The backgrounds risk colour is drawn on: the panel, the basemap land and water a route runs
+// over, and the road casing beside it.
 const RISK_BACKGROUNDS = {
   surface: tokens.color.surface,
   land: tokens.map.land,
   landAlt: tokens.map.landAlt,
+  water: tokens.map.water,
+  roadCasing: tokens.map.roadCasing,
 } as const;
 
 const TEXT_BACKGROUNDS = {
@@ -74,12 +85,17 @@ describe('risk palette', () => {
     }
   });
 
-  test('darkens by at least 12 OKLCH lightness points per level, Low to No Travel', () => {
-    ORDER.slice(1).forEach((level, i) => {
-      const previous = ORDER[i] ?? level;
-      const step = lightness(tokens.risk[previous]) - lightness(tokens.risk[level]);
-      expect(step, `${previous} → ${level}`).toBeGreaterThanOrEqual(MIN_LIGHTNESS_STEP);
-    });
+  test('darkens at every level, Low to No Travel, by the minimum OKLCH lightness step', () => {
+    for (const [level, minStep] of Object.entries(MIN_LIGHTNESS_STEP)) {
+      const previous = ORDER[ORDER.indexOf(level as RiskLevel) - 1] ?? 'low';
+      const step = lightness(tokens.risk[previous]) - lightness(tokens.risk[level as RiskLevel]);
+      expect(step, `${previous} → ${level}`).toBeGreaterThanOrEqual(minStep);
+    }
+  });
+
+  test.each(Object.entries(MIN_CHROMA))('%s has OKLCH chroma of at least %s', (level, min) => {
+    const [, a, b] = oklab(hexToLinear(tokens.risk[level as RiskLevel]));
+    expect(Math.hypot(a, b)).toBeGreaterThanOrEqual(min);
   });
 
   test.each(VISIONS)('adjacent levels stay apart for %s vision', (vision) => {

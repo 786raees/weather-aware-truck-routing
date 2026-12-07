@@ -35,15 +35,16 @@ export const tokens = {
     labelStrong: '#4e5763',
     labelHalo: '#f8f8f6',
   },
-  // Ordered Low → No Travel: hue runs gold → plum and OKLCH lightness drops >= 0.12 a step,
-  // so the order survives greyscale and every colour-vision type. UNKNOWN is a neutral grey
-  // (drawn with a hatch and "?").
+  // Ordered Low → No Travel: hue runs amber → red → wine → navy and OKLCH lightness drops
+  // 0.12 a step, then at least 0.06 between the darkest levels, so the order survives
+  // greyscale and every colour-vision type. OKLCH chroma stays >= 0.11, so no level reads as
+  // black. UNKNOWN is a neutral grey (drawn with a hatch and "?").
   risk: {
-    low: '#b98315',
-    moderate: '#a84b07',
-    high: '#87121c',
-    severe: '#4f041c',
-    noTravel: '#11002b',
+    low: '#b46d0f',
+    moderate: '#973e16',
+    high: '#740604',
+    severe: '#4a002a',
+    noTravel: '#010055',
     unknown: '#71777d',
   },
   space: {
