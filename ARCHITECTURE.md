@@ -813,8 +813,10 @@ The largest response (N = 400, the cap) is ≈ 200 KB gzip. Both are under NFR-P
    - show each node's exact level colour across the core of its cell (FR-19: the colours
      mean what the checkpoint colours mean and match the nearest-node hover), and blend
      the **colours**, never the levels, only in a band of ±`heatBlendHalfWidth` (0.33
-     cell) around the midline between two nodes, with smoothstep weights. No in-between
-     class is invented, and the field has no hard steps at zoom 5–8;
+     cell) around the midline between two nodes. A node's weight falls with smoothstep
+     over a rounded distance (the cube root of |dx|³ + |dy|³, in cells), so a lone node
+     draws a rounded patch rather than a rectangle. No in-between class is invented, and
+     the field has no hard steps at zoom 5–8;
    - UNKNOWN/no-data texels render a diagonal hatch from `gl_FragCoord`, never a Low colour;
    - No Travel texels carry sparse round dots from `gl_FragCoord`, lightened toward the
      surface token at low strength, so the worst level is not told by hue alone;

@@ -37,7 +37,15 @@ const GAP = { lat: 37.0, lon: -102.5 }; // no forecast: UNKNOWN at every hour
 const OUTSIDE = { lat: 32.5, lon: -105.5 }; // south-west lattice cell, outside the corridor
 const OKC = { lat: 35.5, lon: -97.5 }; // Oklahoma City: High overall at +0 h
 const RATON = { lat: 37.0, lon: -104.5 }; // Raton: High overall at +0 h
-const HIGH_NODES = [OKC, RATON];
+// One node of each colour level at +0 h whose cell's centre half lies inside the corridor,
+// each the one with the most neighbours of another level (the hardest case for FR-19).
+const CENTRE_NODES = [
+  ['low', { lat: 35.0, lon: -101.0 }],
+  ['moderate', { lat: 39.0, lon: -98.0 }],
+  ['high', OKC],
+  ['high', RATON],
+  ['severe', { lat: 35.0, lon: -101.5 }],
+] as const;
 const STEP = 0.5; // the reference fixture's lattice step, degrees
 
 const reference = JSON.parse(
@@ -259,15 +267,16 @@ test.describe('heatmap harness', () => {
     );
   });
 
-  test('FR-19: the centre half of a High node’s cell shows the High colour', async ({ page }) => {
+  test('FR-19: the centre half of each level’s cell shows that level’s colour', async ({
+    page,
+  }) => {
     await openHarness(page);
     await hideRoutes(page);
-    const high = overBackground('high');
-    for (const node of HIGH_NODES) {
+    for (const [level, node] of CENTRE_NODES) {
       await centreOn(page, node, 7.5);
       const pixels = await screenshotPixels(page, await cellCentre(page, node, STEP));
-      const worst = Math.max(...pixels.map((p) => deltaE(p, high)));
-      expect(worst, `${node.lat}, ${node.lon}`).toBeLessThan(5);
+      const worst = Math.max(...pixels.map((p) => deltaE(p, overBackground(level))));
+      expect(worst, `${level} at ${node.lat}, ${node.lon}`).toBeLessThan(5);
     }
   });
 

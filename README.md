@@ -750,9 +750,10 @@ decoded, uploaded or re-created.
 - **Shader.** The fragment shader finds the 4 lattice nodes around each pixel. Each node's
   cell shows its own level's exact colour at its core, as the checkpoints and the hover do
   (FR-19); a band of ±0.33 cells around the midline between two nodes
-  (`mapTokens.heatBlendHalfWidth`) blends their colours with smoothstep weights, so a lone
-  node reads as a soft patch rather than a block at zoom 5–8 and the field never shows an
-  in-between class. The centre half of each cell stays within ΔE 5 of its node's colour
+  (`mapTokens.heatBlendHalfWidth`) blends their colours. A node's weight falls with
+  smoothstep over a rounded distance (the cube root of |dx|³ + |dy|³), so a lone node
+  reads as a soft rounded patch rather than a block at zoom 5–8 and the field never shows
+  an in-between class. The centre half of each cell stays within ΔE 5 of its node's colour
   (an e2e test). Nodes outside the corridor are left out; UNKNOWN nodes (level 5) draw a
   diagonal hatch in the `unknown` token, never the Low colour, at full strength up to that
   band. No Travel nodes (level 4) carry sparse round dots, their colour moved 30% toward
@@ -812,9 +813,9 @@ npm run build:harness         # dist-harness/, served by `npm run preview -- --m
 ```
 
 The Playwright specs in `e2e/heatmap.spec.ts` run against it: corridor clipping, layer
-order, the hatch over UNKNOWN nodes (screenshot pixel readback), the centre half of a High
-node's cell within ΔE 5 of High, the blend band between a No Travel and a Low node (a mix
-of their colours, never an averaged level), the 2.0° step, no request or layer change
+order, the hatch over UNKNOWN nodes (screenshot pixel readback), the centre half of each
+level's cell within ΔE 5 of that level, the blend band between a No Travel and a Low node
+(a mix of their colours, never an averaged level), the 2.0° step, no request or layer change
 while scrubbing, each variable's own layer at the snow node at +6 h, the moving storm, the
 camera fit at 768 × 1024, the fit above the credit on a phone and its fold, the tab order,
 the canvas focus ring and the checkbox's 44 px target, the tighter panel below 480 px that

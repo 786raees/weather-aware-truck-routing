@@ -59,35 +59,39 @@ vec4 paletteColour(uint level) {
   return vec4(c.rgb * c.a, c.a);
 }
 
-// Adds one node's premultiplied colour; weight collects the weight of the nodes that exist.
-// A No Travel node's colour carries its dots (mark: 0 between dots, up to uMark.z on one), so
-// they fade out through the band with the node's own weight.
-void addNode(inout vec4 sum, inout float weight, ivec2 cell, int hour, float w, vec4 hatch,
-             float mark) {
-  uint level = levelAt(cell, hour);
-  if (level == NO_NODE) return;
-  vec4 c = level >= UNKNOWN ? hatch : paletteColour(level);
-  if (level == NO_TRAVEL) c.rgb = mix(c.rgb, uMarkColour * c.a, mark);
-  sum += w * c;
-  weight += w;
+// A node's weight at offset o (in cells) from the fragment: 1 within 0.5 - uBlend cell of it,
+// 0 from 0.5 + uBlend. The distance is rounded (the cube root of |o.x|^3 + |o.y|^3), so its
+// iso-lines are round: a lone node draws a soft rounded patch, not a rectangle with blurred
+// sides, and a row of them has round ends.
+float nodeWeight(vec2 o) {
+  vec2 a = abs(o);
+  float d = pow(max(a.x * a.x * a.x + a.y * a.y * a.y, 1e-9), 1.0 / 3.0);
+  return 1.0 - smoothstep(0.5 - uBlend, 0.5 + uBlend, d);
 }
 
 // Each node's cell shows its own level's exact colour (FR-19: the colours mean what the
-// checkpoint colours mean, and match the nearest-node hover). Only a band of ±uBlend cells
-// around the midline between two nodes blends their colours, never their levels, so the
-// field has no hard steps at zoom 5–8 and no invented in-between class; an UNKNOWN node
-// keeps its full hatch up to that band. Nodes outside the corridor's lattice do not count:
-// the field ends at the corridor edge with the colours of the nodes inside it.
+// checkpoint colours mean, and match the nearest-node hover): within 0.5 - uBlend cell of a
+// node no other node has weight. Further out the four nearest nodes' colours blend, never
+// their levels, by their normalised weights, so the field has no hard steps at zoom 5-8 and
+// no invented in-between class; an UNKNOWN node keeps its full hatch through its core. Nodes
+// outside the corridor's lattice do not count: the field ends at the corridor edge with the
+// colours of the nodes inside it. Colours are premultiplied, as MapLibre's blending expects.
+// A No Travel node's colour carries its dots (mark: 0 between dots, up to uMark.z on one).
 vec4 colourAt(vec2 grid, int hour, vec4 hatch, float mark) {
   vec2 base = floor(grid);
-  vec2 f = smoothstep(vec2(0.5 - uBlend), vec2(0.5 + uBlend), grid - base);
-  ivec2 c = ivec2(base);
+  ivec2 cell = ivec2(base);
   vec4 sum = vec4(0.0);
   float weight = 0.0;
-  addNode(sum, weight, c, hour, (1.0 - f.x) * (1.0 - f.y), hatch, mark);
-  addNode(sum, weight, c + ivec2(1, 0), hour, f.x * (1.0 - f.y), hatch, mark);
-  addNode(sum, weight, c + ivec2(0, 1), hour, (1.0 - f.x) * f.y, hatch, mark);
-  addNode(sum, weight, c + ivec2(1, 1), hour, f.x * f.y, hatch, mark);
+  for (int k = 0; k < 4; k++) {
+    ivec2 step = ivec2(k & 1, k >> 1);
+    uint level = levelAt(cell + step, hour);
+    if (level == NO_NODE) continue;
+    float w = nodeWeight(grid - base - vec2(step));
+    vec4 c = level >= UNKNOWN ? hatch : paletteColour(level);
+    if (level == NO_TRAVEL) c.rgb = mix(c.rgb, uMarkColour * c.a, mark);
+    sum += w * c;
+    weight += w;
+  }
   return weight > 0.0 ? sum / weight : hatch;
 }
 
