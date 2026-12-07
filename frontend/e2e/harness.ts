@@ -41,7 +41,7 @@ export const BLANK_STYLE = {
   ],
 };
 
-const rgb = (hex: string): Rgb => {
+export const rgb = (hex: string): Rgb => {
   const n = parseInt(hex.slice(1), 16); // tokens are #rrggbb
   return [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
 };

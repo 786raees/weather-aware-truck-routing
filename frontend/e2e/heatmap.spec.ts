@@ -18,6 +18,7 @@ import {
   pixelAt,
   project,
   ROUTE_LINE,
+  rgb,
   type Rgb,
   screenshotPixels,
   setHourInput,
@@ -483,6 +484,27 @@ test.describe('heatmap harness', () => {
     await expect(page.getByLabel('Fixture').locator('option:checked')).toHaveText(
       'Choose a fixture',
     );
+  });
+
+  test('the disabled Play, Variable and Show heatmap controls share one muted look', async ({
+    page,
+  }) => {
+    await page.goto(`${HARNESS_URL}?fixture=nope`); // no map, so every control stays disabled
+    const check = page.locator('label', {
+      has: page.getByRole('checkbox', { name: 'Show heatmap' }),
+    });
+    const looks = await Promise.all(
+      [page.getByRole('button', { name: 'Play' }), page.getByLabel('Variable'), check].map((el) =>
+        el.evaluate((node) => {
+          const style = getComputedStyle(node);
+          return [style.color, style.backgroundColor, style.opacity, style.cursor];
+        }),
+      ),
+    );
+    const muted = `rgb(${rgb(tokens.color.textMuted).join(', ')})`;
+    for (const look of looks) {
+      expect(look).toEqual([muted, 'rgba(0, 0, 0, 0)', '1', 'not-allowed']);
+    }
   });
 
   for (const [failure, answer, said] of [

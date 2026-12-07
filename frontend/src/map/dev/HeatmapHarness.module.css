@@ -169,10 +169,20 @@
   box-shadow: none;
 }
 
+/* One disabled look for the button, the selects and the checkbox: muted text, no fill, a
+   faint edge. `opacity: initial` undoes Chrome's own dimming of a disabled select. */
 .button:disabled,
 .select:disabled {
-  cursor: not-allowed;
   color: var(--color-text-muted);
+  background: transparent;
+  box-shadow: inset 0 0 0 calc(var(--space-1) / 4) var(--color-border);
+  opacity: initial;
+  cursor: not-allowed;
+}
+
+.check:has(input:disabled) {
+  color: var(--color-text-muted);
+  cursor: not-allowed;
 }
 
 .check {
