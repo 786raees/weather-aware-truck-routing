@@ -4,7 +4,7 @@ import type { LayerSpecification, StyleSpecification } from 'maplibre-gl';
 export interface StagedMap {
   getLayer(id: string): unknown;
   setPaintProperty(layerId: string, name: string, value: unknown): unknown;
-  once(type: 'render' | 'idle', listener: () => void): unknown;
+  once(type: 'render' | 'idle' | 'load', listener: () => void): unknown;
   triggerRepaint(): void;
 }
 
@@ -69,17 +69,22 @@ export function stageBasemap(style: StyleSpecification): {
 export const READY_FALLBACK_MS = 1500;
 
 /**
- * Calls `ready` once: on the map's next `idle`, or after `READY_FALLBACK_MS`, whichever is
- * first. A drag during load or a tile that never arrives delays `idle` indefinitely.
+ * Calls `fn` once: on the map's next `type` event, or after `ms`, whichever is first. A drag
+ * during load or a tile that never arrives delays `idle` and `load` indefinitely.
  */
-export function whenIdle(map: Pick<StagedMap, 'once'>, ready: () => void): void {
+export function onceOrAfter(
+  map: Pick<StagedMap, 'once'>,
+  type: 'idle' | 'load',
+  ms: number,
+  fn: () => void,
+): void {
   let called = false;
   const once = () => {
     if (called) return;
     called = true;
     clearTimeout(timer);
-    ready();
+    fn();
   };
-  const timer = setTimeout(once, READY_FALLBACK_MS);
-  map.once('idle', once);
+  const timer = setTimeout(once, ms);
+  map.once(type, once);
 }

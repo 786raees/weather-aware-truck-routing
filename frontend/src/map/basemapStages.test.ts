@@ -1,6 +1,6 @@
 import type { LayerSpecification, StyleSpecification } from 'maplibre-gl';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { READY_FALLBACK_MS, stageBasemap, whenIdle, type StagedMap } from './basemapStages';
+import { onceOrAfter, READY_FALLBACK_MS, stageBasemap, type StagedMap } from './basemapStages';
 
 const layer = (spec: object): LayerSpecification => spec as LayerSpecification;
 
@@ -95,7 +95,7 @@ test('skips layers that are no longer in the map (blank fallback style)', () => 
   expect(done).toHaveBeenCalledOnce();
 });
 
-describe('whenIdle', () => {
+describe('onceOrAfter', () => {
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -111,7 +111,7 @@ describe('whenIdle', () => {
     vi.useFakeTimers();
     const { map, idle } = idleMap();
     const ready = vi.fn();
-    whenIdle(map, ready);
+    onceOrAfter(map, 'idle', READY_FALLBACK_MS, ready);
 
     vi.advanceTimersByTime(READY_FALLBACK_MS - 1);
     expect(ready).not.toHaveBeenCalled();
@@ -126,7 +126,7 @@ describe('whenIdle', () => {
     vi.useFakeTimers();
     const { map, idle } = idleMap();
     const ready = vi.fn();
-    whenIdle(map, ready);
+    onceOrAfter(map, 'idle', READY_FALLBACK_MS, ready);
 
     idle();
     expect(ready).toHaveBeenCalledOnce();

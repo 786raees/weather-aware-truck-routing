@@ -4,29 +4,32 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import { LiveRegion } from './LiveRegion';
 import MapArea from './MapArea';
 import { MapInsetContext, NO_INSET } from './mapInset';
-import type { MapControllerOptions } from './mapControllerStub';
+import type { ShellMapOptions } from '../map/MapController';
 
 const canvas = vi.hoisted(() => Object.assign(document.createElement('canvas'), { tabIndex: 0 }));
 
 const controller = vi.hoisted(() => ({
-  options: undefined as MapControllerOptions | undefined,
+  options: undefined as ShellMapOptions | undefined,
   throws: false,
   setInset: vi.fn(),
   retryBasemap: vi.fn(),
   destroy: vi.fn(),
 }));
 
-vi.mock('./mapControllerStub', () => ({
-  MapController: class {
-    constructor(_: HTMLElement, options: MapControllerOptions) {
-      if (controller.throws) throw new Error('Failed to initialize WebGL');
+vi.mock('../map/MapController', () => ({
+  MAP_STYLE_URL: 'https://tiles.openfreemap.org/styles/positron',
+  MapController: {
+    open: (options: ShellMapOptions) => {
+      if (controller.throws) return Promise.reject(new Error('Failed to initialize WebGL'));
       controller.options = options;
-    }
-    setInset = controller.setInset;
-    retryBasemap = controller.retryBasemap;
-    destroy = controller.destroy;
-    // The map's canvas, focusable as MapLibre makes it.
-    map = { getCanvas: () => canvas };
+      return Promise.resolve({
+        setInset: controller.setInset,
+        retryBasemap: controller.retryBasemap,
+        destroy: controller.destroy,
+        // The map's canvas, focusable as MapLibre makes it.
+        map: { getCanvas: () => canvas },
+      });
+    },
   },
 }));
 
@@ -67,6 +70,7 @@ test('shows loading, with the map region busy, until the map reports ready', () 
 
 test('a failed basemap shows the notice with a retry, and a restored one hides it', async () => {
   renderArea();
+  await act(async () => undefined); // the controller opens
   act(() => controller.options?.onBasemapUnavailable(false));
   expect(screen.getByText('Basemap unavailable')).toBeInTheDocument();
   const live = screen.getAllByRole('status').find((el) => el.getAttribute('aria-live'));
@@ -91,6 +95,7 @@ test('a retry shows it is in flight, and a repeat failure says so', async () => 
       </LiveRegion>
     </section>,
   );
+  await act(async () => undefined); // the controller opens
   act(() => controller.options?.onReady());
   act(() => controller.options?.onBasemapUnavailable(false));
   const region = screen.getByText('Basemap unavailable').closest('section');
@@ -112,16 +117,18 @@ test('a retry shows it is in flight, and a repeat failure says so', async () => 
   expect(live).toHaveTextContent('Basemap still unavailable.');
 });
 
-test('MapLibre failing to start WebGL shows the S11 notice', () => {
+test('MapLibre failing to start WebGL shows the S11 notice', async () => {
   controller.throws = true;
   renderArea();
-  expect(screen.getByText('The map needs WebGL')).toBeInTheDocument();
+  expect(await screen.findByText('The map needs WebGL')).toBeInTheDocument();
   expect(screen.getByText('Loading map')).toHaveAttribute('data-done');
 });
 
-test('passes the overlay inset at creation and when it changes; destroys on unmount', () => {
+test('passes the overlay inset at creation and when it changes; destroys on unmount', async () => {
   const { rerender, unmount } = renderArea({ top: 0, left: 404 });
   expect(controller.options?.inset).toEqual({ top: 0, left: 404 });
+  await act(async () => undefined); // the controller opens
+
   rerender(
     <LiveRegion>
       <MapInsetContext value={NO_INSET}>

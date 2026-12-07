@@ -4,7 +4,17 @@ import type {
   LngLatBoundsLike,
   Map as MapLibreMap,
 } from 'maplibre-gl';
-import { firstSymbolLayer, undashSolidLines, warmDashedLines } from './basemap';
+import type { MapInset } from '../app/mapInset';
+import { tokens } from '../design/tokens';
+import {
+  blankStyle,
+  firstSymbolLayer,
+  muteBasemap,
+  undashSolidLines,
+  US_BOUNDS,
+  warmDashedLines,
+} from './basemap';
+import { onceOrAfter, READY_FALLBACK_MS, stageBasemap, type StagedMap } from './basemapStages';
 import { HeatmapDecoder } from './heatmap/decoder';
 import { HeatmapLayer } from './heatmap/HeatmapLayer';
 import type { DecodedHeatmap, HeatmapInput } from './heatmap/types';
@@ -43,6 +53,30 @@ export interface MapControllerOptions {
   readonly signal?: AbortSignal;
 }
 
+/** The app shell's map (`MapController.open`): the muted basemap, with a plain fallback. */
+export interface ShellMapOptions {
+  readonly container: HTMLElement;
+  readonly styleUrl?: string;
+  /** Pixels of map covered by an overlay panel at the top and left edges. */
+  readonly inset: MapInset;
+  /** Called once the first style (the basemap, or the blank fallback) has rendered. */
+  readonly onReady: () => void;
+  /**
+   * Called when the basemap style fails or does not answer; the map falls back to blank.
+   * `again` is true when a retry failed.
+   */
+  readonly onBasemapUnavailable: (again: boolean) => void;
+  /** Called when `retryBasemap` brings the basemap back. */
+  readonly onBasemapRestored: () => void;
+}
+
+/** A style request still unanswered after this is treated as an outage (risk R4). */
+export const STYLE_TIMEOUT_MS = 10_000;
+
+// Breathing room around the United States in the shell's first view.
+const FIT_PADDING = Number.parseFloat(tokens.space[6]);
+const padding = ({ top, left }: MapInset) => ({ top, right: 0, bottom: 0, left });
+
 /**
  * The basemap's style, or a source it needs, failed to load. Its message is written for the
  * person at the screen (status and host, what to do); the raw error is its `cause`.
@@ -70,27 +104,37 @@ export function collapseAttributionAfter(container: HTMLElement, ms: number): vo
   }, ms);
 }
 
-const LOWER_48: LngLatBoundsLike = [
-  [-125, 24],
-  [-66.5, 49.5],
-];
-
 /**
  * Owns the MapLibre map (ARCHITECTURE §5.2): a plain class held in a ref, outside React.
  * Sources and layers are created once on load; later updates change data or uniforms in
- * place and never remove or re-add a layer (rule.md §10).
+ * place and never remove or re-add a layer (rule.md §10). Two ways in: `create` for the dev
+ * heatmap harness (the style as served; a failed style rejects), and `open` for the app
+ * shell (the muted basemap behind a loading cover, a blank fallback and a retry).
  */
 export class MapController {
   readonly map: MapLibreMap;
   readonly heat = new HeatmapLayer();
-  private readonly decoder = new HeatmapDecoder();
+  /** Started on the first heatmap, so a map that never shows one runs no worker. */
+  private decoder?: HeatmapDecoder;
   private heatRequest = 0;
+  private readonly shell?: ShellMapOptions;
+  private inset: MapInset = { top: 0, left: 0 };
+  private revealBasemap?: (map: StagedMap, done?: () => void) => void;
+  /** Set while the basemap style is requested and has neither loaded nor failed. */
+  private styleTimer?: ReturnType<typeof setTimeout>;
+  private basemapFailed = false;
+  /** Set once the user pans or zooms; until then a panel change refits the US. */
+  private userMoved = false;
+  /** Whether layers can be added: `create` resolves after load; the shell swaps styles. */
+  private styleLoaded: boolean;
 
-  private constructor(map: MapLibreMap) {
+  private constructor(map: MapLibreMap, shell?: ShellMapOptions) {
     this.map = map;
-    // Below the place labels; route lines added before the same layer later sit above it.
-    map.addLayer(this.heat, firstSymbolLayer(map));
+    this.shell = shell;
+    this.styleLoaded = !shell;
     collapseAttributionAfter(map.getContainer(), mapTokens.attributionCollapseMs);
+    if (shell) this.startShell(shell);
+    else this.attachHeat();
   }
 
   /**
@@ -100,7 +144,7 @@ export class MapController {
   static async create({
     container,
     styleUrl = MAP_STYLE_URL,
-    bounds = LOWER_48,
+    bounds = US_BOUNDS,
     signal,
   }: MapControllerOptions): Promise<MapController> {
     const maplibre = await loadMapLibre();
@@ -128,11 +172,157 @@ export class MapController {
   }
 
   /**
+   * Loads MapLibre and creates the app shell's map, fitted to the US in the area the panel
+   * leaves free. Resolves at once; the basemap loads behind it and `onReady` reports the
+   * first frame. Rejects when WebGL cannot start (blocklisted GPU, lost context).
+   */
+  static async open(shell: ShellMapOptions): Promise<MapController> {
+    const maplibre = await loadMapLibre();
+    const map = new maplibre.Map({
+      container: shell.container,
+      attributionControl: false, // credited in the panel footnote (PRD 4.3)
+      dragRotate: false,
+      pitchWithRotate: false,
+      touchPitch: false,
+      // Zoomed out on a small map, the world repeats instead of ending in a blank edge.
+      renderWorldCopies: true,
+      // Labels appear at once instead of fading in over many extra frames.
+      fadeDuration: 0,
+      // The basemap only ever arrives through muteBasemap, whose output the unit tests pin;
+      // re-validating its ~55 layers on every load is about 40 ms of main thread.
+      validateStyle: false,
+      locale: { 'Map.Title': 'Map. Arrow keys pan, plus and minus zoom.' },
+    });
+    // A dispatch map stays north-up: no rotation from touch or keyboard either.
+    map.touchZoomRotate.disableRotation();
+    map.keyboard.disableRotation();
+    map.addControl(new maplibre.NavigationControl({ showCompass: false }), 'bottom-right');
+    return new MapController(map, shell);
+  }
+
+  private startShell(shell: ShellMapOptions): void {
+    const { map } = this;
+    // The camera centres on the part of the map an overlay panel leaves free.
+    this.inset = shell.inset;
+    this.fitUnitedStates(0);
+    // Camera moves from input carry the DOM event; the app's own moves do not.
+    map.on('movestart', (event) => {
+      if (event.originalEvent) this.userMoved = true;
+    });
+    map.on('style.load', () => {
+      this.styleLoaded = true;
+      if (this.decoder) this.attachHeat(); // a new style drops every custom layer
+      if (!this.styleTimer) return; // the blank fallback
+      this.stopWaiting();
+      undashSolidLines(map);
+      if (!this.basemapFailed) return;
+      this.basemapFailed = false;
+      this.revealBasemap?.(map);
+      shell.onBasemapRestored();
+    });
+    // Ready once the staged reveal has drawn and the map has gone idle, so the loading cover
+    // fades on light frames instead of popping inside the heavy ones that follow; never later
+    // than READY_FALLBACK_MS after the reveal. The blank fallback has nothing to reveal.
+    map.once('load', () => {
+      const ready = () => {
+        shell.onReady();
+        // The dashed-line shader the first zoom-in would link, linked once the page is idle
+        // rather than inside the load the loading cover hides (Lighthouse counts that).
+        const warm = () => void warmDashedLines(map);
+        if ('requestIdleCallback' in window) requestIdleCallback(warm);
+        else setTimeout(warm); // Safari
+      };
+      if (this.revealBasemap) {
+        this.revealBasemap(map, () => onceOrAfter(map, 'idle', READY_FALLBACK_MS, ready));
+      } else ready();
+    });
+    // With a listener attached MapLibre does not log errors itself. Only a failed style is
+    // reported: a single missing tile is not worth a notice.
+    map.on('error', () => {
+      if (this.styleTimer) this.fallBack();
+    });
+    this.loadBasemap();
+  }
+
+  /** Asks for the basemap style again after an outage; `onBasemapRestored` reports success. */
+  retryBasemap(): void {
+    if (this.shell && !this.styleTimer) this.loadBasemap();
+  }
+
+  private loadBasemap(): void {
+    this.styleLoaded = false;
+    this.styleTimer = setTimeout(() => this.fallBack(), STYLE_TIMEOUT_MS);
+    // Replacing the style cancels a request still in flight, so a late answer is dropped.
+    this.map.setStyle(this.shell?.styleUrl ?? MAP_STYLE_URL, {
+      diff: false,
+      transformStyle: (_, next) => {
+        const staged = stageBasemap(muteBasemap(next));
+        this.revealBasemap = staged.reveal;
+        return staged.style;
+      },
+    });
+  }
+
+  private stopWaiting(): void {
+    clearTimeout(this.styleTimer);
+    this.styleTimer = undefined;
+  }
+
+  private fallBack(): void {
+    this.stopWaiting();
+    const again = this.basemapFailed;
+    this.basemapFailed = true;
+    this.shell?.onBasemapUnavailable(again);
+    this.styleLoaded = false;
+    this.map.setStyle(blankStyle(), { diff: false, transformStyle: undefined });
+  }
+
+  /**
+   * Keeps the view on the free area when the overlay panel opens, closes or grows: a refit of
+   * the US until the user has moved the map, then only a shift of the padding.
+   */
+  setInset(inset: MapInset): void {
+    if (inset.top === this.inset.top && inset.left === this.inset.left) return;
+    this.inset = inset;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const duration = reduce ? 0 : Number.parseFloat(tokens.duration.base);
+    if (this.userMoved) this.map.easeTo({ padding: padding(inset), duration });
+    else this.fitUnitedStates(duration);
+  }
+
+  /** Fits the US into the area the panel leaves free, with breathing room on every side. */
+  private fitUnitedStates(duration: number): void {
+    const { top, left } = this.inset;
+    this.map.fitBounds(US_BOUNDS, {
+      padding: {
+        top: top + FIT_PADDING,
+        right: FIT_PADDING,
+        bottom: FIT_PADDING,
+        left: left + FIT_PADDING,
+      },
+      // The padding becomes the map's own, animated with the fit, so the inset moves with it.
+      absolutePadding: true,
+      linear: true,
+      duration,
+    });
+  }
+
+  /** Adds the heatmap below the place labels, unless the style still has it. */
+  private attachHeat(): void {
+    // Below the place labels; route lines added before the same layer later sit above it.
+    if (!this.map.getLayer(this.heat.id)) this.map.addLayer(this.heat, firstSymbolLayer(this.map));
+  }
+
+  /**
    * Decodes a `/heatmap` response in the worker and shows it. Resolves with the decoded
    * data for hover lookups, or null when a newer response superseded this one.
    */
   async setHeatmap(input: HeatmapInput): Promise<DecodedHeatmap | null> {
     const request = ++this.heatRequest;
+    this.decoder ??= new HeatmapDecoder();
+    // The shell adds the layer here, so its shaders link while the worker decodes; before
+    // the first style has loaded, the style.load listener adds it.
+    if (this.styleLoaded) this.attachHeat();
     const decoded = await this.decoder.decode(input);
     if (request !== this.heatRequest) return null;
     this.heat.setData(decoded);
@@ -140,7 +330,8 @@ export class MapController {
   }
 
   destroy(): void {
-    this.decoder.terminate();
+    this.stopWaiting();
+    this.decoder?.terminate();
     this.map.remove();
   }
 }

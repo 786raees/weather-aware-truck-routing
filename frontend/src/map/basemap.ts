@@ -1,4 +1,5 @@
-import type { Map as MapLibreMap } from 'maplibre-gl';
+import type { LayerSpecification, Map as MapLibreMap, StyleSpecification } from 'maplibre-gl';
+import { tokens } from '../design/tokens';
 
 /**
  * The basemap's first label layer: layers added before it draw above every fill and road
@@ -81,6 +82,83 @@ export async function warmDashedLines(map: MapLibreMap): Promise<void> {
     paint: { 'line-color': 'transparent', 'line-dasharray': [1, 1] },
   });
   await new Promise<void>((resolve) => map.once('idle', () => resolve()));
-  map.removeLayer(WARM_UP_ID);
-  map.removeSource(WARM_UP_ID);
+  // A style swapped in meanwhile (the shell's blank fallback) has dropped them already.
+  if (map.getLayer(WARM_UP_ID)) map.removeLayer(WARM_UP_ID);
+  if (map.getSource(WARM_UP_ID)) map.removeSource(WARM_UP_ID);
+}
+
+/** The contiguous United States, `[west, south, east, north]`: the S1 view (PRD 4.1). */
+export const US_BOUNDS: [number, number, number, number] = [-124.8, 24.4, -66.9, 49.4];
+
+const colour = tokens.map;
+const STRONG_PLACES = /^label_(city|state|country|town)/;
+
+/** Paint values that move a Positron layer onto the token neutrals, or none to keep it. */
+function overrides(layer: LayerSpecification): Record<string, string> | undefined {
+  const sourceLayer = 'source-layer' in layer ? layer['source-layer'] : undefined;
+  switch (layer.type) {
+    case 'background':
+      return { 'background-color': colour.land };
+    case 'fill':
+      if (sourceLayer === 'water') return { 'fill-color': colour.water };
+      if (sourceLayer === 'building') {
+        return { 'fill-color': colour.landAlt, 'fill-outline-color': colour.landAlt };
+      }
+      if (sourceLayer === 'park' || sourceLayer === 'landcover' || sourceLayer === 'landuse') {
+        return { 'fill-color': colour.landAlt };
+      }
+      return { 'fill-color': colour.land };
+    case 'line':
+      if (sourceLayer === 'waterway') return { 'line-color': colour.water };
+      if (sourceLayer === 'boundary') return { 'line-color': colour.boundary };
+      // Casings and the low-zoom "subtle" lines are what shows a highway on near-white land.
+      if (/casing|subtle/.test(layer.id)) return { 'line-color': colour.roadCasing };
+      if (/minor|path|rail|taxiway/.test(layer.id)) return { 'line-color': colour.roadMinor };
+      return { 'line-color': colour.road };
+    case 'symbol':
+      return {
+        'text-color': STRONG_PLACES.test(layer.id) ? colour.labelStrong : colour.label,
+        'text-halo-color': colour.labelHalo,
+      };
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * Layers that start at a higher zoom than in Positron. Dashed lines need their own shader
+ * (MapLibre's line SDF program, about 130 ms to compile on an integrated GPU), and the only
+ * dashed layer at overview zoom has no features in the US view: S1 renders pixel-identical
+ * without it at 360 to 1920 px. It still draws once the map is zoomed in.
+ */
+const MIN_ZOOM: Readonly<Record<string, number>> = { boundary_disputed: 5 };
+
+/**
+ * Desaturates the Positron basemap to the token neutrals so risk stays the only saturated
+ * colour on screen (PRD 4.4). Used as MapLibre's `transformStyle`, so it runs once per style
+ * load, never per frame.
+ */
+export function muteBasemap(style: StyleSpecification): StyleSpecification {
+  return {
+    ...style,
+    layers: style.layers.map((layer) => {
+      const paint = overrides(layer);
+      const minzoom = MIN_ZOOM[layer.id];
+      if (!paint && minzoom === undefined) return layer;
+      return {
+        ...layer,
+        ...(paint ? { paint: { ...layer.paint, ...paint } } : {}),
+        ...(minzoom === undefined ? {} : { minzoom: Math.max(layer.minzoom ?? 0, minzoom) }),
+      };
+    }) as LayerSpecification[],
+  };
+}
+
+/** A plain land-coloured style for when the basemap style cannot load (risk R4). */
+export function blankStyle(): StyleSpecification {
+  return {
+    version: 8,
+    sources: {},
+    layers: [{ id: 'background', type: 'background', paint: { 'background-color': colour.land } }],
+  };
 }

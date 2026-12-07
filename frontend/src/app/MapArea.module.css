@@ -5,7 +5,9 @@
   background: var(--map-water);
 }
 
-.canvas {
+/* Two classes: MapLibre's stylesheet, loaded beside this chunk, sets .maplibregl-map to
+   position: relative on the same element. */
+.area .canvas {
   position: absolute;
   inset: 0;
 }
