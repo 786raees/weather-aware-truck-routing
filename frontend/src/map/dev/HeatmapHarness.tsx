@@ -28,10 +28,10 @@ const fixtureName = params.get('fixture') ?? 'reference';
 // `?src=` loads any file; otherwise the name must be one the select lists.
 const knownFixture = params.has('src') || FIXTURE_NAMES.includes(fixtureName);
 
+// Short enough for one line in the phone panel, so the summary never moves the panel.
 function describe({ step, nodes, unknownNodes, partial }: HarnessSummary): string {
-  const unknown = `${unknownNodes} ${unknownNodes === 1 ? 'node' : 'nodes'} with Unknown hours`;
-  const parts = [`${step}° lattice`, `${nodes} nodes`, unknown];
-  if (partial) parts.push('partial (quota)');
+  const parts = [`${step}° lattice`, `${nodes} nodes`, `${unknownNodes} Unknown`];
+  if (partial) parts.push('partial');
   return parts.join(' · ');
 }
 

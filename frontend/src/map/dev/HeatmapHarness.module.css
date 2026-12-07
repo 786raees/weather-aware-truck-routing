@@ -154,14 +154,6 @@
   min-height: 1lh; /* empty in the error state; the panel keeps one height in every state */
 }
 
-/* On a phone the summary often takes two lines (a long trip, a partial heatmap, a wider
-   fallback font), so two are kept in every state. */
-@media (max-width: 479.98px) {
-  .meta {
-    min-height: 2lh;
-  }
-}
-
 .field {
   display: grid;
   gap: var(--space-1);

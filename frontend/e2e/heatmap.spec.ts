@@ -511,35 +511,56 @@ test.describe('heatmap harness', () => {
     expect(toggle.shadow).toBe('none');
   });
 
-  for (const width of [360, 1280]) {
-    test(`at ${width} px the panel keeps one height, and the toast and the alert one width`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width, height: 800 });
-      const style = 'https://tiles.openfreemap.org/**';
-      const panel = page.getByRole('region', { name: /Heatmap harness/ });
-      const measure = async () => ({
-        panel: (await panel.boundingBox())?.height,
-        status: (await page.locator('[role=status], [role=alert]').boundingBox())?.width,
+  // CI's Linux runners have neither Inter nor Segoe UI, so the panel is also checked in a
+  // wide font: Verdana, or DejaVu Sans where Verdana is missing.
+  const WIDE_FONT = "Verdana, 'DejaVu Sans', sans-serif";
+  for (const width of [360, 768, 1280]) {
+    for (const font of [undefined, WIDE_FONT]) {
+      test(`at ${width} px${font ? ' in a wide font' : ''} the panel keeps one height, and the toast and the alert one width`, async ({
+        page,
+      }) => {
+        if (font) {
+          await page.addInitScript((family) => {
+            document.addEventListener('DOMContentLoaded', () => {
+              const style = document.createElement('style');
+              style.textContent = `* { font-family: ${family} !important; }`;
+              document.head.append(style);
+            });
+          }, font);
+        }
+        await page.setViewportSize({ width, height: 800 });
+        const style = 'https://tiles.openfreemap.org/**';
+        const panel = page.getByRole('region', { name: /Heatmap harness/ });
+        const measure = async () => ({
+          panel: (await panel.boundingBox())?.height,
+          status: (await page.locator('[role=status], [role=alert]').boundingBox())?.width,
+        });
+        await page.route(style, () => {}); // the style never answers: the map stays loading
+        await page.goto(`${HARNESS_URL}?fixture=reference`);
+        await expect(page.getByText(/^Loading the map/)).toBeVisible();
+        const loading = await measure();
+        await page.unroute(style);
+        await page.route(style, (route) => route.abort('internetdisconnected'));
+        await page.reload();
+        await expect(page.getByRole('alert')).toBeVisible();
+        const error = await measure();
+        await page.unroute(style);
+        await openHarness(page);
+        const ready = (await panel.boundingBox())?.height;
+        // The longest summary: a partial heatmap on a 2° lattice with many Unknown nodes.
+        await openHarness(page, 'long_trip');
+        await expect(
+          panel.getByText('2° lattice · 109 nodes · 38 Unknown · partial'),
+        ).toBeVisible();
+        const longest = (await panel.boundingBox())?.height;
+        expect(error.panel).toBeCloseTo(loading.panel ?? NaN, 1);
+        expect(ready).toBeCloseTo(loading.panel ?? NaN, 1);
+        expect(longest).toBeCloseTo(loading.panel ?? NaN, 1);
+        const [gap, column] = [parseFloat(tokens.space[4]), parseFloat(tokens.space[8])];
+        expect(loading.status).toBeCloseTo(Math.min(width - 2 * gap, 20 * column), 1);
+        expect(error.status).toBeCloseTo(loading.status ?? NaN, 1);
       });
-      await page.route(style, () => {}); // the style never answers: the map stays loading
-      await page.goto(`${HARNESS_URL}?fixture=reference`);
-      await expect(page.getByText(/^Loading the map/)).toBeVisible();
-      const loading = await measure();
-      await page.unroute(style);
-      await page.route(style, (route) => route.abort('internetdisconnected'));
-      await page.reload();
-      await expect(page.getByRole('alert')).toBeVisible();
-      const error = await measure();
-      await page.unroute(style);
-      await openHarness(page);
-      const ready = (await panel.boundingBox())?.height;
-      expect(error.panel).toBeCloseTo(loading.panel ?? NaN, 1);
-      expect(ready).toBeCloseTo(loading.panel ?? NaN, 1);
-      const [gap, column] = [parseFloat(tokens.space[4]), parseFloat(tokens.space[8])];
-      expect(loading.status).toBeCloseTo(Math.min(width - 2 * gap, 20 * column), 1);
-      expect(error.status).toBeCloseTo(loading.status ?? NaN, 1);
-    });
+    }
   }
 
   test('below 480 px the panel is tighter, and every control keeps its 44 px target', async ({
