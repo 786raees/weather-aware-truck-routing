@@ -753,10 +753,12 @@ decoded, uploaded or re-created.
   (`mapTokens.heatBlendHalfWidth`) blends their colours with smoothstep weights, so a lone
   node reads as a soft patch rather than a block at zoom 5–8 and the field never shows an
   in-between class. The centre half of each cell stays within ΔE 5 of its node's colour
-  (an e2e test). Nodes outside the corridor
-  are left out; UNKNOWN nodes (level 5) draw a diagonal hatch in the `unknown` token, never
-  the Low colour, at full strength up to that band. Any lattice step (0.5°, 1.0°, 2.0°)
-  renders the same way: the step is a uniform.
+  (an e2e test). Nodes outside the corridor are left out; UNKNOWN nodes (level 5) draw a
+  diagonal hatch in the `unknown` token, never the Low colour, at full strength up to that
+  band. No Travel nodes (level 4) carry sparse round dots, their colour moved 30% toward
+  the surface token every 10 px, so the worst level does not rest on hue alone; the dots
+  fade out through the band with the node. Any lattice step (0.5°, 1.0°, 2.0°) renders the
+  same way: the step is a uniform.
 - **Corridor edge.** The worker adds a fringe along every corridor ring edge, which the
   vertex shader pushes one device pixel out and the fragment shader fades by coverage, so
   the edge is smooth without MSAA. MSAA was measured and left off: on the reference

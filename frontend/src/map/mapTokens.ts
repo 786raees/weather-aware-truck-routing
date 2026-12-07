@@ -19,6 +19,12 @@ export const mapTokens = {
   hatchPeriodPx: 7,
   hatchWidthPx: 2,
   hatchGapAlpha: 0.18,
+  /** No Travel cells carry sparse round dots, so the worst level is not told by hue alone
+   * (no legend repeats it): dot period and radius in CSS pixels, and how far a dot moves the
+   * No Travel colour toward the surface colour. */
+  noTravelMarkPeriodPx: 10,
+  noTravelMarkRadiusPx: 1.5,
+  noTravelMarkStrength: 0.3,
   /** Placeholder route line on the dev harness (STORY-15 draws the real routes). */
   routeWidthPx: 3,
   routeCasingWidthPx: 6,

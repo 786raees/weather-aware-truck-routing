@@ -36,12 +36,15 @@ uniform int uChannel;
 uniform float uOpacity;
 uniform float uBlend;            // half-width of the transition between nodes, in cells
 uniform vec3 uHatch;             // period and stripe width in device pixels, gap alpha
+uniform vec3 uMark;              // No Travel dots: period and radius in device pixels, strength
+uniform vec3 uMarkColour;        // the dots' colour (the surface token), 0…1
 
 in vec2 vMercator;
 in float vCoverage;
 out vec4 fragColor;
 
 const float PI = 3.141592653589793;
+const uint NO_TRAVEL = 4u;
 const uint UNKNOWN = 5u;
 const uint NO_NODE = 255u;
 
@@ -57,10 +60,15 @@ vec4 paletteColour(uint level) {
 }
 
 // Adds one node's premultiplied colour; weight collects the weight of the nodes that exist.
-void addNode(inout vec4 sum, inout float weight, ivec2 cell, int hour, float w, vec4 hatch) {
+// A No Travel node's colour carries its dots (mark: 0 between dots, up to uMark.z on one), so
+// they fade out through the band with the node's own weight.
+void addNode(inout vec4 sum, inout float weight, ivec2 cell, int hour, float w, vec4 hatch,
+             float mark) {
   uint level = levelAt(cell, hour);
   if (level == NO_NODE) return;
-  sum += w * (level >= UNKNOWN ? hatch : paletteColour(level));
+  vec4 c = level >= UNKNOWN ? hatch : paletteColour(level);
+  if (level == NO_TRAVEL) c.rgb = mix(c.rgb, uMarkColour * c.a, mark);
+  sum += w * c;
   weight += w;
 }
 
@@ -70,16 +78,16 @@ void addNode(inout vec4 sum, inout float weight, ivec2 cell, int hour, float w, 
 // field has no hard steps at zoom 5–8 and no invented in-between class; an UNKNOWN node
 // keeps its full hatch up to that band. Nodes outside the corridor's lattice do not count:
 // the field ends at the corridor edge with the colours of the nodes inside it.
-vec4 colourAt(vec2 grid, int hour, vec4 hatch) {
+vec4 colourAt(vec2 grid, int hour, vec4 hatch, float mark) {
   vec2 base = floor(grid);
   vec2 f = smoothstep(vec2(0.5 - uBlend), vec2(0.5 + uBlend), grid - base);
   ivec2 c = ivec2(base);
   vec4 sum = vec4(0.0);
   float weight = 0.0;
-  addNode(sum, weight, c, hour, (1.0 - f.x) * (1.0 - f.y), hatch);
-  addNode(sum, weight, c + ivec2(1, 0), hour, f.x * (1.0 - f.y), hatch);
-  addNode(sum, weight, c + ivec2(0, 1), hour, (1.0 - f.x) * f.y, hatch);
-  addNode(sum, weight, c + ivec2(1, 1), hour, f.x * f.y, hatch);
+  addNode(sum, weight, c, hour, (1.0 - f.x) * (1.0 - f.y), hatch, mark);
+  addNode(sum, weight, c + ivec2(1, 0), hour, f.x * (1.0 - f.y), hatch, mark);
+  addNode(sum, weight, c + ivec2(0, 1), hour, (1.0 - f.x) * f.y, hatch, mark);
+  addNode(sum, weight, c + ivec2(1, 1), hour, f.x * f.y, hatch, mark);
   return weight > 0.0 ? sum / weight : hatch;
 }
 
@@ -92,9 +100,13 @@ void main() {
   float d = abs(mod(gl_FragCoord.x + gl_FragCoord.y, uHatch.x) - 0.5 * uHatch.x);
   float stripe = 1.0 - smoothstep(0.5 * uHatch.y - 0.5, 0.5 * uHatch.y + 0.5, d);
   vec4 hatch = paletteColour(UNKNOWN) * mix(uHatch.z, 1.0, stripe);
+  // No Travel: sparse round dots fixed to the screen, so the worst level is not told by hue
+  // alone; they lighten the colour toward the surface and never read as stripes.
+  vec2 cellPx = mod(gl_FragCoord.xy, uMark.x) - 0.5 * uMark.x;
+  float mark = uMark.z * (1.0 - smoothstep(uMark.y - 0.5, uMark.y + 0.5, length(cellPx)));
 
-  vec4 colour = colourAt(grid, uHour, hatch);
-  if (uMix < 1.0) colour = mix(colourAt(grid, uHourPrev, hatch), colour, uMix);
+  vec4 colour = colourAt(grid, uHour, hatch, mark);
+  if (uMix < 1.0) colour = mix(colourAt(grid, uHourPrev, hatch, mark), colour, uMix);
   fragColor = colour * uOpacity * vCoverage;
 }
 `;

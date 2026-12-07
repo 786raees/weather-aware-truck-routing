@@ -60,6 +60,20 @@ export function overBackground(level: keyof typeof mapTokens.heatOpacity, alphaS
   ) as unknown as Rgb;
 }
 
+/** A No Travel pixel on one of its dots: the level's colour moved toward the surface colour
+ * by the dots' strength, at the level's opacity over the background. */
+export function noTravelDot(): Rgb {
+  const [c, s] = [rgb(tokens.risk.noTravel), rgb(tokens.color.surface)];
+  const [k, a] = [mapTokens.noTravelMarkStrength, mapTokens.heatOpacity.noTravel];
+  return [0, 1, 2].map(
+    (i) => ((c[i] ?? 0) * (1 - k) + (s[i] ?? 0) * k) * a + (BACKGROUND[i] ?? 0) * (1 - a),
+  ) as unknown as Rgb;
+}
+
+/** RGB distance from the No Travel colour: plain, on a dot, or on a dot's soft edge. */
+export const distanceToNoTravel = (pixel: Rgb): number =>
+  distanceToMix(pixel, overBackground('noTravel'), noTravelDot());
+
 export const distance = (a: Rgb, b: Rgb): number =>
   Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 

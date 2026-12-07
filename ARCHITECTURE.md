@@ -816,6 +816,8 @@ The largest response (N = 400, the cap) is ≈ 200 KB gzip. Both are under NFR-P
      cell) around the midline between two nodes, with smoothstep weights. No in-between
      class is invented, and the field has no hard steps at zoom 5–8;
    - UNKNOWN/no-data texels render a diagonal hatch from `gl_FragCoord`, never a Low colour;
+   - No Travel texels carry sparse round dots from `gl_FragCoord`, lightened toward the
+     surface token at low strength, so the worst level is not told by hue alone;
    - premultiplied alpha at `uOpacity` (token).
 4. **Slider tick:** the store sets `uHour`, the custom layer reads it in `render()`, and
    `map.triggerRepaint()` runs. That is O(1) CPU, with no allocation, no layer change and no

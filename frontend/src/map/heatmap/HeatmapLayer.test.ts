@@ -181,6 +181,20 @@ describe('other setters', () => {
     expect(uniformArgs('uViewport')).toEqual([[2880, 1800]]);
   });
 
+  test('No Travel dots: size follows the device pixel ratio, colour is the surface token', () => {
+    const { layer, gl, uniformArgs } = setup();
+    layer.render(gl, args);
+    expect(uniformArgs('uMark')).toEqual([
+      [
+        2 * mapTokens.noTravelMarkPeriodPx,
+        2 * mapTokens.noTravelMarkRadiusPx,
+        mapTokens.noTravelMarkStrength,
+      ],
+    ]);
+    const surface = [1, 3, 5].map((k) => parseInt(tokens.color.surface.slice(k, k + 2), 16) / 255);
+    expect(uniformArgs('uMarkColour')).toEqual([surface]);
+  });
+
   test('the colour transition band between nodes is the map token', () => {
     const { layer, gl, uniform } = setup();
     layer.render(gl, args);

@@ -11,9 +11,11 @@ import {
   deltaE,
   distance,
   distanceToMix,
+  distanceToNoTravel,
   HARNESS_URL,
   hideRoutes,
   isHeadlessReadbackNotice,
+  noTravelDot,
   openHarness,
   overBackground,
   parseColour,
@@ -123,7 +125,7 @@ test.describe('heatmap harness', () => {
     await openHarness(page);
 
     const gusty = await centreOn(page, GUSTY, 7);
-    expect(distance(await pixelAt(page, gusty), overBackground('noTravel'))).toBeLessThan(NEAR);
+    expect(distanceToNoTravel(await pixelAt(page, gusty))).toBeLessThan(NEAR);
 
     const outside = await centreOn(page, OUTSIDE, 7);
     expect(distance(await pixelAt(page, outside), BACKGROUND)).toBeLessThan(2);
@@ -193,7 +195,7 @@ test.describe('heatmap harness', () => {
     await page.getByLabel('Variable').selectOption('overall');
     await page.getByLabel('Show heatmap').check();
     await settle(page);
-    expect(distance(await pixelAt(page, gusty), overBackground('noTravel'))).toBeLessThan(NEAR);
+    expect(distanceToNoTravel(await pixelAt(page, gusty))).toBeLessThan(NEAR);
 
     const { counts } = await spy.read();
     expect(counts.setVariable).toBe(2);
@@ -293,7 +295,7 @@ test.describe('heatmap harness', () => {
       { lat: GUSTY.lat, lons: targets },
     );
     const pixels = await screenshotPixels(page, samples);
-    const [noTravel, low] = [overBackground('noTravel'), overBackground('low')];
+    const [noTravel, dot, low] = [overBackground('noTravel'), noTravelDot(), overBackground('low')];
     for (const [k, { lon }] of samples.entries()) {
       const cells = (GUSTY.lon - lon) / STEP;
       const t = Math.min(1, Math.max(0, (cells - (0.5 - half)) / (2 * half)));
@@ -301,10 +303,12 @@ test.describe('heatmap harness', () => {
       // Premultiplied colours drawn over the ground mix linearly: a point on the line between
       // the two levels' colours. Averaging the levels (4 and 0) would draw Severe, High or
       // Moderate here instead.
-      const mix = [0, 1, 2].map((c) => (noTravel[c] ?? 0) * (1 - w) + (low[c] ?? 0) * w);
+      const mix = (a: Rgb) =>
+        [0, 1, 2].map((c) => (a[c] ?? 0) * (1 - w) + (low[c] ?? 0) * w) as unknown as Rgb;
       const pixel = pixels[k] ?? BACKGROUND;
       const label = `${cells.toFixed(3)} cells west, Low weight ${w.toFixed(2)}`;
-      expect(distance(pixel, mix as unknown as Rgb), label).toBeLessThan(NEAR);
+      // The No Travel side may fall on one of its dots: between the two mixes.
+      expect(distanceToMix(pixel, mix(noTravel), mix(dot)), label).toBeLessThan(NEAR);
       expect(distance(pixel, overBackground('high')), label).toBeGreaterThan(FAR);
       expect(distance(pixel, overBackground('moderate')), label).toBeGreaterThan(FAR);
     }
@@ -323,6 +327,31 @@ test.describe('heatmap harness', () => {
     for (const pixel of pixels) expect(distanceToMix(pixel, gap, stripe)).toBeLessThan(NEAR);
     expect(pixels.some((p) => distance(p, stripe) < NEAR)).toBe(true);
     expect(pixels.some((p) => distance(p, gap) < NEAR)).toBe(true);
+  });
+
+  test('No Travel cells carry sparse dots, and a High cell none', async ({ page }) => {
+    await openHarness(page);
+    await hideRoutes(page);
+    // A square of two dot periods at the cell's centre holds whole dots and the gaps between.
+    const period = mapTokens.noTravelMarkPeriodPx;
+    const square = (x: number, y: number) =>
+      Array.from({ length: (2 * period + 1) ** 2 }, (_, k) => ({
+        x: x - period + (k % (2 * period + 1)),
+        y: y - period + Math.floor(k / (2 * period + 1)),
+      }));
+    const gusty = await centreOn(page, GUSTY, 7.5);
+    const dotted = await screenshotPixels(page, square(gusty.x, gusty.y));
+    for (const pixel of dotted) expect(distanceToNoTravel(pixel)).toBeLessThan(NEAR);
+    const [plain, dot] = [overBackground('noTravel'), noTravelDot()];
+    const onDots = dotted.filter((p) => distance(p, dot) < NEAR).length;
+    const between = dotted.filter((p) => distance(p, plain) < NEAR).length;
+    expect(onDots).toBeGreaterThan(0);
+    expect(between).toBeGreaterThan(onDots * 4); // sparse: mostly the plain colour
+
+    const okc = await centreOn(page, OKC, 7.5);
+    const high = overBackground('high');
+    for (const pixel of await screenshotPixels(page, square(okc.x, okc.y)))
+      expect(distance(pixel, high)).toBeLessThan(NEAR);
   });
 
   test('a heatmap with no forecast at all is hatched everywhere', async ({ page }) => {
@@ -443,19 +472,19 @@ test.describe('heatmap harness', () => {
     await openHarness(page, 'moving');
     await hideRoutes(page);
     await setHourInput(page, 7);
-    expect(
-      distance(await pixelAt(page, await centreOn(page, RATON, 7)), overBackground('noTravel')),
-    ).toBeLessThan(NEAR);
-    expect(
-      distance(await pixelAt(page, await centreOn(page, OKC, 7)), overBackground('noTravel')),
-    ).toBeGreaterThan(FAR);
+    expect(distanceToNoTravel(await pixelAt(page, await centreOn(page, RATON, 7)))).toBeLessThan(
+      NEAR,
+    );
+    expect(distanceToNoTravel(await pixelAt(page, await centreOn(page, OKC, 7)))).toBeGreaterThan(
+      FAR,
+    );
     await setHourInput(page, 42);
-    expect(
-      distance(await pixelAt(page, await centreOn(page, OKC, 7)), overBackground('noTravel')),
-    ).toBeLessThan(NEAR);
-    expect(
-      distance(await pixelAt(page, await centreOn(page, RATON, 7)), overBackground('noTravel')),
-    ).toBeGreaterThan(FAR);
+    expect(distanceToNoTravel(await pixelAt(page, await centreOn(page, OKC, 7)))).toBeLessThan(
+      NEAR,
+    );
+    expect(distanceToNoTravel(await pixelAt(page, await centreOn(page, RATON, 7)))).toBeGreaterThan(
+      FAR,
+    );
   });
 
   test('the corridor edge fades over a device pixel instead of stair-stepping', async ({

@@ -6,13 +6,14 @@ import type {
 import { tokens } from '../../design/tokens';
 import { mapTokens } from '../mapTokens';
 import { cubicBezier } from './easing';
-import { paletteFromTokens } from './palette';
+import { paletteFromTokens, parseHexColor } from './palette';
 import { FRAGMENT_SHADER, VERTEX_SHADER } from './shaders';
 import { HEAT_VARIABLES, type DecodedHeatmap, type HeatVariable } from './types';
 
 export const HEAT_LAYER_ID = 'heat';
 
 const ease = cubicBezier(tokens.easing.standard);
+const [markRed, markGreen, markBlue] = parseHexColor(tokens.color.surface).map((v) => v / 255);
 
 const UNIFORMS = [
   'uMatrix',
@@ -27,6 +28,8 @@ const UNIFORMS = [
   'uOpacity',
   'uBlend',
   'uHatch',
+  'uMark',
+  'uMarkColour',
   'uViewport',
 ] as const;
 type UniformName = (typeof UNIFORMS)[number];
@@ -274,6 +277,13 @@ export class HeatmapLayer implements CustomLayerInterface {
       mapTokens.hatchWidthPx * pixelRatio,
       mapTokens.hatchGapAlpha,
     );
+    gl.uniform3f(
+      u.uMark,
+      mapTokens.noTravelMarkPeriodPx * pixelRatio,
+      mapTokens.noTravelMarkRadiusPx * pixelRatio,
+      mapTokens.noTravelMarkStrength,
+    );
+    gl.uniform3f(u.uMarkColour, markRed ?? 1, markGreen ?? 1, markBlue ?? 1);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, gpu.levels);
     gl.uniform1i(u.uLevels, 0);
