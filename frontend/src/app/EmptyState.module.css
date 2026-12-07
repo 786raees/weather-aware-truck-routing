@@ -18,7 +18,7 @@
 }
 
 .statement {
-  max-width: 30ch;
+  max-width: var(--size-statement);
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-tight);

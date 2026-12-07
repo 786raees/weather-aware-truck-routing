@@ -94,6 +94,8 @@ export const tokens = {
     sheetPeek: 'min(240px, 34dvh)',
     sheetTopGap: '48px',
     header: '56px',
+    // Line length of the empty state's value statement.
+    statement: '30ch',
     // Reading width of a map notice: a blocking card, and the smaller corner banner.
     notice: '26rem',
     noticeBanner: '22rem',
