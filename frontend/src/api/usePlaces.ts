@@ -36,16 +36,19 @@ export function usePlaces(text: string, enabled: boolean) {
     enabled: enabled && long,
     staleTime: Infinity, // the server caches places for 24 h; a session never needs a refetch
     retry: false, // the field offers its own retry
-    placeholderData: keepPreviousData,
+    // The last answer stays up while a longer query loads, never once the text is too short.
+    placeholderData: long ? keepPreviousData : undefined,
   });
   const typing = normalise(text) !== query;
-  const results: readonly Place[] = result.data?.results.slice(0, MAX_SUGGESTIONS) ?? [];
 
   let status: PlacesStatus;
   if (normalise(text).length < limits.place_query_min_chars) status = 'short';
   else if (result.isError && !typing) status = 'error';
   else if (typing || result.isFetching || !result.data) status = 'loading';
   else status = 'success';
+  // "dal" then "d": the debounced query is still "dal" for 250 ms; its answer is not shown.
+  const results: readonly Place[] =
+    status === 'short' ? [] : (result.data?.results.slice(0, MAX_SUGGESTIONS) ?? []);
 
   return { results, status, retry: () => void result.refetch() };
 }

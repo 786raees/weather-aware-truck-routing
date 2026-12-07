@@ -22,11 +22,16 @@ function setup(initial = '', enabled = true) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  return renderHook(({ text, on }) => usePlaces(text, on), {
+  const hook = renderHook(({ text, on }) => usePlaces(text, on), {
     wrapper,
     initialProps: { text: initial, on: enabled },
   });
+  return Object.assign(hook, { client });
 }
+
+/** Whether a search for `q` has started (the request itself lands a tick later). */
+const searched = (hook: ReturnType<typeof setup>, q: string): boolean =>
+  hook.client.getQueryCache().find({ queryKey: ['places', q] }) !== undefined;
 
 /** Types `word` one character at a time, `gapMs` apart. */
 function type(hook: ReturnType<typeof setup>, word: string, gapMs: number) {
@@ -51,10 +56,12 @@ test('AC 1: "dal" sends one request, 250 ms after the last keystroke', async () 
   server.use(placesHandler(seen));
   const hook = setup();
   type(hook, 'dal', 0);
-  act(() => vi.advanceTimersByTime(PLACES_DEBOUNCE_MS - 1));
-  expect(seen).toEqual([]);
+  // Literal times: rule.md section 10 sets the debounce at 250 ms, whatever the constant says.
+  act(() => vi.advanceTimersByTime(249));
+  expect(searched(hook, 'dal')).toBe(false);
   expect(hook.result.current.status).toBe('loading');
   act(() => vi.advanceTimersByTime(1));
+  expect(searched(hook, 'dal')).toBe(true);
   vi.useRealTimers(); // the debounce is done: let the request run
   await waitFor(() => expect(seen).toEqual(['dal']));
   await waitFor(() => expect(hook.result.current.status).toBe('success'));
@@ -65,8 +72,8 @@ test('AC 1: typing "dall" quickly sends one request in total', async () => {
   const seen: string[] = [];
   server.use(placesHandler(seen));
   const hook = setup();
-  type(hook, 'dall', PLACES_DEBOUNCE_MS - 50);
-  act(() => vi.advanceTimersByTime(PLACES_DEBOUNCE_MS));
+  type(hook, 'dall', 200);
+  act(() => vi.advanceTimersByTime(250));
   vi.useRealTimers(); // the debounce is done: let the request run
   await waitFor(() => expect(hook.result.current.status).toBe('success'));
   expect(seen).toEqual(['dall']);
@@ -74,6 +81,40 @@ test('AC 1: typing "dall" quickly sends one request in total', async () => {
     label: 'Dallas, TX, USA',
     timezone: 'America/Chicago',
   });
+});
+
+test('"dall" then "d": the old suggestions go at once, and never come back', async () => {
+  server.use(placesHandler());
+  const hook = setup('dall');
+  act(() => vi.advanceTimersByTime(PLACES_DEBOUNCE_MS));
+  vi.useRealTimers(); // the debounce is done: let the request run
+  await waitFor(() => expect(hook.result.current.results).not.toHaveLength(0));
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  hook.rerender({ text: 'd', on: true });
+  expect(hook.result.current).toMatchObject({ status: 'short', results: [] });
+  act(() => vi.advanceTimersByTime(1000)); // the debounced query is now "d" too
+  expect(hook.result.current).toMatchObject({ status: 'short', results: [] });
+});
+
+test('a search the text has moved past is aborted, not just ignored', async () => {
+  const signals = new Map<string, AbortSignal>();
+  server.use(
+    http.get(PLACES_URL, async ({ request }) => {
+      const q = new URL(request.url).searchParams.get('q') ?? '';
+      signals.set(q, request.signal);
+      if (q === 'dal') await new Promise((resolve) => setTimeout(resolve, 5000)); // slow
+      return HttpResponse.json({ results: [] });
+    }),
+  );
+  const hook = setup('dal');
+  act(() => vi.advanceTimersByTime(PLACES_DEBOUNCE_MS));
+  vi.useRealTimers(); // the debounce is done: let the request run
+  await waitFor(() => expect(signals.has('dal')).toBe(true));
+  expect(signals.get('dal')?.aborted).toBe(false);
+  hook.rerender({ text: 'dallas', on: true });
+  await waitFor(() => expect(signals.has('dallas')).toBe(true));
+  await waitFor(() => expect(signals.get('dal')?.aborted).toBe(true));
+  await waitFor(() => expect(hook.result.current.status).toBe('success'));
 });
 
 test('case and spacing do not start a new search; results are capped at 5', async () => {
