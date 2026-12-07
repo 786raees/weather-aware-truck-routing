@@ -24,11 +24,17 @@ export function tokensToCss(tree: TokenTree): string {
   return `:root {\n${lines.join('\n')}\n}\n`;
 }
 
+/** Zeroes every duration token under `prefers-reduced-motion: reduce` (rule.md section 11). */
+export function reducedMotionCss(durations: Readonly<Record<string, string>>): string {
+  const lines = Object.keys(durations).map((key) => `    --duration-${kebab(key)}: 0s;`);
+  return `@media (prefers-reduced-motion: reduce) {\n  :root {\n${lines.join('\n')}\n  }\n}\n`;
+}
+
 export const resolveTokensId = (id: string): string | undefined =>
   id === VIRTUAL_ID ? RESOLVED_ID : undefined;
 
 export const loadTokens = (id: string): string | undefined =>
-  id === RESOLVED_ID ? tokensToCss(tokens) : undefined;
+  id === RESOLVED_ID ? tokensToCss(tokens) + reducedMotionCss(tokens.duration) : undefined;
 
 /** Serves `virtual:tokens.css` generated from `src/design/tokens.ts`. */
 export function tokensPlugin(): Plugin {
