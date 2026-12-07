@@ -338,6 +338,8 @@ test.describe('AC 6: basemap style returns 500', () => {
     await stubBasemap(page, 200);
     await retry.click();
     await expect(page.getByText('Basemap unavailable', { exact: true })).toHaveCount(0);
+    // The banner held focus as it went; focus moves to the map, not back to <body>.
+    await expect(page.locator('.maplibregl-canvas')).toBeFocused();
     await expect(page.getByRole('status').filter({ hasText: 'Basemap restored.' })).toHaveCount(1);
   });
 });

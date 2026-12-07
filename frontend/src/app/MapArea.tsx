@@ -18,6 +18,7 @@ export default function MapArea() {
   const announce = useAnnounce();
   const inset = useContext(MapInsetContext);
   const controllerRef = useRef<MapController>(null);
+  const bannerRef = useRef<HTMLDivElement>(null);
   // Read when the map is created; later changes go through setInset below.
   const initialInset = useRef(inset);
 
@@ -39,6 +40,10 @@ export default function MapArea() {
             announce('Basemap unavailable. Routes and weather still draw on a plain map.');
           },
           onBasemapRestored: () => {
+            // The banner is about to unmount: focus inside it would fall back to <body>.
+            if (bannerRef.current?.contains(document.activeElement)) {
+              controllerRef.current?.map.getCanvas().focus({ preventScroll: true });
+            }
             setBasemapUnavailable(false);
             announce('Basemap restored.');
           },
@@ -63,7 +68,7 @@ export default function MapArea() {
       <MapLoading done={status !== 'loading'} />
       {status === 'no-webgl' && <NoWebGLNotice />}
       {basemapUnavailable && (
-        <BasemapNotice onRetry={() => controllerRef.current?.retryBasemap()} />
+        <BasemapNotice ref={bannerRef} onRetry={() => controllerRef.current?.retryBasemap()} />
       )}
     </div>
   );

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type Ref } from 'react';
 import { Layers, MapOff } from './icons';
 import { Notice } from './Notice';
 import styles from './Notice.module.css';
@@ -12,8 +12,15 @@ export const NoWebGLNotice = () => (
 );
 
 /** Risk R4: OpenFreeMap did not answer, so routes and weather draw on a plain background. */
-export const BasemapNotice = ({ onRetry }: { readonly onRetry: () => void }) => (
+export const BasemapNotice = ({
+  onRetry,
+  ref,
+}: {
+  readonly onRetry: () => void;
+  readonly ref?: Ref<HTMLDivElement>;
+}) => (
   <Notice
+    ref={ref}
     icon={<Layers />}
     title="Basemap unavailable"
     variant="banner"

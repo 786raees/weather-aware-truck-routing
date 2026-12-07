@@ -6,6 +6,8 @@ import MapArea from './MapArea';
 import { MapInsetContext, NO_INSET } from './mapInset';
 import type { MapControllerOptions } from './mapControllerStub';
 
+const canvas = vi.hoisted(() => Object.assign(document.createElement('canvas'), { tabIndex: 0 }));
+
 const controller = vi.hoisted(() => ({
   options: undefined as MapControllerOptions | undefined,
   throws: false,
@@ -23,6 +25,8 @@ vi.mock('./mapControllerStub', () => ({
     setInset = controller.setInset;
     retryBasemap = controller.retryBasemap;
     destroy = controller.destroy;
+    // The map's canvas, focusable as MapLibre makes it.
+    map = { getCanvas: () => canvas };
   },
 }));
 
@@ -70,8 +74,12 @@ test('a failed basemap shows the notice with a retry, and a restored one hides i
 
   await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
   expect(controller.retryBasemap).toHaveBeenCalledOnce();
+  document.body.append(canvas);
   act(() => controller.options?.onBasemapRestored());
   expect(screen.queryByText('Basemap unavailable')).not.toBeInTheDocument();
+  // Retry had focus as the banner went, so focus moves to the map.
+  expect(canvas).toHaveFocus();
+  canvas.remove();
   expect(live).toHaveTextContent('Basemap restored.');
 });
 
