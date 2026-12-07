@@ -851,7 +851,11 @@ another, and six 59–116 ms tasks in the fourth; the previous build, run in bet
 the same load, had 0, 0 and 2. Before the dashed-line warm-up, 3 of 4 cold first zooms
 had a 66–89 ms task, 54–76 ms of it MapLibre linking its dash shader. With it, 3 of 36
 cold zooms had one, no program was linked in any, and each (78–96 ms) was Chrome's
-compositor `Commit`, not script.
+compositor `Commit`, not script. In 2 runs after QA round 1 (same laptop and day, a lighter
+load, the display at 60 Hz): phases 1–3 and the heatmap-hidden control had no long task
+and a median 60 fps. The p95 frame gap was 16.8–17.0 ms, except in one run's 36-frame
+450-node load (50 ms, a few dropped frames but no task over 50 ms). 1 of 18 cold zooms had
+two tasks (81 and 51 ms), again compositor `Commit` with no program linked.
 
 ## Decisions
 
