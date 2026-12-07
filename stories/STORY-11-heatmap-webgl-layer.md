@@ -2,6 +2,7 @@
 
 | | |
 |---|---|
+| Status | Done — merged to main in 90f0fd8 |
 | Branch | `story/STORY-11-heatmap-webgl-layer` |
 | Depends on | STORY-10 |
 | External prerequisites | None (uses committed API fixtures; OpenFreeMap needs no key) |
