@@ -692,18 +692,25 @@ request (FR-19, FR-20, ARCHITECTURE §3.5 and §4).
   same search's checkpoint calls:
   - Its room is `min(the heatmap's 70% share left in each window, the checkpoints' 90% left
     − this search's checkpoint calls)`. The checkpoint calls are those of the request's
-    routes at its `interval_mi`, minus points already cached or being fetched (a chunk
-    marks its points while its call runs). Every heatmap chunk is checked against the same
-    limit, so whichever of `/assessments` and `/heatmap` reserves first, the checkpoints
-    still fit: the recommendation always goes first.
+    routes at its `interval_mi`, minus points already cached or being fetched. Each heatmap
+    chunk counts them again when it is reserved, under the quota lock that every
+    reservation takes, so calls another request reserved a moment ago count once, as
+    spent. Whichever of `/assessments` and `/heatmap` reserves first, even when both run
+    at once as the browser sends them, the checkpoints still fit: the recommendation
+    always goes first.
   - It serves the finest of 0.5°, 1.0° and 2.0° whose node count fits the cap and whose
-    uncached nodes fit the room. If even 2.0° does not fit the minute, it fetches the
-    uncached nodes nearest the routes that fit, leaves the rest UNKNOWN and answers `200`
-    with `coverage.partial` and `retry_after_s` (the minute's rollover).
+    uncached nodes fit the room, read after that step's geometry. Nodes go out nearest
+    the routes first and a heatmap chunk is cut to the calls left when it is reserved, so
+    when the minute is short, by planning or by a reservation made meanwhile, the nodes
+    left UNKNOWN are the farthest; the answer is `200` with `coverage.partial` and
+    `retry_after_s` (the minute's rollover).
   - `503 upstream_quota_exhausted` with `retry_after_s` and `Retry-After` remains only when
-    the hour or day window cannot hold the 2.0° step, when the minute has no room for a
-    single node, or when every chunk is refused (another search took the room, or an
-    Open-Meteo 429).
+    the hour or day window cannot hold the chosen step (whatever the minute's room), when
+    the minute has no room for a single node, or when every chunk is refused (another
+    search took the room, or an Open-Meteo 429). Every `retry_after_s`, partial or 503, is
+    capped at an hour (`RETRY_AFTER_CAP_S`).
+  - A point another request is already fetching is waited for, not fetched again (one
+    process serves every request, ADR-09): two cold heatmaps at once fetch each node once.
   - Fixtures (frozen minute, `/assessments` first): Dallas → Denver is whole at 0.5°;
     Seattle → Miami (349 checkpoints at 25 mi, then 109 nodes at 2.0°) leaves the heatmap
     71 calls, so its fixture is the partial case: 71 nodes, 38 UNKNOWN, `retry_after_s` 60.
