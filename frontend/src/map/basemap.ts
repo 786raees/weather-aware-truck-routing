@@ -26,3 +26,53 @@ export function undashSolidLines(map: MapLibreMap): void {
     }
   }
 }
+
+const WARM_UP_ID = 'warm-up-dashed-line';
+
+/** True when the style still draws a dashed line layer after `undashSolidLines`. */
+function hasDashedLines(map: MapLibreMap): boolean {
+  return map
+    .getLayersOrder()
+    .some(
+      (id) =>
+        map.getLayer(id)?.type === 'line' &&
+        map.getPaintProperty(id, 'line-dasharray') !== undefined,
+    );
+}
+
+/**
+ * Compiles MapLibre's dashed-line shader while the map loads, so the first zoom-in does
+ * not. MapLibre links it the first time a dashed layer is drawn: positron's county
+ * boundaries from zoom 8 and its rail from zoom 13, a 55–80 ms main-thread task in the
+ * middle of the zoom. Their paint is constant or zoom-only, so all of them share one shader
+ * program, which one transparent dashed line across the view compiles. Resolves once that
+ * frame is drawn and the warm-up line is gone.
+ */
+export async function warmDashedLines(map: MapLibreMap): Promise<void> {
+  if (!hasDashedLines(map)) return;
+  const view = map.getBounds();
+  const lat = view.getCenter().lat;
+  map.addSource(WARM_UP_ID, {
+    type: 'geojson',
+    data: {
+      type: 'Feature',
+      properties: {},
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [view.getWest(), lat],
+          [view.getEast(), lat],
+        ],
+      },
+    },
+  });
+  map.addLayer({
+    id: WARM_UP_ID,
+    type: 'line',
+    source: WARM_UP_ID,
+    paint: { 'line-color': 'transparent', 'line-dasharray': [1, 1] },
+  });
+  await new Promise<void>((resolve) => map.once('idle', () => resolve()));
+  map.removeLayer(WARM_UP_ID);
+  map.removeSource(WARM_UP_ID);
+}

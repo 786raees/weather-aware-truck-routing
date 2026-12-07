@@ -1,5 +1,5 @@
 import type { LngLatBoundsLike, Map as MapLibreMap } from 'maplibre-gl';
-import { undashSolidLines } from './basemap';
+import { undashSolidLines, warmDashedLines } from './basemap';
 import { HeatmapDecoder } from './heatmap/decoder';
 import { HeatmapLayer } from './heatmap/HeatmapLayer';
 import type { DecodedHeatmap, HeatmapInput } from './heatmap/types';
@@ -54,12 +54,17 @@ export class MapController {
     const map = new maplibre.Map({ container, style: styleUrl, bounds });
     const onAbort = () => map.remove();
     signal?.addEventListener('abort', onAbort, { once: true });
-    await new Promise<void>((resolve, reject) => {
-      map.once('load', () => resolve());
+    const aborted = new Promise<never>((_, reject) => {
       signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
     });
-    signal?.removeEventListener('abort', onAbort);
+    await Promise.race([
+      new Promise<void>((resolve) => map.once('load', () => resolve())),
+      aborted,
+    ]);
     undashSolidLines(map);
+    // Shader work the first zoom would do, done now behind the caller's loading state.
+    await Promise.race([warmDashedLines(map), aborted]);
+    signal?.removeEventListener('abort', onAbort);
     return new MapController(map);
   }
 
