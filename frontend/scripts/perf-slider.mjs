@@ -1,4 +1,7 @@
-// npm run perf:slider [-- --no-build] [-- --blank-basemap]
+// npm run perf:slider [-- --no-build] [-- --blank-basemap] [-- --uncapped]
+//
+// --uncapped turns off vsync and Chrome's frame-rate limit, so frame gaps are the frame's own
+// cost, not the display's cadence (about 17.8 ms on the reference laptop).
 //
 // STORY-11 AC 6 and 7 (ARCHITECTURE §6, rule.md §10): on headed Chrome with the GPU, against
 // the harness build under `vite preview`, records a Chrome trace while it
@@ -340,14 +343,12 @@ function attributeLongTasks(since) {
   };
 }
 
-function launch() {
+function launch(args) {
+  const flags = ['--ignore-gpu-blocklist'];
+  if (args.has('--uncapped')) flags.push('--disable-gpu-vsync', '--disable-frame-rate-limit');
   return chromium
-    .launch({
-      headless: false,
-      channel: process.env.PERF_CHANNEL ?? 'chrome',
-      args: ['--ignore-gpu-blocklist'],
-    })
-    .catch(() => chromium.launch({ headless: false, args: ['--ignore-gpu-blocklist'] }));
+    .launch({ headless: false, channel: process.env.PERF_CHANNEL ?? 'chrome', args: flags })
+    .catch(() => chromium.launch({ headless: false, args: flags }));
 }
 
 /** Loads the harness in `page`, observed from its first script, and waits for its first frame. */
@@ -375,7 +376,7 @@ async function openHarness(page, args) {
 async function coldZoom(args) {
   const runs = [];
   for (let run = 1; run <= COLD_RUNS; run++) {
-    const browser = await launch();
+    const browser = await launch(args);
     try {
       const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
       const page = await context.newPage();
@@ -413,7 +414,7 @@ async function main() {
   if (!args.has('--no-build')) build();
   mkdirSync(OUT, { recursive: true });
   const server = await startPreview();
-  const browser = await launch();
+  const browser = await launch(args);
   try {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
