@@ -190,6 +190,13 @@
   border-top: var(--border-width-hairline) solid var(--color-border);
 }
 
+/* Same height as the timeline beside it, so the two top borders form one line. */
+[data-layout='desktop'] .footer {
+  display: flex;
+  align-items: center;
+  min-height: var(--size-timeline);
+}
+
 /* ---- Tablet panel tab ----------------------------------------------------------------- */
 
 .panelToggle {

@@ -34,6 +34,7 @@
 
 .credits a {
   color: var(--color-text-muted);
+  white-space: nowrap;
 }
 
 .credits a:hover {

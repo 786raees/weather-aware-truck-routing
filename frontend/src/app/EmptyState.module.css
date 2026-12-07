@@ -60,6 +60,10 @@
   text-transform: uppercase;
 }
 
+.example:active {
+  background: var(--color-border);
+}
+
 .example:hover .exampleLabel {
   background: var(--color-surface);
 }
