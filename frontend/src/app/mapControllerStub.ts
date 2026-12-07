@@ -15,8 +15,11 @@ export interface MapControllerOptions {
   readonly inset: MapInset;
   /** Called once the first style (the basemap, or the blank fallback) has rendered. */
   readonly onReady: () => void;
-  /** Called when the basemap style fails or does not answer; the map falls back to blank. */
-  readonly onBasemapUnavailable: () => void;
+  /**
+   * Called when the basemap style fails or does not answer; the map falls back to blank.
+   * `again` is true when a retry failed.
+   */
+  readonly onBasemapUnavailable: (again: boolean) => void;
   /** Called when `retryBasemap` brings the basemap back. */
   readonly onBasemapRestored: () => void;
 }
@@ -113,8 +116,9 @@ export class MapController {
 
   private fallBack(): void {
     this.stopWaiting();
+    const again = this.basemapFailed;
     this.basemapFailed = true;
-    this.options.onBasemapUnavailable();
+    this.options.onBasemapUnavailable(again);
     this.map.setStyle(blankStyle(), { diff: false, transformStyle: undefined });
   }
 

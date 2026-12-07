@@ -14,7 +14,8 @@ type Status = 'loading' | 'ready' | 'no-webgl';
 /** The lazily loaded map chunk: MapLibre, the muted basemap and the map-area notices. */
 export default function MapArea() {
   const [status, setStatus] = useState<Status>('loading');
-  const [basemapUnavailable, setBasemapUnavailable] = useState(false);
+  // Set while the basemap is unavailable: whether a retry is in flight, and whether one failed.
+  const [basemap, setBasemap] = useState<{ retrying: boolean; again: boolean } | null>(null);
   const announce = useAnnounce();
   const inset = useContext(MapInsetContext);
   const controllerRef = useRef<MapController>(null);
@@ -35,16 +36,20 @@ export default function MapArea() {
           styleUrl: STYLE_URL,
           inset: initialInset.current,
           onReady: () => setStatus('ready'),
-          onBasemapUnavailable: () => {
-            setBasemapUnavailable(true);
-            announce('Basemap unavailable. Routes and weather still draw on a plain map.');
+          onBasemapUnavailable: (again) => {
+            setBasemap({ retrying: false, again });
+            announce(
+              again
+                ? 'Basemap still unavailable.'
+                : 'Basemap unavailable. Routes and weather still draw on a plain map.',
+            );
           },
           onBasemapRestored: () => {
             // The banner is about to unmount: focus inside it would fall back to <body>.
             if (bannerRef.current?.contains(document.activeElement)) {
               controllerRef.current?.map.getCanvas().focus({ preventScroll: true });
             }
-            setBasemapUnavailable(false);
+            setBasemap(null);
             announce('Basemap restored.');
           },
         });
@@ -67,8 +72,16 @@ export default function MapArea() {
       <div ref={mountMap} className={styles.canvas} />
       <MapLoading done={status !== 'loading'} />
       {status === 'no-webgl' && <NoWebGLNotice />}
-      {basemapUnavailable && (
-        <BasemapNotice ref={bannerRef} onRetry={() => controllerRef.current?.retryBasemap()} />
+      {basemap && (
+        <BasemapNotice
+          ref={bannerRef}
+          retrying={basemap.retrying}
+          again={basemap.again}
+          onRetry={() => {
+            setBasemap({ ...basemap, retrying: true });
+            controllerRef.current?.retryBasemap();
+          }}
+        />
       )}
     </div>
   );

@@ -76,6 +76,10 @@
   transition: background-color var(--duration-fast) var(--easing-standard);
 }
 
+.action[aria-disabled='true'] {
+  cursor: progress;
+}
+
 .action:hover {
   background: var(--color-accent-hover);
 }

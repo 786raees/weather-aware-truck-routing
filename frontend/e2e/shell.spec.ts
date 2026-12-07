@@ -344,6 +344,41 @@ test.describe('AC 6: basemap style returns 500', () => {
   });
 });
 
+test.describe('AC 6: a basemap retry that fails again', () => {
+  test.use({ basemapStatus: 500 });
+
+  test('shows the retry in flight, then says it is still unavailable', async ({
+    page,
+    consoleWatch,
+  }, testInfo) => {
+    consoleWatch.allow(/Failed to load resource: the server responded with a status of 500/);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openApp(page);
+    // Hold the retried style request until the in-flight state has been checked.
+    let held: Route | undefined;
+    await page.route('https://tiles.openfreemap.org/styles/**', (route) => {
+      held = route;
+    });
+    await page.getByRole('button', { name: 'Retry' }).click();
+    const waiting = page.getByRole('button', { name: 'Retrying…' });
+    await expect(waiting).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.locator(MAP)).toHaveAttribute('aria-busy', 'true');
+    await shot(page, testInfo, 'basemap-retrying');
+
+    await expect.poll(() => held).toBeDefined();
+    await held?.fulfill({ status: 500, body: '' });
+    await expect(
+      page.getByText('Still unavailable. Routes and weather still draw on a plain map.'),
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
+    await expect(page.locator(MAP)).not.toHaveAttribute('aria-busy');
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Basemap still unavailable.' }),
+    ).toHaveCount(1);
+    await shot(page, testInfo, 'basemap-still-unavailable');
+  });
+});
+
 test.describe('AC 6: basemap style never answers', () => {
   const STYLE = readFileSync(new URL('./fixtures/basemap-style.json', import.meta.url));
 

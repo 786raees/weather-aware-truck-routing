@@ -67,7 +67,7 @@ test('shows loading, with the map region busy, until the map reports ready', () 
 
 test('a failed basemap shows the notice with a retry, and a restored one hides it', async () => {
   renderArea();
-  act(() => controller.options?.onBasemapUnavailable());
+  act(() => controller.options?.onBasemapUnavailable(false));
   expect(screen.getByText('Basemap unavailable')).toBeInTheDocument();
   const live = screen.getAllByRole('status').find((el) => el.getAttribute('aria-live'));
   expect(live).toHaveTextContent(/Basemap unavailable/);
@@ -81,6 +81,35 @@ test('a failed basemap shows the notice with a retry, and a restored one hides i
   expect(canvas).toHaveFocus();
   canvas.remove();
   expect(live).toHaveTextContent('Basemap restored.');
+});
+
+test('a retry shows it is in flight, and a repeat failure says so', async () => {
+  render(
+    <section data-region="map">
+      <LiveRegion>
+        <MapArea />
+      </LiveRegion>
+    </section>,
+  );
+  act(() => controller.options?.onReady());
+  act(() => controller.options?.onBasemapUnavailable(false));
+  const region = screen.getByText('Basemap unavailable').closest('section');
+  const live = screen.getAllByRole('status').find((el) => el.getAttribute('aria-live'));
+
+  await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  const waiting = screen.getByRole('button', { name: 'Retrying…' });
+  expect(waiting).toHaveAttribute('aria-disabled', 'true');
+  expect(region).toHaveAttribute('aria-busy', 'true');
+  await userEvent.click(waiting); // a second press while in flight does nothing
+  expect(controller.retryBasemap).toHaveBeenCalledOnce();
+
+  act(() => controller.options?.onBasemapUnavailable(true));
+  expect(
+    screen.getByText('Still unavailable. Routes and weather still draw on a plain map.'),
+  ).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Retry' })).not.toHaveAttribute('aria-disabled');
+  expect(region).not.toHaveAttribute('aria-busy');
+  expect(live).toHaveTextContent('Basemap still unavailable.');
 });
 
 test('MapLibre failing to start WebGL shows the S11 notice', () => {
