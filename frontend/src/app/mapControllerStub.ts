@@ -40,7 +40,7 @@ export class MapController {
   readonly map: MapLibreMap;
   private readonly options: MapControllerOptions;
   private inset: MapInset;
-  private revealBasemap?: (map: StagedMap) => void;
+  private revealBasemap?: (map: StagedMap, done?: () => void) => void;
   /** Set while the basemap style is requested and has neither loaded nor failed. */
   private styleTimer?: ReturnType<typeof setTimeout>;
   private basemapFailed = false;
@@ -79,9 +79,11 @@ export class MapController {
       this.revealBasemap?.(this.map);
       options.onBasemapRestored();
     });
+    // Ready once the staged reveal has drawn, so the loading cover fades on light frames
+    // instead of popping inside the heavy first ones. The blank fallback has nothing to reveal.
     this.map.once('load', () => {
-      this.revealBasemap?.(this.map);
-      options.onReady();
+      if (this.revealBasemap) this.revealBasemap(this.map, options.onReady);
+      else options.onReady();
     });
     // With a listener attached MapLibre does not log errors itself. Only a failed style is
     // reported: a single missing tile is not worth a notice.

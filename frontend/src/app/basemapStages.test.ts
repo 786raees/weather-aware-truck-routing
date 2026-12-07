@@ -35,6 +35,7 @@ function fakeMap(missing: readonly string[] = []) {
     once: (_type, listener) => {
       onRender = listener;
     },
+    triggerRepaint: () => undefined,
   };
   const frame = () => {
     const next = onRender;
@@ -60,8 +61,9 @@ test('loads lines and labels transparent, and leaves fills, background and the i
 test('reveals lines, then text, then icons, one frame apart, with their original values', () => {
   const { reveal } = stageBasemap(style);
   const { map, calls, frame, pending } = fakeMap();
+  const done = vi.fn();
 
-  reveal(map);
+  reveal(map, done);
   expect(calls).toEqual([['border', 'line-opacity', paintOf(style, 'border')['line-opacity']]]);
 
   frame();
@@ -69,6 +71,10 @@ test('reveals lines, then text, then icons, one frame apart, with their original
   frame();
   expect(calls.at(-1)).toEqual(['city', 'icon-opacity', undefined]);
   expect(calls).toHaveLength(3);
+  // done waits for the frame that draws the icons.
+  expect(done).not.toHaveBeenCalled();
+  frame();
+  expect(done).toHaveBeenCalledOnce();
   expect(pending()).toBe(false);
 });
 
@@ -76,9 +82,15 @@ test('skips layers that are no longer in the map (blank fallback style)', () => 
   const { reveal } = stageBasemap(style);
   const { map, calls, frame } = fakeMap(['border', 'city']);
   const spy = vi.spyOn(map, 'setPaintProperty');
-  reveal(map);
+  const repaint = vi.spyOn(map, 'triggerRepaint');
+  const done = vi.fn();
+  reveal(map, done);
+  frame();
   frame();
   frame();
   expect(spy).not.toHaveBeenCalled();
   expect(calls).toEqual([]);
+  // Nothing changed, so each stage asks for the frame it waits on, and done still runs.
+  expect(repaint).toHaveBeenCalledTimes(3);
+  expect(done).toHaveBeenCalledOnce();
 });
