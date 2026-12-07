@@ -11,6 +11,14 @@ export const VARIABLE_NAMES: Record<HeatVariable, string> = {
 };
 
 /** When the trip leaves, and the IANA zone its times are shown in. */
+/** The hover readout when there is no node to read: before the heatmap loads, while it is
+ * hidden, and while the pointer is off the corridor. */
+export const HOVER_HINTS = {
+  loading: 'The readout appears once the heatmap loads.',
+  hidden: 'Show the heatmap to read a node.',
+  idle: 'Point at the corridor to read the nearest node.',
+} as const;
+
 export interface Trip {
   readonly departureAt: string;
   readonly timeZone: string;

@@ -127,6 +127,25 @@ test.describe('heatmap harness', () => {
     expect(problems).toEqual([]);
   });
 
+  test('the hover readout says why it is empty while loading and while the heatmap is hidden', async ({
+    page,
+  }) => {
+    const style = 'https://tiles.openfreemap.org/**';
+    await page.route(style, () => {}); // the style never answers: the map stays loading
+    await page.goto(`${HARNESS_URL}?fixture=reference`);
+    await expect(page.getByText('The readout appears once the heatmap loads.')).toBeVisible();
+    await page.unroute(style);
+    await openHarness(page);
+    const gusty = await centreOn(page, GUSTY, 7);
+    await page.getByLabel('Show heatmap').uncheck();
+    await page.mouse.move(gusty.x, gusty.y);
+    await expect(page.getByText('Show the heatmap to read a node.')).toBeVisible();
+    await page.getByLabel('Show heatmap').check(); // the pointer leaves the map to click
+    await expect(page.getByText('Point at the corridor to read the nearest node.')).toBeVisible();
+    await page.mouse.move(gusty.x, gusty.y);
+    await expect(page.getByText(/^Overall:\sNo\sTravel/)).toBeVisible(); // NBSPs, hence \s
+  });
+
   test('AC 2: the field is clipped to the corridor, above the basemap, below the route', async ({
     page,
   }) => {

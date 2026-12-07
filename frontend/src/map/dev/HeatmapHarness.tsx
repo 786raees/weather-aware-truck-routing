@@ -4,7 +4,7 @@ import { BasemapError, type MapController } from '../MapController';
 import { FIXTURE_NAMES, fixtureUrl } from './fixture';
 import { HarnessSession, type HarnessSummary } from './HarnessSession';
 import styles from './HeatmapHarness.module.css';
-import { VARIABLE_NAMES } from './labels';
+import { HOVER_HINTS, VARIABLE_NAMES } from './labels';
 
 /** What the Playwright specs and `npm run perf:slider` drive. */
 export interface HarnessHandle {
@@ -203,9 +203,10 @@ export function HeatmapHarness() {
           </label>
         </div>
 
-        {/* The session writes the readout; in the error state the alert is the only message. */}
+        {/* The session writes the readout once the heatmap loads; in the error state the alert
+            is the only message. */}
         <output ref={hoverRef} className={styles.hover} aria-live="off">
-          {status.kind === 'error' ? '' : 'Point at the corridor to read the nearest node.'}
+          {status.kind === 'error' ? '' : HOVER_HINTS.loading}
         </output>
       </section>
       {status.kind !== 'ready' && (

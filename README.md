@@ -818,14 +818,15 @@ order, the hatch over UNKNOWN nodes (screenshot pixel readback), the centre half
 level's cell within ΔE 5 of that level, the blend band between a No Travel and a Low node
 (a mix of their colours, never an averaged level), no No Travel dots in the cells next to
 a No Travel node, the 2.0° step, no request or layer change while scrubbing, each
-variable's own layer at the snow node at +6 h, the moving storm, the camera fit at 768 ×
-1024, the fit above the credit on a phone and its fold, the tab order, the canvas focus
-ring and the checkbox's 44 px target, the tighter panel below 480 px that keeps every 44
-px target, a basemap style that answers 500 or is unreachable (the alert, then Retry), one
-panel height in every state and with the longest summary at 360, 768 and 1280 px, in the
-page font and in a wide one, one toast and alert width, the loading bar, the path without
-its slash, and reduced motion. Headless Chrome renders with SwiftShader there, and the
-specs ignore only its "GPU stall due to ReadPixels" driver notice.
+variable's own layer at the snow node at +6 h, the hover hint while loading and while the
+heatmap is hidden, the moving storm, the camera fit at 768 × 1024, the fit above the
+credit on a phone and its fold, the tab order, the canvas focus ring and the checkbox's 44
+px target, the tighter panel below 480 px that keeps every 44 px target, a basemap style
+that answers 500 or is unreachable (the alert, then Retry), one panel height in every
+state and with the longest summary at 360, 768 and 1280 px, in the page font and in a wide
+one, one toast and alert width, the loading bar, the path without its slash, and reduced
+motion. Headless Chrome renders with SwiftShader there, and the specs ignore only its "GPU
+stall due to ReadPixels" driver notice.
 
 ### `npm run perf:slider`
 

@@ -55,6 +55,15 @@ test('after a load, the slider and the time read the FR-20 label in the trip’s
   expect(view.slider.getAttribute('aria-valuetext')).toBe('Tue 8 AM CT · +0 h after departure');
 });
 
+test('while the heatmap is hidden, the hover readout asks to show it', async () => {
+  const { session, view } = await loadedSession();
+  expect(view.hover.textContent).toBe('Point at the corridor to read the nearest node.');
+  session.setVisible(false);
+  expect(view.hover.textContent).toBe('Show the heatmap to read a node.');
+  session.setVisible(true);
+  expect(view.hover.textContent).toBe('Point at the corridor to read the nearest node.');
+});
+
 test('slider input changes the hour at most once a frame, to the latest value', async () => {
   const { session, view, hours } = await loadedSession();
   session.requestHour(3);

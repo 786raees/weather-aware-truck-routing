@@ -6,7 +6,7 @@ import { firstSymbolLayer } from '../basemap';
 import { MapController } from '../MapController';
 import { mapTokens } from '../mapTokens';
 import { parseFixture, type HarnessHeatmap } from './fixture';
-import { hourLabeller, hoverText } from './labels';
+import { HOVER_HINTS, hourLabeller, hoverText } from './labels';
 const PLAY_MS_PER_HOUR = 500; // 2 h/s (STORY-11 AC 6)
 const ROUTES_SOURCE = 'harness-routes';
 
@@ -43,6 +43,7 @@ export class HarnessSession {
   private playFrame = 0;
   private playOrigin = 0;
   private pointer: LngLat | null = null;
+  private visible = true;
   private hoverFrame = 0;
   private readonly abort = new AbortController();
   private readonly view: HarnessView;
@@ -135,7 +136,9 @@ export class HarnessSession {
   }
 
   setVisible(visible: boolean): void {
+    this.visible = visible;
     this.controller?.heat.setVisible(visible);
+    this.writeHover();
   }
 
   togglePlay(): void {
@@ -212,13 +215,16 @@ export class HarnessSession {
     const { decoded, pointer } = this;
     const sample =
       decoded &&
+      this.visible &&
       pointer &&
       sampleHeatmap(decoded, pointer.lat, pointer.lng, this.hour, this.variable);
-    if (!sample || !decoded) {
-      this.view.hover.textContent = 'Point at the corridor to read the nearest node.';
-      return;
-    }
-    this.view.hover.textContent = hoverText(this.variable, sample);
+    this.view.hover.textContent = sample
+      ? hoverText(this.variable, sample)
+      : !decoded
+        ? HOVER_HINTS.loading
+        : !this.visible
+          ? HOVER_HINTS.hidden
+          : HOVER_HINTS.idle;
   }
 }
 

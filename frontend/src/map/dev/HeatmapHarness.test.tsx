@@ -60,6 +60,7 @@ test('shows a loading status with the controls disabled until the heatmap is rea
   expect(screen.getByRole('slider', { name: 'Forecast hour' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Play' })).toBeDisabled();
   expect(screen.getByRole('checkbox', { name: 'Show heatmap' })).toBeDisabled();
+  expect(screen.getByText('The readout appears once the heatmap loads.')).toBeVisible();
 
   session.start?.({});
   expect(await screen.findByText('0.5° lattice · 165 nodes · 1 Unknown')).toBeVisible();
@@ -99,7 +100,7 @@ test('a basemap that fails says so in its own words, and the alert is the only m
     /^Basemap unavailable\. The basemap did not load \(HTTP 500 from tiles\.openfreemap\.org\)\. Check the connection, then retry\.Retry$/,
   );
   expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
-  expect(screen.queryByText(/Point at the corridor/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/The readout appears/)).not.toBeInTheDocument();
   expect(screen.queryByText('No heatmap yet')).not.toBeInTheDocument();
 });
 
