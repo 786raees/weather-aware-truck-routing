@@ -44,6 +44,8 @@ export class MapController {
   /** Set while the basemap style is requested and has neither loaded nor failed. */
   private styleTimer?: ReturnType<typeof setTimeout>;
   private basemapFailed = false;
+  /** Set once the user pans or zooms; until then a panel change refits the US. */
+  private userMoved = false;
 
   constructor(container: HTMLElement, options: MapControllerOptions) {
     this.options = options;
@@ -64,8 +66,11 @@ export class MapController {
     });
     // The camera centres on the part of the map an overlay panel leaves free.
     this.inset = options.inset;
-    this.map.setPadding(padding(options.inset));
-    this.map.fitBounds(US_BOUNDS, { padding: FIT_PADDING, duration: 0 });
+    this.fitUnitedStates(0);
+    // Camera moves from input carry the DOM event; the app's own moves do not.
+    this.map.on('movestart', (event) => {
+      if (event.originalEvent) this.userMoved = true;
+    });
     // A dispatch map stays north-up: no rotation from touch or keyboard either.
     this.map.touchZoomRotate.disableRotation();
     this.map.keyboard.disableRotation();
@@ -124,14 +129,33 @@ export class MapController {
     this.map.setStyle(blankStyle(), { diff: false, transformStyle: undefined });
   }
 
-  /** Keeps the view centred in the free area when the overlay panel opens, closes or grows. */
+  /**
+   * Keeps the view on the free area when the overlay panel opens, closes or grows: a refit of
+   * the US until the user has moved the map, then only a shift of the padding.
+   */
   setInset(inset: MapInset): void {
     if (inset.top === this.inset.top && inset.left === this.inset.left) return;
     this.inset = inset;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.map.easeTo({
-      padding: padding(inset),
-      duration: reduce ? 0 : Number.parseFloat(tokens.duration.base),
+    const duration = reduce ? 0 : Number.parseFloat(tokens.duration.base);
+    if (this.userMoved) this.map.easeTo({ padding: padding(inset), duration });
+    else this.fitUnitedStates(duration);
+  }
+
+  /** Fits the US into the area the panel leaves free, with breathing room on every side. */
+  private fitUnitedStates(duration: number): void {
+    const { top, left } = this.inset;
+    this.map.fitBounds(US_BOUNDS, {
+      padding: {
+        top: top + FIT_PADDING,
+        right: FIT_PADDING,
+        bottom: FIT_PADDING,
+        left: left + FIT_PADDING,
+      },
+      // The padding becomes the map's own, animated with the fit, so the inset moves with it.
+      absolutePadding: true,
+      linear: true,
+      duration,
     });
   }
 
