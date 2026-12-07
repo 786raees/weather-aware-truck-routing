@@ -670,8 +670,14 @@ DJANGO_SETTINGS_MODULE=tests.settings uv run python manage.py export_api_fixture
 DJANGO_SETTINGS_MODULE=tests.settings uv run python manage.py export_api_fixtures --check  # compare
 ```
 
-CI runs `--check`: a backend change that changes a response fails until the fixtures are
-regenerated and committed. The files are generated, so Prettier skips them.
+The same command writes `places/<query>.json` (the `/places` answers for `dall`, `dallas`,
+`denver` and `chicago`, from the recorded Geoapify responses through the real view) and
+`frontend/src/api/limits.json`, the input limits the API validates against (load bounds,
+intervals and default, departure window, same-place distance, query length). The trip form
+reads its limits from that file, so no bound is typed twice (rule.md §7).
+
+CI runs `--check`: a backend change that changes a response or a limit fails until the files
+are regenerated and committed. The files are generated, so Prettier skips them.
 
 ## Heatmap (`POST /api/v1/heatmap`)
 
@@ -953,6 +959,8 @@ every `--duration-*` to `0s`, so every transition built from the tokens switches
   The 3:1 floor on water is why Low is a deep amber rather than a yellow. Chroma 0.12 on all
   five levels is out of reach: inside sRGB, no such palette also keeps Severe and No Travel
   apart for protan vision.
+- **Field errors** use `danger` (`#b42318`), a plain red kept apart from the risk scale's
+  crimson and plum, at least 4.5:1 on every panel background.
 - **Type:** Inter (variable, Latin subset, self-hosted from `@fontsource-variable/inter`)
   with tabular numerals on figures (the `.num` class); four sizes (12, 14, 16, 20 px).
 - **Basemap:** OpenFreeMap Positron with its paints replaced from `tokens.map` on load
@@ -986,6 +994,41 @@ never downloaded and the map area explains why (S11); a failed map download show
 shell's map (muted basemap, loading cover, fallback, panel inset), `create` the dev
 harness's. The shell credits the basemap in the panel footnote, so its map has no
 attribution control; the heatmap layer and its worker start with the first heatmap.
+
+## Trip form
+
+`frontend/src/trip/` (STORY-13). The panel shows the S1 statement and example chip, then the
+form; its state is one zustand store (`useTripForm`), and the search itself is STORY-14.
+
+- **Places.** Two React Aria comboboxes over `GET /api/v1/places`. `usePlaces` waits 250 ms
+  after the last keystroke, starts at 3 characters, shows at most 5 suggestions and parses
+  every answer with Zod. A field is resolved only when a suggestion is chosen (↑/↓, Enter,
+  Esc); changing a character un-resolves it. The list shows "Searching…" and "No US places
+  match"; if place search fails, "Place search is unavailable. Try again." appears under the
+  field with a Retry, and the typed text stays. Places under 1 mi apart (haversine with the
+  backend's radius) are "the same place". Swap exchanges the two fields.
+- **Departure and time zones.** The date and time are a wall clock read in the **origin's
+  IANA zone** (from `/places`), or the browser's zone before an origin is chosen; the field
+  shows the abbreviation in force on that date (CST or CDT) and the zone's name ("Central
+  Time, the origin's time zone."). Choosing an origin in another zone keeps the wall clock
+  (08:00 stays 08:00) and says so in one line ("Time zone changed to Central Time. Departure
+  kept at 8:00 AM."). The default is now rounded up to the next 15 minutes; "Now" resets to
+  it. The window is now − 15 min to now + 48 h, stated in the error. `@internationalized/date`
+  resolves the wall clock: a time in the spring-forward gap is rejected ("This time does not
+  exist in Central Time on that date."), and a fall-back time takes its first occurrence
+  (01:30 on 2026-11-01 in Chicago is `-05:00`). The API gets one ISO 8601 instant with the
+  offset, e.g. `2026-12-08T08:00:00-07:00` for 08:00 in Denver.
+- **Load and interval.** "Load weight (cargo)" takes whole pounds with or without commas,
+  0–80,000, and opens the numeric keyboard on phones. The 10 / 25 / 50 mi interval is a radio
+  group (arrow keys), 25 by default.
+- **Errors and submit.** Each error sits under its field, is linked with `aria-describedby`
+  and is spoken through the `LiveRegion`. "Find routes" stays focusable while the trip is
+  incomplete (`aria-disabled`) with the reason under it, in field order ("Choose an origin
+  from the list"); Enter in any field submits a valid form, and a blocked submit is spoken
+  assertively.
+- **Performance.** Typing never re-renders the map (a render-count test guards it). The
+  form mounts in a React transition, so its React Aria fields do not add one long task to
+  the first paint. The initial bundle is 210 KB gzip of the 250 KB budget.
 
 ## Decisions
 
