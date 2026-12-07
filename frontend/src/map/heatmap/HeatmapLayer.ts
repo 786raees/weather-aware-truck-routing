@@ -21,6 +21,7 @@ const UNIFORMS = [
   'uMix',
   'uChannel',
   'uOpacity',
+  'uBlend',
   'uHatch',
 ] as const;
 type UniformName = (typeof UNIFORMS)[number];
@@ -242,6 +243,7 @@ export class HeatmapLayer implements CustomLayerInterface {
     gl.uniform1f(u.uMix, mix);
     gl.uniform1i(u.uChannel, this.channel);
     gl.uniform1f(u.uOpacity, this.opacity);
+    gl.uniform1f(u.uBlend, mapTokens.heatBlendHalfWidth);
     gl.uniform3f(
       u.uHatch,
       mapTokens.hatchPeriodPx * pixelRatio,

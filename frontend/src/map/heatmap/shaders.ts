@@ -24,6 +24,7 @@ uniform int uHourPrev;
 uniform float uMix;              // cross-fade from uHourPrev (0) to uHour (1)
 uniform int uChannel;
 uniform float uOpacity;
+uniform float uBlend;            // half-width of the transition between nodes, in cells
 uniform vec3 uHatch;             // period and stripe width in device pixels, gap alpha
 
 in vec2 vMercator;
@@ -52,13 +53,15 @@ void addNode(inout vec4 sum, inout float weight, ivec2 cell, int hour, float w, 
   weight += w;
 }
 
-// Blends the colours (never the levels) of the four nearest nodes, so no in-between class
-// is invented. Smoothstep weights keep the blend free of creases along the lattice lines.
-// Nodes outside the corridor's lattice do not count: the field ends at the corridor edge
-// with the colours of the nodes inside it.
+// Each node's cell shows its own level's exact colour (FR-19: the colours mean what the
+// checkpoint colours mean, and match the nearest-node hover). Only a band of ±uBlend cells
+// around the midline between two nodes blends their colours, never their levels, so the
+// field has no hard steps at zoom 5–8 and no invented in-between class; an UNKNOWN node
+// keeps its full hatch up to that band. Nodes outside the corridor's lattice do not count:
+// the field ends at the corridor edge with the colours of the nodes inside it.
 vec4 colourAt(vec2 grid, int hour, vec4 hatch) {
   vec2 base = floor(grid);
-  vec2 f = smoothstep(0.0, 1.0, grid - base);
+  vec2 f = smoothstep(vec2(0.5 - uBlend), vec2(0.5 + uBlend), grid - base);
   ivec2 c = ivec2(base);
   vec4 sum = vec4(0.0);
   float weight = 0.0;

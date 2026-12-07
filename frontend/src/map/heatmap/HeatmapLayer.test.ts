@@ -134,6 +134,12 @@ describe('other setters', () => {
     const { hatchPeriodPx, hatchWidthPx, hatchGapAlpha } = mapTokens;
     expect(uniformArgs('uHatch')).toEqual([[hatchPeriodPx * 2, hatchWidthPx * 2, hatchGapAlpha]]);
   });
+
+  test('the colour transition band between nodes is the map token', () => {
+    const { layer, gl, uniform } = setup();
+    layer.render(gl, args);
+    expect(uniform('uBlend')).toEqual([mapTokens.heatBlendHalfWidth]);
+  });
 });
 
 describe('uploads', () => {

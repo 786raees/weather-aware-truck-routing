@@ -5,6 +5,9 @@
 export const mapTokens = {
   /** Heatmap field opacity over the muted basemap. */
   heatOpacity: 0.62,
+  /** Half-width, in lattice cells, of the colour transition around the midline between two
+   * nodes. The rest of each node's cell shows its exact level colour (FR-19). */
+  heatBlendHalfWidth: 0.2,
   /** Heatmap hour cross-fade (PRD §4.4: at most 150 ms). */
   heatFadeMs: 150,
   /** UNKNOWN/no-data hatch: stripe period and stripe width in CSS pixels, and the alpha of

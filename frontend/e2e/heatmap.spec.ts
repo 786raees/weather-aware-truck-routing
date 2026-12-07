@@ -1,10 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { tokens } from '../src/design/tokens.ts';
+import { mapTokens } from '../src/map/mapTokens.ts';
 import {
   BACKGROUND,
+  cellCentre,
   centreOn,
+  deltaE,
   distance,
+  distanceToMix,
+  hideRoutes,
   isHeadlessReadbackNotice,
   openHarness,
   overBackground,
@@ -21,6 +26,11 @@ const GUSTY = { lat: 35.5, lon: -101.5 }; // No Travel overall and wind at every
 const SNOW = { lat: 36.5, lon: -102.0 }; // Low at +0 h; snow High from +6 h to +17 h
 const GAP = { lat: 37.0, lon: -102.5 }; // no forecast: UNKNOWN at every hour
 const OUTSIDE = { lat: 32.5, lon: -105.5 }; // south-west lattice cell, outside the corridor
+const HIGH_NODES = [
+  { lat: 35.5, lon: -97.5 }, // Oklahoma City: High overall at +0 h
+  { lat: 37.0, lon: -104.5 }, // Raton: High overall at +0 h
+];
+const STEP = 0.5; // the reference fixture's lattice step, degrees
 
 const reference = JSON.parse(
   readFileSync(new URL('../src/test/fixtures/api/reference.json', import.meta.url), 'utf8'),
@@ -221,6 +231,36 @@ test.describe('heatmap harness', () => {
     expect(pixels.some((p) => distance(p, BACKGROUND) < FAR && distance(p, stripe) > FAR)).toBe(
       true,
     );
+  });
+
+  test('FR-19: the centre half of a High node’s cell shows the High colour', async ({ page }) => {
+    await openHarness(page);
+    await hideRoutes(page);
+    const high = overBackground(tokens.risk.high);
+    for (const node of HIGH_NODES) {
+      await centreOn(page, node, 7.5);
+      const pixels = await screenshotPixels(page, await cellCentre(page, node, STEP));
+      const worst = Math.max(...pixels.map((p) => deltaE(p, high)));
+      expect(worst, `${node.lat}, ${node.lon}`).toBeLessThan(5);
+    }
+  });
+
+  test('a lone UNKNOWN node keeps its full hatch across the centre of its cell', async ({
+    page,
+  }) => {
+    await openHarness(page);
+    await hideRoutes(page);
+    await centreOn(page, GAP, 7.5);
+    const stripe = overBackground(tokens.risk.unknown);
+    const gap = overBackground(
+      tokens.risk.unknown,
+      mapTokens.heatOpacity * mapTokens.hatchGapAlpha,
+    );
+    const pixels = await screenshotPixels(page, await cellCentre(page, GAP, STEP));
+    // Only the hatch's own two colours and their anti-aliased mix: no neighbour's hue.
+    for (const pixel of pixels) expect(distanceToMix(pixel, gap, stripe)).toBeLessThan(NEAR);
+    expect(pixels.some((p) => distance(p, stripe) < NEAR)).toBe(true);
+    expect(pixels.some((p) => distance(p, gap) < NEAR)).toBe(true);
   });
 
   test('a heatmap with no forecast at all is hatched everywhere', async ({ page }) => {

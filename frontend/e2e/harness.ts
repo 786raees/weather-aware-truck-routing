@@ -59,6 +59,69 @@ export function overBackground(hex: string, opacity: number = mapTokens.heatOpac
 export const distance = (a: Rgb, b: Rgb): number =>
   Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
+/** sRGB to CIELAB (D65). */
+function lab(c: Rgb): [number, number, number] {
+  const lin = (v: number) => {
+    const s = v / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  const [r, g, b] = [lin(c[0]), lin(c[1]), lin(c[2])];
+  const f = (t: number) => (t > 216 / 24389 ? Math.cbrt(t) : (841 / 108) * t + 4 / 29);
+  const fx = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047);
+  const fy = f(0.2126 * r + 0.7152 * g + 0.0722 * b);
+  const fz = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
+  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+}
+
+/** Colour difference ΔE*ab (CIE76); about 2.3 is just noticeable. */
+export function deltaE(a: Rgb, b: Rgb): number {
+  const [p, q] = [lab(a), lab(b)];
+  return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+}
+
+/** RGB distance from a colour to the nearest mix of two others: 0 when it is only a blend of
+ * them, as the hatch's stripe and gap are. */
+export function distanceToMix(c: Rgb, a: Rgb, b: Rgb): number {
+  const d: Rgb = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const len2 = d[0] ** 2 + d[1] ** 2 + d[2] ** 2;
+  const along = ((c[0] - a[0]) * d[0] + (c[1] - a[1]) * d[1] + (c[2] - a[2]) * d[2]) / len2;
+  const t = Math.max(0, Math.min(1, along));
+  return Math.hypot(c[0] - a[0] - t * d[0], c[1] - a[1] - t * d[1], c[2] - a[2] - t * d[2]);
+}
+
+/** Viewport points over the centre half of a lattice node's cell (`step` degrees wide), on a
+ * 9 × 9 grid, at the current camera. */
+export async function cellCentre(
+  page: Page,
+  node: LonLat,
+  step: number,
+): Promise<{ x: number; y: number }[]> {
+  const offsets = Array.from({ length: 9 }, (_, k) => ((k - 4) / 16) * step);
+  const points = offsets.flatMap((dy) =>
+    offsets.map((dx) => ({ lon: node.lon + dx, lat: node.lat + dy })),
+  );
+  return page.evaluate((points) => {
+    const map = window.__heatmapHarness?.controller.map;
+    if (!map) throw new Error('harness not ready');
+    const box = map.getContainer().getBoundingClientRect();
+    return points.map(({ lon, lat }) => {
+      const p = map.project([lon, lat]);
+      return { x: box.left + p.x, y: box.top + p.y };
+    });
+  }, points);
+}
+
+/** Hides the placeholder routes, so a pixel test sees only the field. */
+export async function hideRoutes(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const map = window.__heatmapHarness?.controller.map;
+    if (!map) throw new Error('harness not ready');
+    for (const id of ['harness-route-casing', 'harness-route-line'])
+      map.setLayoutProperty(id, 'visibility', 'none');
+  });
+  await settle(page);
+}
+
 /** Headless Chrome composites in software and reads the WebGL canvas back every frame,
  * which its GL driver reports as a performance warning. Headed Chrome on a GPU logs none. */
 export const isHeadlessReadbackNotice = (text: string): boolean =>
