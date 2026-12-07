@@ -159,7 +159,7 @@ describe('heatmap field (risk colour at its field opacity, over the land)', () =
 });
 
 describe('text and control colours', () => {
-  test.each(['text', 'textMuted', 'accent'] as const)(
+  test.each(['text', 'textMuted', 'accent', 'danger'] as const)(
     '%s is at least 4.5:1 on every panel background',
     (name) => {
       for (const background of Object.values(TEXT_BACKGROUNDS)) {

@@ -20,6 +20,8 @@ export const tokens = {
     accentHover: '#1f4568',
     onAccent: '#ffffff',
     focus: '#2b5a85',
+    // Field errors: a plain red that sits apart from the risk scale's dark crimson and plum.
+    danger: '#b42318',
     scrim: 'rgb(22 27 34 / 0.32)',
   },
   // Paint overrides for the OpenFreeMap Positron basemap (src/map/basemap.ts).
