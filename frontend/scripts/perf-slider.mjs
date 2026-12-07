@@ -1,0 +1,325 @@
+// npm run perf:slider [-- --no-build] [-- --blank-basemap]
+//
+// STORY-11 AC 6 and 7 (ARCHITECTURE §6, rule.md §10): on headed Chrome with the GPU, against
+// the harness build under `vite preview`, records a Chrome trace while it
+//   A. drags the hour slider 0 → 48 → 0, plays at 2 h/s, pans and zooms (reference fixture);
+//   B. lets a 450-node heatmap arrive (decode in the worker, upload, first frame).
+// A PerformanceObserver counts long tasks (> 50 ms) in each phase; any one fails the run.
+// Run it on the reference laptop: CI's software GL is not representative.
+import { chromium } from '@playwright/test';
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const OUT = join(ROOT, 'perf-results');
+const PORT = 4175;
+const HARNESS = `http://localhost:${PORT}/__dev/heatmap/`;
+const SYNTHETIC = 'perf-450-nodes.json';
+const FRAME_MS = 16;
+
+/** A 15 × 30 lattice (450 nodes) heatmap with weather that moves every hour. */
+export function syntheticHeatmap(rows = 15, cols = 30, hours = 49) {
+  const n = rows * cols;
+  const levels = Buffer.alloc(4 * hours * n);
+  const values = Buffer.alloc(4 * hours * n * 2);
+  const nodes = Buffer.alloc(n * 2);
+  for (let k = 0; k < n; k++) nodes.writeUInt16LE(k, 2 * k);
+  for (let layer = 0; layer < 4; layer++) {
+    for (let h = 0; h < hours; h++) {
+      for (let k = 0; k < n; k++) {
+        const [i, j] = [Math.floor(k / cols), k % cols];
+        const wave = Math.sin(i * 0.5 + h * 0.3 + layer) + Math.cos(j * 0.35 - h * 0.2);
+        const level =
+          (i * 7 + j * 3 + h) % 61 === 0 ? 5 : Math.max(0, Math.min(4, Math.round(wave + 2)));
+        levels[(layer * hours + h) * n + k] = level;
+        values.writeInt16LE(
+          level === 5 ? -32768 : level * 97 + layer,
+          2 * ((layer * hours + h) * n + k),
+        );
+      }
+    }
+  }
+  const [lat0, lon0, step, iMin, jMin] = [24, -125, 0.5, 17, 39];
+  const [south, west] = [lat0 + iMin * step - step / 2, lon0 + jMin * step - step / 2];
+  const [north, east] = [south + rows * step, west + cols * step];
+  const ring = [
+    [west, south],
+    [east, south],
+    [east, north],
+    [west, north],
+    [west, south],
+  ];
+  const midLat = (south + north) / 2;
+  return {
+    routes: {
+      routes: [
+        {
+          id: 'A',
+          coordinates: [
+            [west + step, midLat],
+            [east - step, midLat],
+          ],
+        },
+      ],
+    },
+    heatmap: {
+      lattice: { lat0, lon0, step_deg: step, i_min: iMin, j_min: jMin, rows, cols },
+      nodes: nodes.toString('base64'),
+      hours: Array.from({ length: hours }, (_, h) => ({
+        offset_h: h,
+        slot_start: new Date(Date.UTC(2026, 11, 8, 14 + h))
+          .toISOString()
+          .replace('.000Z', '+00:00'),
+      })),
+      levels: levels.toString('base64'),
+      values: values.toString('base64'),
+      corridor: { type: 'MultiPolygon', coordinates: [[ring]] },
+      coverage: { nodes: n, unknown_nodes: 0, partial: false, retry_after_s: null },
+      attribution: 'synthetic',
+    },
+  };
+}
+
+// Vite's own entry under this Node (no shell), so kill() stops the server itself.
+const VITE = join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
+
+function build() {
+  const result = spawnSync(process.execPath, [VITE, 'build', '--mode', 'harness'], {
+    cwd: ROOT,
+    stdio: 'inherit',
+  });
+  if (result.status !== 0) throw new Error('harness build failed');
+}
+
+async function startPreview() {
+  const server = spawn(
+    process.execPath,
+    [VITE, 'preview', '--mode', 'harness', '--port', String(PORT), '--strictPort'],
+    { cwd: ROOT, stdio: ['ignore', 'ignore', 'pipe'] },
+  );
+  let stderr = '';
+  server.stderr.on('data', (chunk) => (stderr += chunk));
+  for (let attempt = 0; attempt < 100 && server.exitCode === null; attempt++) {
+    try {
+      if ((await fetch(HARNESS)).ok) return server;
+    } catch {
+      // not listening yet
+    }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  server.kill();
+  throw new Error(`vite preview did not answer on ${HARNESS}
+${stderr}`);
+}
+
+/** Runs in the page before any script: long tasks and animation-frame gaps. */
+function observe() {
+  const w = /** @type {any} */ (window);
+  w.__longTasks = [];
+  w.__frames = [];
+  new PerformanceObserver((list) => {
+    for (const e of list.getEntries())
+      w.__longTasks.push({ start: e.startTime, duration: e.duration });
+  }).observe({ type: 'longtask', buffered: true });
+  let last = 0;
+  const tick = (t) => {
+    if (last) w.__frames.push({ t, gap: t - last });
+    last = t;
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+const pause = (page, ms) => page.waitForTimeout(ms);
+
+async function dragSlider(page) {
+  const box = await page.getByLabel('Forecast hour').boundingBox();
+  if (!box) throw new Error('no slider');
+  const y = box.y + box.height / 2;
+  const [left, right] = [box.x + 8, box.x + box.width - 8];
+  await page.mouse.move(left, y);
+  await page.mouse.down();
+  for (const [from, to] of [
+    [left, right],
+    [right, left],
+  ]) {
+    for (let k = 1; k <= 96; k++) {
+      await page.mouse.move(from + ((to - from) * k) / 96, y);
+      await pause(page, FRAME_MS);
+    }
+  }
+  await page.mouse.up();
+}
+
+async function play(page, ms) {
+  const button = page.getByRole('button', { name: 'Play' });
+  await button.click();
+  await pause(page, ms);
+  await page.getByRole('button', { name: 'Pause' }).click();
+}
+
+async function panAndZoom(page) {
+  const viewport = page.viewportSize();
+  const [cx, cy] = [viewport.width * 0.65, viewport.height * 0.45];
+  for (const [dx, dy] of [
+    [320, 0],
+    [-320, 160],
+    [0, -160],
+  ]) {
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    for (let k = 1; k <= 30; k++) {
+      await page.mouse.move(cx + (dx * k) / 30, cy + (dy * k) / 30);
+      await pause(page, FRAME_MS);
+    }
+    await page.mouse.up();
+    await pause(page, 300);
+  }
+  await page.mouse.move(cx, cy);
+  for (const delta of [-120, -120, -120, -120, -120, 120, 120, 120, 120, 120]) {
+    await page.mouse.wheel(0, delta);
+    await pause(page, 120);
+  }
+}
+
+async function phase(page, name, body) {
+  const start = await page.evaluate(() => performance.now());
+  await body();
+  await pause(page, 500); // let the last frames and any trailing work land in the window
+  const end = await page.evaluate(() => performance.now());
+  const { tasks, gaps } = await page.evaluate(
+    ([s, e]) => {
+      const w = /** @type {any} */ (window);
+      return {
+        tasks: w.__longTasks.filter((t) => t.start >= s && t.start <= e),
+        gaps: w.__frames.filter((f) => f.t >= s && f.t <= e).map((f) => f.gap),
+      };
+    },
+    [start, end],
+  );
+  gaps.sort((a, b) => a - b);
+  const pct = (p) => gaps[Math.min(gaps.length - 1, Math.floor((p / 100) * gaps.length))] ?? 0;
+  return {
+    name,
+    durationMs: Math.round(end - start),
+    longTasks: tasks,
+    frames: gaps.length,
+    frameGapMs: { p50: pct(50), p95: pct(95), p99: pct(99), max: gaps.at(-1) ?? 0 },
+    fpsMedian: gaps.length ? Math.round(1000 / pct(50)) : 0,
+  };
+}
+
+async function main() {
+  const args = new Set(process.argv.slice(2));
+  if (!args.has('--no-build')) build();
+  mkdirSync(OUT, { recursive: true });
+  const server = await startPreview();
+  const browser = await chromium
+    .launch({
+      headless: false,
+      channel: process.env.PERF_CHANNEL ?? 'chrome',
+      args: ['--ignore-gpu-blocklist'],
+    })
+    .catch(() => chromium.launch({ headless: false, args: ['--ignore-gpu-blocklist'] }));
+  try {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    // The display's own frame cadence on an empty page, to read the fps numbers against.
+    const baseline = await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const gaps = [];
+          let last = 0;
+          const tick = (t) => {
+            if (last) gaps.push(t - last);
+            last = t;
+            if (gaps.length < 120) requestAnimationFrame(tick);
+            else resolve(gaps.sort((a, b) => a - b)[60]);
+          };
+          requestAnimationFrame(tick);
+        }),
+    );
+    await page.addInitScript(observe);
+    if (args.has('--blank-basemap')) {
+      await page.route('https://tiles.openfreemap.org/**', (route) =>
+        route.fulfill({ json: { version: 8, sources: {}, layers: [] } }),
+      );
+    }
+    const synthetic = JSON.stringify(syntheticHeatmap());
+    await page.route(`**/${SYNTHETIC}`, (route) =>
+      route.fulfill({ body: synthetic, contentType: 'application/json' }),
+    );
+    await page.goto(HARNESS);
+    await page.waitForFunction(() => window.__heatmapHarness !== undefined, null, {
+      timeout: 60_000,
+    });
+    await page.evaluate(
+      () => new Promise((r) => window.__heatmapHarness.controller.map.once('idle', () => r())),
+    );
+    const gpu = await page.evaluate(() => {
+      const gl = window.__heatmapHarness.controller.map.painter.context.gl;
+      const info = gl.getExtension('WEBGL_debug_renderer_info');
+      return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+    });
+
+    const tracePath = join(OUT, 'slider-trace.json');
+    await browser.startTracing(page, { path: tracePath, screenshots: true });
+    const phases = [];
+    phases.push(
+      await phase(page, 'slider drag 0→48→0, play at 2 h/s, pan and zoom', async () => {
+        await dragSlider(page);
+        await play(page, 6_000);
+        await panAndZoom(page);
+      }),
+    );
+    phases.push(
+      await phase(
+        page,
+        '450-node heatmap arrives (worker decode, upload, first frame)',
+        async () => {
+          await page.evaluate((src) => window.__heatmapHarness.load(src), `/${SYNTHETIC}`);
+          await page.evaluate(
+            () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+          );
+        },
+      ),
+    );
+    phases.push(
+      await phase(page, 'slider drag 0→48→0 on the 450-node heatmap', () => dragSlider(page)),
+    );
+    await browser.stopTracing();
+
+    const summary = {
+      date: new Date().toISOString(),
+      gpu,
+      userAgent: await page.evaluate(() => navigator.userAgent),
+      idlePageFrameGapMs: baseline,
+      phases,
+      trace: tracePath,
+    };
+    writeFileSync(join(OUT, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
+    console.log(
+      `GPU: ${gpu}; empty-page frame gap ${baseline.toFixed(1)} ms (${Math.round(1000 / baseline)} fps)`,
+    );
+    for (const p of phases) {
+      console.log(
+        `${p.longTasks.length === 0 ? 'PASS' : 'FAIL'}  ${p.name}: ${p.longTasks.length} long tasks` +
+          ` | ${p.frames} frames, median ${p.fpsMedian} fps, gap p95 ${p.frameGapMs.p95.toFixed(1)} ms,` +
+          ` max ${p.frameGapMs.max.toFixed(1)} ms`,
+      );
+      for (const t of p.longTasks)
+        console.log(`      long task at ${t.start.toFixed(0)} ms: ${t.duration.toFixed(0)} ms`);
+    }
+    console.log(`Trace: ${tracePath} (open in Chrome DevTools > Performance)`);
+    process.exitCode = phases.every((p) => p.longTasks.length === 0) ? 0 : 1;
+  } finally {
+    await browser.close();
+    server.kill();
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await main();
+}

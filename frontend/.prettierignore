@@ -1,5 +1,6 @@
 dist
 dist-harness
+perf-results
 coverage
 playwright-report
 test-results

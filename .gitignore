@@ -30,8 +30,9 @@ media/
 # --- Node / frontend ---
 node_modules/
 dist/
-# Dev harness build (vite build --mode harness)
+# Dev harness build (vite build --mode harness) and perf:slider traces
 dist-harness/
+perf-results/
 build/
 coverage/
 .vite/
