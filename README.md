@@ -835,14 +835,22 @@ main-thread task over 50 ms (`PerformanceObserver`) and the frame gaps while it:
    first frame);
 3. drags the hour 0 → 48 → 0 over that heatmap;
 4. in 9 fresh browsers (no shader, tile or glyph left from a run before), zooms in from the
-   first load past zoom 8. Each run lists the shader programs MapLibre links during the zoom
-   and splits every long task into MapLibre's render phases, then names it from a Chrome
-   trace recorded without the CPU sampler (`perf-results/cold-zoom-trace-<run>.json`).
+   first load past zoom 8, each run followed by one with the heatmap hidden. Each run lists
+   the shader programs MapLibre links during the zoom and splits every long task into
+   MapLibre's render phases, then names it from a Chrome trace recorded without the CPU
+   sampler (`perf-results/cold-zoom-trace-<run>-<on|hidden>.json`), with the main thread's
+   CPU time in the task and the time it spent waiting.
 
 It writes a Chrome trace (`perf-results/slider-trace.json`, open it in DevTools →
-Performance) and `perf-results/summary.json`, and exits 1 on any long task outside the
-control. `--uncapped` measures what a frame costs rather than the display's cadence; it
-saturates the main thread, so its long-task counts are not the gate.
+Performance) and `perf-results/summary.json`, and exits 1 on any long task in phases 1–3,
+on any shader program linked during a cold zoom, or on a cold zoom with the heatmap whose
+long task kept the main thread busy for 50 ms (CPU time, not wall time). A cold zoom's
+other long tasks are the main thread waiting: in compositor `Commit` while the compositor
+waits on the GPU process. Other processes' load on the GPU stretches that wait, so its
+count depends on the machine. It is printed by wall clock beside the heatmap-hidden pairs
+and the machine's CPU and GPU 3D load (Windows counters, before and after the run), and
+does not gate. `--uncapped` measures what a frame costs rather than the display's cadence;
+it saturates the main thread, so its long-task counts are not the gate.
 Results on the reference laptop (Intel iGPU, Chrome 158, 2026-12-07), where other work
 keeps about 55% of the CPU busy: every phase runs at a median 56–57 fps (p95 frame gap
 17.9–18.8 ms), the rate an idle page gets on this display. In 4 runs, phases 2 and 3 had
@@ -855,7 +863,18 @@ compositor `Commit`, not script. In 2 runs after QA round 1 (same laptop and day
 load, the display at 60 Hz): phases 1–3 and the heatmap-hidden control had no long task
 and a median 60 fps. The p95 frame gap was 16.8–17.0 ms, except in one run's 36-frame
 450-node load (50 ms, a few dropped frames but no task over 50 ms). 1 of 18 cold zooms had
-two tasks (81 and 51 ms), again compositor `Commit` with no program linked.
+two tasks (81 and 51 ms), again compositor `Commit` with no program linked. Their trace
+gives the main thread 5.2 and 4.4 ms of CPU in them. It was waiting in `Commit` (77 and
+48 ms, 0.3 ms of CPU each) while the compositor thread waited on the GPU process.
+In 2 runs after design round 2 (same laptop and day; other processes held 30–41% of the
+GPU's 3D engine and 15–27% of the CPU), no cold zoom had a long task: 0 of 18 with the
+heatmap and 0 of 18 with it hidden, with no program linked. Phases 1 and 2 and the control
+had none. Phase 3 had none in one run. In the other it had one 66 ms task with 6.3 ms of
+main-thread CPU, inside a MapLibre animation frame. Over the same 66 ms a worker thread
+in the same renderer got 7.8 ms of CPU in a 289 ms garbage collection, so the renderer
+was descheduled. That run exits 1, as the gate says it must. Each trace's other long task
+(222 and 313 ms, nearly all CPU) is V8 starting the trace's CPU sampler, before phase 1
+starts measuring.
 
 ## Decisions
 
