@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { I18nProvider } from 'react-aria-components';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { AnnounceContext } from '../app/announce';
 import { LiveRegion } from '../app/LiveRegion';
 import { placesHandler, PLACES_URL } from '../test/places';
 import { testQueryClient } from '../test/query';
@@ -356,7 +357,7 @@ describe('departure', () => {
       useTripForm.getState().setTime(time);
     });
     const message =
-      'Choose a departure from 15 minutes ago to 48 hours ahead: Dec 8, 7:37 AM to Dec 10, 7:52 AM CST.';
+      'Departure must be between Dec 8, 7:45 AM and Dec 10, 7:45 AM CST (up to 48 h ahead).';
     expect(form().getByText(message)).toBeInTheDocument();
     expect(describedBy(screen.getByRole('group', { name: 'Time' }))).toContain(message);
     expect(describedBy(screen.getByRole('group', { name: 'Departure date' }))).toContain(message);
@@ -370,7 +371,29 @@ describe('departure', () => {
     await user.click(hour);
     await user.keyboard('{ArrowDown}'); // 08:00 → 07:00, 52 min ago
     expect(timeText()).toBe('07:00 AM CST');
-    expect(form().getByText(/^Choose a departure from 15 minutes ago/)).toBeInTheDocument();
+    expect(form().getByText(/^Departure must be between/)).toBeInTheDocument();
+  });
+
+  test('the window error is announced once, not again as the clock moves its times', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NOW });
+    const spoken: string[] = [];
+    render(
+      <I18nProvider locale="en-US">
+        <QueryClientProvider client={testQueryClient()}>
+          <AnnounceContext value={(message) => spoken.push(message)}>
+            <TripPanel />
+          </AnnounceContext>
+        </QueryClientProvider>
+      </I18nProvider>,
+    );
+    act(() => useTripForm.getState().setTime(new Time(7, 0))); // 52 min ago
+    const windowSpoken = () => spoken.filter((m) => m.startsWith('Departure must be between'));
+    expect(windowSpoken()).toEqual([
+      'Departure must be between Dec 8, 7:45 AM and Dec 10, 7:45 AM CST (up to 48 h ahead).',
+    ]);
+    act(() => vi.advanceTimersByTime(20 * 60_000)); // the named times move to 8:00 AM
+    expect(form().getByText(/^Departure must be between Dec 8, 8:00 AM/)).toBeInTheDocument();
+    expect(windowSpoken()).toHaveLength(1);
   });
 
   test('AC 9: a time in the spring-forward gap is an error; fall-back takes the first 01:30', async () => {

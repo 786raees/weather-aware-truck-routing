@@ -59,37 +59,45 @@ export const formatTime = (time: Time): string =>
     minute: '2-digit',
   });
 
+/** Why there is no departure; the message is announced again only when this changes. */
+export type DepartureProblem = 'date' | 'time' | 'gap' | 'window';
+
 export type Departure =
   | { readonly ok: true; readonly zoned: ZonedDateTime; readonly iso: string }
-  | { readonly ok: false; readonly error: string };
+  | { readonly ok: false; readonly error: string; readonly problem: DepartureProblem };
 
 /**
  * The instant the API receives (ISO 8601 with offset), or why there is none. A wall clock in
  * the spring-forward gap does not exist; one in the fall-back hour is its first occurrence.
  */
 export function resolveDeparture(wall: WallClock, zone: string, nowMs: number): Departure {
-  if (!wall.date) return { ok: false, error: 'Enter a departure date.' };
-  if (!wall.time) return { ok: false, error: 'Enter a departure time.' };
+  if (!wall.date) return { ok: false, error: 'Enter a departure date.', problem: 'date' };
+  if (!wall.time) return { ok: false, error: 'Enter a departure time.', problem: 'time' };
   const local = toCalendarDateTime(wall.date, wall.time);
   const zoned = toZoned(local, zone, 'earlier');
   if (toCalendarDateTime(zoned).compare(local) !== 0) {
     return {
       ok: false,
       error: `This time does not exist in ${zoneName(zoned.toDate().getTime(), zone)} on that date.`,
+      problem: 'gap',
     };
   }
   const earliest = nowMs - limits.departure_earliest_s * 1000;
   const latest = nowMs + limits.departure_latest_s * 1000;
   const ms = zoned.toDate().getTime();
   if (ms < earliest || ms > latest) {
+    // The ends are rounded inward to the quarter hour, so every time named is accepted and
+    // the text changes every 15 minutes rather than with each clock tick.
+    const first = Math.ceil(earliest / STEP_MS) * STEP_MS;
+    const last = Math.floor(latest / STEP_MS) * STEP_MS;
     const when = (at: number) =>
       format(at, zone, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     return {
       ok: false,
       error:
-        `Choose a departure from ${limits.departure_earliest_s / 60} minutes ago to ` +
-        `${limits.departure_latest_s / 3600} hours ahead: ` +
-        `${when(earliest)} to ${when(latest)} ${zoneAbbreviation(latest, zone)}.`,
+        `Departure must be between ${when(first)} and ${when(last)} ` +
+        `${zoneAbbreviation(last, zone)} (up to ${limits.departure_latest_s / 3600} h ahead).`,
+      problem: 'window',
     };
   }
   // toString() is "2026-12-08T08:00:00-06:00[America/Chicago]"; the API takes the offset form.

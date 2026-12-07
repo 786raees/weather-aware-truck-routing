@@ -60,9 +60,8 @@ describe('the instant sent to the API (AC 7)', () => {
 });
 
 describe('allowed window: now − 15 min to now + 48 h (AC 8)', () => {
-  const windowError = expect.stringMatching(
-    /^Choose a departure from 15 minutes ago to 48 hours ahead: Dec 8, 7:37 AM to Dec 10, 7:52 AM CST\.$/,
-  );
+  const windowError =
+    'Departure must be between Dec 8, 7:45 AM and Dec 10, 7:45 AM CST (up to 48 h ahead).';
 
   test.each([
     ['49 h ahead', '2026-12-10', '08:52'],
@@ -73,7 +72,16 @@ describe('allowed window: now − 15 min to now + 48 h (AC 8)', () => {
     expect(resolveDeparture(at(date, time), CHICAGO, NOW)).toEqual({
       ok: false,
       error: windowError,
+      problem: 'window',
     });
+  });
+
+  test('the window names quarter hours inside it, so its text holds for minutes', () => {
+    // 7:37 and 7:52 round inward to 7:45: both named times are accepted.
+    expect(resolveDeparture(at('2026-12-08', '07:45'), CHICAGO, NOW).ok).toBe(true);
+    expect(resolveDeparture(at('2026-12-10', '07:45'), CHICAGO, NOW).ok).toBe(true);
+    const later = resolveDeparture(at('2026-12-11', '08:00'), CHICAGO, NOW + 5 * 60_000);
+    expect(later).toMatchObject({ error: windowError });
   });
 
   test.each([
@@ -87,10 +95,11 @@ describe('allowed window: now − 15 min to now + 48 h (AC 8)', () => {
     expect(resolveDeparture({ date: null, time: new Time(8) }, CHICAGO, NOW)).toEqual({
       ok: false,
       error: 'Enter a departure date.',
+      problem: 'date',
     });
     expect(
       resolveDeparture({ date: new CalendarDate(2026, 12, 8), time: null }, CHICAGO, NOW),
-    ).toEqual({ ok: false, error: 'Enter a departure time.' });
+    ).toEqual({ ok: false, error: 'Enter a departure time.', problem: 'time' });
   });
 });
 
@@ -100,6 +109,7 @@ describe('daylight saving (AC 9)', () => {
     expect(resolveDeparture(at('2027-03-14', '02:30'), CHICAGO, now)).toEqual({
       ok: false,
       error: 'This time does not exist in Central Time on that date.',
+      problem: 'gap',
     });
     // Either side of the gap is fine.
     expect(resolveDeparture(at('2027-03-14', '01:59'), CHICAGO, now)).toMatchObject({

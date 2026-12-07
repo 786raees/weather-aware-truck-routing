@@ -2,7 +2,7 @@ import { toCalendarDateTime, toZoned } from '@internationalized/date';
 import { useEffect, useId } from 'react';
 import { Button, DateField, DateInput, DateSegment, Label, TimeField } from 'react-aria-components';
 import { useAnnounce } from '../app/announce';
-import { formatTime, zoneAbbreviation, zoneName } from './departure';
+import { formatTime, zoneAbbreviation, zoneName, type DepartureProblem } from './departure';
 import { FieldMessage } from './FieldMessage';
 import { Info } from './icons';
 import { tripZone, useTripForm } from './store';
@@ -16,6 +16,8 @@ const Segments = () => (
 
 interface DepartureFieldProps {
   readonly error: string | null;
+  /** The kind of error: the message is announced again only when it changes. */
+  readonly problem: DepartureProblem | null;
   readonly nowMs: number;
 }
 
@@ -24,7 +26,7 @@ interface DepartureFieldProps {
  * chosen) with the zone shown beside the time (FR-02). A zone change keeps a wall clock the
  * user set, with a note; an untouched default moves to the next quarter hour in the new zone.
  */
-export function DepartureField({ error, nowMs }: DepartureFieldProps) {
+export function DepartureField({ error, problem, nowMs }: DepartureFieldProps) {
   const departure = useTripForm((state) => state.departure);
   const zone = useTripForm(tripZone);
   const hasOrigin = useTripForm((state) => state.origin.zone !== null);
@@ -104,7 +106,7 @@ export function DepartureField({ error, nowMs }: DepartureFieldProps) {
           <span>{note}</span>
         </p>
       )}
-      {error && <FieldMessage id={ids.error} message={error} />}
+      {error && <FieldMessage id={ids.error} message={error} announceKey={problem ?? error} />}
     </div>
   );
 }

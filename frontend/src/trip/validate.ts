@@ -1,6 +1,6 @@
 import { limits } from '../api/limits';
 import type { Place } from '../api/schemas';
-import { resolveDeparture } from './departure';
+import { resolveDeparture, type DepartureProblem } from './departure';
 import { haversineMi } from './geo';
 import { LOAD_ERROR, parseLoad } from './load';
 import { tripZone, type useTripForm } from './store';
@@ -26,6 +26,8 @@ export interface Validation {
     readonly departure: string | null;
     readonly load: string | null;
   };
+  /** What is wrong with the departure, if anything (its message is announced per kind). */
+  readonly departureProblem: DepartureProblem | null;
   /** Why Find routes is unavailable, in field order; null when the trip is complete. */
   readonly reason: string | null;
   readonly trip: Trip | null;
@@ -66,5 +68,5 @@ export function validateTrip(state: State, nowMs: number): Validation {
           intervalMi: state.intervalMi,
         }
       : null;
-  return { errors, reason, trip };
+  return { errors, departureProblem: departure.ok ? null : departure.problem, reason, trip };
 }

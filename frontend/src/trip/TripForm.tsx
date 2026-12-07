@@ -23,7 +23,7 @@ export function TripForm({ onSubmit }: TripFormProps) {
   const nowMs = useNow();
   const announce = useAnnounce();
   const [attempted, setAttempted] = useState(false);
-  const { errors, reason } = validateTrip(state, nowMs);
+  const { errors, departureProblem, reason } = validateTrip(state, nowMs);
   const { tick } = state;
   useEffect(() => tick(nowMs), [tick, nowMs]);
 
@@ -60,7 +60,7 @@ export function TripForm({ onSubmit }: TripFormProps) {
         error={errors.destination}
         action={swap}
       />
-      <DepartureField error={errors.departure} nowMs={nowMs} />
+      <DepartureField error={errors.departure} problem={departureProblem} nowMs={nowMs} />
       <LoadWeightField error={errors.load} showError={attempted} />
       <IntervalSegmented />
       <SubmitButton reason={reason} />
