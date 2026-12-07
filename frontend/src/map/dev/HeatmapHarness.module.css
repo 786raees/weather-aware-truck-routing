@@ -212,7 +212,13 @@
 .slider:focus-visible,
 .select:focus-visible,
 .button:focus-visible,
-.check input:focus-visible {
+.check input:focus-visible,
+.mapArea .map :global(.maplibregl-ctrl) :is(button, summary, a):focus-visible {
   outline: calc(var(--space-1) / 2) solid var(--color-focus);
   outline-offset: calc(var(--space-1) / 2);
+}
+
+/* MapLibre's controls glow on any focus; they take the same ring as every other stop. */
+.mapArea .map :global(.maplibregl-ctrl) :is(button, summary, a):focus {
+  box-shadow: none;
 }

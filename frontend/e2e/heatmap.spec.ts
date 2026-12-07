@@ -377,6 +377,18 @@ test.describe('heatmap harness', () => {
     const [r, g, b] = [1, 3, 5].map((k) => parseInt(tokens.color.focus.slice(k, k + 2), 16));
     expect(outline).toContain(`rgb(${r}, ${g}, ${b})`);
     expect(outline).toContain('solid');
+
+    // MapLibre's attribution toggle comes next, with the same ring instead of its own glow.
+    await page.keyboard.press('Tab');
+    const toggle = await page.evaluate(() => {
+      const el = document.activeElement;
+      const style = el ? getComputedStyle(el) : null;
+      const inControl = el?.closest('.maplibregl-ctrl') !== null;
+      return { inControl, outline: style?.outline, shadow: style?.boxShadow };
+    });
+    expect(toggle.inControl).toBe(true);
+    expect(toggle.outline).toContain(`rgb(${r}, ${g}, ${b})`);
+    expect(toggle.shadow).toBe('none');
   });
 
   test('the Show heatmap checkbox takes clicks across a 44 px square around it', async ({
