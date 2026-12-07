@@ -26,10 +26,9 @@ const GUSTY = { lat: 35.5, lon: -101.5 }; // No Travel overall and wind at every
 const SNOW = { lat: 36.5, lon: -102.0 }; // Low at +0 h; snow High from +6 h to +17 h
 const GAP = { lat: 37.0, lon: -102.5 }; // no forecast: UNKNOWN at every hour
 const OUTSIDE = { lat: 32.5, lon: -105.5 }; // south-west lattice cell, outside the corridor
-const HIGH_NODES = [
-  { lat: 35.5, lon: -97.5 }, // Oklahoma City: High overall at +0 h
-  { lat: 37.0, lon: -104.5 }, // Raton: High overall at +0 h
-];
+const OKC = { lat: 35.5, lon: -97.5 }; // Oklahoma City: High overall at +0 h
+const RATON = { lat: 37.0, lon: -104.5 }; // Raton: High overall at +0 h
+const HIGH_NODES = [OKC, RATON];
 const STEP = 0.5; // the reference fixture's lattice step, degrees
 
 const reference = JSON.parse(
@@ -309,6 +308,28 @@ test.describe('heatmap harness', () => {
     const [r, g, b] = [1, 3, 5].map((k) => parseInt(tokens.color.focus.slice(k, k + 2), 16));
     expect(outline).toContain(`rgb(${r}, ${g}, ${b})`);
     expect(outline).toContain('solid');
+  });
+
+  test('the moving fixture carries a storm across the corridor as the hour moves', async ({
+    page,
+  }) => {
+    // The storm band moves east 0.2°/h from 106°W: over Raton at +7 h, over OKC at +42 h.
+    await openHarness(page, 'moving');
+    await hideRoutes(page);
+    await setHourInput(page, 7);
+    expect(
+      distance(await pixelAt(page, await centreOn(page, RATON, 7)), overBackground('noTravel')),
+    ).toBeLessThan(NEAR);
+    expect(
+      distance(await pixelAt(page, await centreOn(page, OKC, 7)), overBackground('noTravel')),
+    ).toBeGreaterThan(FAR);
+    await setHourInput(page, 42);
+    expect(
+      distance(await pixelAt(page, await centreOn(page, OKC, 7)), overBackground('noTravel')),
+    ).toBeLessThan(NEAR);
+    expect(
+      distance(await pixelAt(page, await centreOn(page, RATON, 7)), overBackground('noTravel')),
+    ).toBeGreaterThan(FAR);
   });
 
   test('renders the 2.0° lattice of a long trip', async ({ page }) => {

@@ -1,5 +1,6 @@
 import type { HeatmapInput } from '../heatmap/types';
 import type { Trip } from './labels';
+import { movingStorm } from './moving';
 
 /** Committed API fixtures the harness can show, by name (`?fixture=long_trip`). */
 export const FIXTURE_URLS: Readonly<Record<string, string>> = Object.fromEntries(
@@ -11,6 +12,24 @@ export const FIXTURE_URLS: Readonly<Record<string, string>> = Object.fromEntries
     }),
   ).map(([path, url]) => [/([\w-]+)\.json$/.exec(path)?.[1] ?? path, url]),
 );
+
+/** Fixtures made in the page, by name; each resolves to a blob URL loaded like a file. */
+const GENERATED: Readonly<Record<string, () => Promise<string>>> = {
+  moving: async () => {
+    const reference = FIXTURE_URLS.reference;
+    if (!reference) throw new Error('the moving fixture needs the reference fixture');
+    const json = movingStorm(await (await fetch(reference)).json());
+    // shortcut: never revoked; one small blob per page load on a dev-only page.
+    return URL.createObjectURL(new Blob([JSON.stringify(json)], { type: 'application/json' }));
+  },
+};
+
+export const FIXTURE_NAMES = [...Object.keys(FIXTURE_URLS), ...Object.keys(GENERATED)];
+
+/** The URL of a fixture by name, or undefined for an unknown name. */
+export async function fixtureUrl(name: string): Promise<string | undefined> {
+  return FIXTURE_URLS[name] ?? (await GENERATED[name]?.());
+}
 
 export interface HarnessHeatmap extends HeatmapInput {
   readonly hours: readonly { readonly offset_h: number; readonly slot_start: string }[];

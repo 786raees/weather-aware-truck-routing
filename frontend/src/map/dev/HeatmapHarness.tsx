@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { HEAT_VARIABLES } from '../heatmap/types';
 import type { MapController } from '../MapController';
-import { FIXTURE_URLS } from './fixture';
+import { FIXTURE_NAMES, fixtureUrl } from './fixture';
 import { HarnessSession, type HarnessSummary } from './HarnessSession';
 import styles from './HeatmapHarness.module.css';
 import { VARIABLE_NAMES } from './labels';
@@ -25,7 +25,6 @@ type Status =
 
 const params = new URLSearchParams(window.location.search);
 const fixtureName = params.get('fixture') ?? 'reference';
-const fixtureSrc = params.get('src') ?? FIXTURE_URLS[fixtureName];
 
 function describe({ step, nodes, unknownNodes, partial }: HarnessSummary): string {
   const parts = [`${step}° lattice`, `${nodes} nodes`, `${unknownNodes} with UNKNOWN hours`];
@@ -63,6 +62,7 @@ export function HeatmapHarness() {
     session
       .start(container)
       .then(async (controller) => {
+        const fixtureSrc = params.get('src') ?? (await fixtureUrl(fixtureName));
         if (!fixtureSrc) throw new Error(`no fixture named "${fixtureName}"`);
         const load = async (src: string) => {
           const summary = await session.load(src);
@@ -100,7 +100,7 @@ export function HeatmapHarness() {
                 location.search = params.toString();
               }}
             >
-              {Object.keys(FIXTURE_URLS).map((name) => (
+              {FIXTURE_NAMES.map((name) => (
                 <option key={name} value={name}>
                   {name}
                 </option>
