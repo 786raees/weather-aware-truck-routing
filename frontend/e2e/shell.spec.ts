@@ -96,8 +96,11 @@ for (const viewport of VIEWPORTS) {
         await page.keyboard.press('Tab');
         const focus = await page.evaluate(() => {
           const el = document.activeElement as HTMLElement;
-          // The slider draws its ring on the thumb inside it.
-          const ringed = el.matches('[role="slider"]') ? (el.firstElementChild ?? el) : el;
+          // A form field draws the ring on its whole bordered control, not on the focused
+          // input or date segment inside it; the slider draws it on the thumb inside it.
+          const ringed =
+            el.closest('[data-field-control]') ??
+            (el.matches('[role="slider"]') ? (el.firstElementChild ?? el) : el);
           const style = getComputedStyle(ringed);
           return {
             region: el.closest<HTMLElement>('[data-region]')?.dataset.region ?? 'skip',
@@ -175,17 +178,18 @@ test.describe('tablet panel and mobile sheet', () => {
     await page.setViewportSize({ width: 360, height: 800 });
     await openApp(page);
     const handle = page.getByRole('button', { name: 'Trip panel' });
-    const footer = page.getByRole('contentinfo');
-    await expect(footer).not.toBeInViewport();
+    // The peek shows the statement and example; the trip form starts below it.
+    const form = page.getByRole('combobox', { name: 'Origin' });
+    await expect(form).not.toBeInViewport();
 
     await handle.click();
     await expect(handle).toHaveAttribute('aria-expanded', 'true');
-    await expect(footer).toBeInViewport();
+    await expect(form).toBeInViewport();
     await shot(page, testInfo, 'mobile-expanded');
 
     await handle.click();
     await expect(handle).toHaveAttribute('aria-expanded', 'false');
-    await expect(footer).not.toBeInViewport();
+    await expect(form).not.toBeInViewport();
   });
 
   test('at 360 px every focused element is on screen, not under the sheet', async ({ page }) => {
@@ -241,6 +245,7 @@ test.describe('AC 8: 200% zoom at 1280 px', () => {
     const clipped = await page.evaluate(() =>
       [...document.querySelectorAll<HTMLElement>('h1, h2, p, a, button, li, span')]
         .filter((el) => el.offsetParent && !el.closest('.visually-hidden'))
+        .filter((el) => el.clientWidth > 1) // React Aria's 1 px visually hidden wrappers
         .filter((el) => el.scrollWidth > el.clientWidth + 1)
         .filter((el) => getComputedStyle(el).display !== 'inline')
         .map((el) => el.textContent),

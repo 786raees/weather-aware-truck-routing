@@ -3,7 +3,7 @@ import type { ReactNode, SVGProps } from 'react';
 type IconProps = Omit<SVGProps<SVGSVGElement>, 'children'>;
 
 // Decorative 20×20 line icons in currentColor; the control next to each one carries the text.
-function Icon({ children, ...props }: IconProps & { readonly children: ReactNode }) {
+export function Icon({ children, ...props }: IconProps & { readonly children: ReactNode }) {
   return (
     <svg
       viewBox="0 0 20 20"
