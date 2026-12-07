@@ -839,8 +839,8 @@ The largest response (N = 400, the cap) is ≈ 200 KB gzip. Both are under NFR-P
    STORY-15: add the route line layers `beforeId` that same symbol layer, as the dev
    harness does. Each layer inserted there lands above those inserted before it, so the
    routes draw over the heatmap and under the place names. The harness's line and casing
-   widths grow with zoom (`mapTokens.routeWidthPx` and `routeCasingWidthPx`: half width at
-   zoom 3 and below, full width from zoom 6), since at a whole-trip view the 60 mi
+   widths grow with zoom (`tokens.mapLayer.routeWidthPx` and `routeCasingWidthPx`: half
+   width at zoom 3 and below, full width from zoom 6), since at a whole-trip view the 60 mi
    corridor is a few pixels wide; STORY-15 should keep that rule for the real routes.
 
 **Why this holds 60 fps:**

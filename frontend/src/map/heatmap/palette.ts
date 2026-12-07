@@ -1,5 +1,4 @@
 import { tokens } from '../../design/tokens';
-import { mapTokens } from '../mapTokens';
 
 /** `[r, g, b, a]` bytes of a `#rgb`, `#rrggbb` or `#rrggbbaa` token. */
 export function parseHexColor(hex: string): [number, number, number, number] {
@@ -21,7 +20,7 @@ type Level = (typeof PALETTE_ORDER)[number];
  */
 export function paletteFromTokens(
   risk: Record<Level, string> = tokens.risk,
-  opacity: Record<Level, number> = mapTokens.heatOpacity,
+  opacity: Record<Level, number> = tokens.mapLayer.heatOpacity,
 ) {
   return Uint8Array.from(
     PALETTE_ORDER.flatMap((level) => {

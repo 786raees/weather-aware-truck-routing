@@ -782,7 +782,7 @@ decoded, uploaded or re-created.
 - **Shader.** The fragment shader finds the 4 lattice nodes around each pixel. Each node's
   cell shows its own level's exact colour at its core, as the checkpoints and the hover do
   (FR-19); a band of ±0.33 cells around the midline between two nodes
-  (`mapTokens.heatBlendHalfWidth`) blends their colours. A node's weight falls with
+  (`tokens.mapLayer.heatBlendHalfWidth`) blends their colours. A node's weight falls with
   smoothstep over a rounded distance (the cube root of |dx|³ + |dy|³), so a lone node
   reads as a soft rounded patch rather than a block at zoom 5–8 and the field never shows
   an in-between class. The centre half of each cell stays within ΔE 5 of its node's colour
@@ -799,9 +799,9 @@ decoded, uploaded or re-created.
   laptop's Intel iGPU it raised the uncapped median frame from 4.6 to 6.8 ms and the p99
   from 19.2 to 32.5 ms, for every basemap line as well as the field.
 - **Palette and opacity.** The palette is a 6 × 1 texture built from `tokens.risk`; its
-  alpha is each level's field opacity (`mapTokens.heatOpacity`: Low 0.70, Moderate 0.74,
-  High 0.78, Severe 0.82, No Travel 0.90, UNKNOWN 0.62), so worse levels weigh more. Low to
-  High stop at 0.78 so a motorway casing still shows through the tint (OKLab ΔE ≥ 2). The
+  alpha is each level's field opacity (`tokens.mapLayer.heatOpacity`: Low 0.70, Moderate
+  0.74, High 0.78, Severe 0.82, No Travel 0.90, UNKNOWN 0.62), so worse levels weigh more.
+  Low to High stop at 0.78 so a motorway casing still shows through the tint (OKLab ΔE ≥ 2). The
   route keeps at least 4.49:1 against every level on positron's land, water and parks
   (through its white casing over Severe and No Travel, through its dark line elsewhere).
 - **Hour change.** `setHour` cross-fades from the previous hour in 150 ms (`uMix`) on

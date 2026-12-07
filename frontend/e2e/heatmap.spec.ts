@@ -1,7 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { tokens } from '../src/design/tokens.ts';
-import { mapTokens } from '../src/map/mapTokens.ts';
 import {
   BACKGROUND,
   BLANK_STYLE,
@@ -312,7 +311,7 @@ test.describe('heatmap harness', () => {
     await hideRoutes(page);
     await centreOn(page, { lat: GUSTY.lat, lon: (GUSTY.lon + LOW_WEST.lon) / 2 }, 7.5);
     // Points across the band, in cells west of the No Travel node; the midline is at 0.5.
-    const half = mapTokens.heatBlendHalfWidth;
+    const half = tokens.mapLayer.heatBlendHalfWidth;
     const targets = [0.5 - half / 2, 0.5, 0.5 + half / 2].map((cells) => GUSTY.lon - cells * STEP);
     // Each target's whole device pixel, and the longitude at that pixel's centre.
     const samples = await page.evaluate(
@@ -355,7 +354,7 @@ test.describe('heatmap harness', () => {
     await hideRoutes(page);
     await centreOn(page, GAP, 7.5);
     const stripe = overBackground('unknown');
-    const gap = overBackground('unknown', mapTokens.hatchGapAlpha);
+    const gap = overBackground('unknown', tokens.mapLayer.hatchGapAlpha);
     const pixels = await screenshotPixels(page, await cellCentre(page, GAP, STEP));
     // Only the hatch's own two colours and their anti-aliased mix: no neighbour's hue.
     for (const pixel of pixels) {
@@ -370,7 +369,7 @@ test.describe('heatmap harness', () => {
   }) => {
     await openHarness(page);
     await hideRoutes(page);
-    const period = mapTokens.noTravelMarkPeriodPx;
+    const period = tokens.mapLayer.noTravelMarkPeriodPx;
     const side = 2 * period + 1;
     const square = ({ x, y }: { x: number; y: number }) =>
       Array.from({ length: side ** 2 }, (_, k) => ({
@@ -410,7 +409,7 @@ test.describe('heatmap harness', () => {
     await openHarness(page);
     await hideRoutes(page);
     // A square of two dot periods at the cell's centre holds whole dots and the gaps between.
-    const period = mapTokens.noTravelMarkPeriodPx;
+    const period = tokens.mapLayer.noTravelMarkPeriodPx;
     const square = (x: number, y: number) =>
       Array.from({ length: (2 * period + 1) ** 2 }, (_, k) => ({
         x: x - period + (k % (2 * period + 1)),
@@ -512,7 +511,7 @@ test.describe('heatmap harness', () => {
     await page.setViewportSize({ width: 360, height: 740 });
     await openHarness(page, 'long_trip');
     const zoom = await page.evaluate(() => window.__heatmapHarness?.controller.map.getZoom());
-    expect(zoom).toBeLessThan(mapTokens.routeThinZoom); // the whole trip: the thinnest lines
+    expect(zoom).toBeLessThan(tokens.mapLayer.routeThinZoom); // the whole trip: the thinnest lines
     const map = await page.locator('.maplibregl-canvas').boundingBox();
     if (!map) throw new Error('no map');
     const points = Array.from(

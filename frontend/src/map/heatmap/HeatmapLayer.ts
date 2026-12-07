@@ -4,7 +4,6 @@ import type {
   Map as MapLibreMap,
 } from 'maplibre-gl';
 import { tokens } from '../../design/tokens';
-import { mapTokens } from '../mapTokens';
 import { cubicBezier } from './easing';
 import { paletteFromTokens, parseHexColor } from './palette';
 import { FRAGMENT_SHADER, VERTEX_SHADER } from './shaders';
@@ -168,7 +167,7 @@ export class HeatmapLayer implements CustomLayerInterface {
 
   constructor(options: HeatmapLayerOptions = {}) {
     this.opacity = options.opacity ?? 1;
-    this.fadeMs = options.fadeMs ?? mapTokens.heatFadeMs;
+    this.fadeMs = options.fadeMs ?? tokens.mapLayer.heatFadeMs;
     this.now = options.now ?? (() => performance.now());
     this.reducedMotion = options.reducedMotion ?? reducedMotionQuery();
   }
@@ -231,7 +230,7 @@ export class HeatmapLayer implements CustomLayerInterface {
     this.repaint();
   }
 
-  /** Scales every level's field opacity (`mapTokens.heatOpacity`), 0…1. */
+  /** Scales every level's field opacity (`tokens.mapLayer.heatOpacity`), 0…1. */
   setOpacity(opacity: number): void {
     this.opacity = Math.max(0, Math.min(opacity, 1));
     this.repaint();
@@ -269,19 +268,19 @@ export class HeatmapLayer implements CustomLayerInterface {
     gl.uniform1f(u.uMix, ease(progress));
     gl.uniform1i(u.uChannel, this.channel);
     gl.uniform1f(u.uOpacity, this.opacity);
-    gl.uniform1f(u.uBlend, mapTokens.heatBlendHalfWidth);
+    gl.uniform1f(u.uBlend, tokens.mapLayer.heatBlendHalfWidth);
     gl.uniform2f(u.uViewport, gl.drawingBufferWidth, gl.drawingBufferHeight);
     gl.uniform3f(
       u.uHatch,
-      mapTokens.hatchPeriodPx * pixelRatio,
-      mapTokens.hatchWidthPx * pixelRatio,
-      mapTokens.hatchGapAlpha,
+      tokens.mapLayer.hatchPeriodPx * pixelRatio,
+      tokens.mapLayer.hatchWidthPx * pixelRatio,
+      tokens.mapLayer.hatchGapAlpha,
     );
     gl.uniform3f(
       u.uMark,
-      mapTokens.noTravelMarkPeriodPx * pixelRatio,
-      mapTokens.noTravelMarkRadiusPx * pixelRatio,
-      mapTokens.noTravelMarkStrength,
+      tokens.mapLayer.noTravelMarkPeriodPx * pixelRatio,
+      tokens.mapLayer.noTravelMarkRadiusPx * pixelRatio,
+      tokens.mapLayer.noTravelMarkStrength,
     );
     gl.uniform3f(u.uMarkColour, markRed ?? 1, markGreen ?? 1, markBlue ?? 1);
     gl.activeTexture(gl.TEXTURE0);

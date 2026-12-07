@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest';
 import { tokens } from '../../design/tokens';
-import { mapTokens } from '../mapTokens';
 import { paletteFromTokens, parseHexColor } from './palette';
 
 // Colour literals live only in tokens.ts (rule.md §9), so the parser's inputs are built here.
@@ -26,7 +25,7 @@ describe('paletteFromTokens', () => {
       const digits = tokens.risk[level].slice(1);
       return [0, 2, 4]
         .map((k) => parseInt(digits.slice(k, k + 2), 16))
-        .concat(Math.round(255 * mapTokens.heatOpacity[level]));
+        .concat(Math.round(255 * tokens.mapLayer.heatOpacity[level]));
     });
     expect(Array.from(paletteFromTokens())).toEqual(expected);
   });

@@ -9,15 +9,14 @@ import { sampleHeatmap } from '../heatmap/lattice';
 import type { DecodedHeatmap, HeatVariable } from '../heatmap/types';
 import { firstSymbolLayer } from '../basemap';
 import { MapController } from '../MapController';
-import { mapTokens } from '../mapTokens';
 import { parseFixture, type HarnessHeatmap } from './fixture';
 import { HOVER_HINTS, hourLabeller, hoverText } from './labels';
 const PLAY_MS_PER_HOUR = 500; // 2 h/s (STORY-11 AC 6)
 const ROUTES_SOURCE = 'harness-routes';
 
-/** A route line width that grows with zoom from its thin to its full value (mapTokens). */
+/** A route line width that grows with zoom from its thin to its full value (tokens.mapLayer). */
 function byZoom({ thin, full }: { thin: number; full: number }): ExpressionSpecification {
-  const { routeThinZoom, routeFullZoom } = mapTokens;
+  const { routeThinZoom, routeFullZoom } = tokens.mapLayer;
   return ['interpolate', ['linear'], ['zoom'], routeThinZoom, thin, routeFullZoom, full];
 }
 
@@ -80,7 +79,7 @@ export class HarnessSession {
         layout: line,
         paint: {
           'line-color': tokens.color.surface,
-          'line-width': byZoom(mapTokens.routeCasingWidthPx),
+          'line-width': byZoom(tokens.mapLayer.routeCasingWidthPx),
         },
       },
       labels,
@@ -91,7 +90,10 @@ export class HarnessSession {
         type: 'line',
         source: ROUTES_SOURCE,
         layout: line,
-        paint: { 'line-color': tokens.color.text, 'line-width': byZoom(mapTokens.routeWidthPx) },
+        paint: {
+          'line-color': tokens.color.text,
+          'line-width': byZoom(tokens.mapLayer.routeWidthPx),
+        },
       },
       labels,
     );
@@ -197,7 +199,7 @@ export class HarnessSession {
   /** Keeps the corridor clear of the panel where it floats over the map (≥ 768 px), and of
    * the attribution where the panel is stacked under the map. */
   private fitPadding(): { top: number; right: number; bottom: number; left: number } {
-    const gap = mapTokens.fitPaddingPx;
+    const gap = tokens.mapLayer.fitPaddingPx;
     const pad = { top: gap, right: gap, bottom: gap };
     const container = this.controller?.map.getContainer();
     const map = container?.getBoundingClientRect();

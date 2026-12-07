@@ -3,7 +3,6 @@
 import { expect, type Page } from '@playwright/test';
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { tokens } from '../src/design/tokens.ts';
-import { mapTokens } from '../src/map/mapTokens.ts';
 
 /** The handle the harness page exposes (src/map/dev/HeatmapHarness.tsx). */
 export interface HeatLayerHandle {
@@ -71,9 +70,12 @@ export const ROUTE_LINE = rgb(tokens.color.text);
  * A risk level's colour drawn at its field opacity (times `alphaScale`, e.g. the hatch gap)
  * over the background, as the premultiplied blend draws it.
  */
-export function overBackground(level: keyof typeof mapTokens.heatOpacity, alphaScale = 1): Rgb {
+export function overBackground(
+  level: keyof typeof tokens.mapLayer.heatOpacity,
+  alphaScale = 1,
+): Rgb {
   const c = rgb(tokens.risk[level]);
-  const opacity = mapTokens.heatOpacity[level] * alphaScale;
+  const opacity = tokens.mapLayer.heatOpacity[level] * alphaScale;
   return [0, 1, 2].map(
     (k) => (c[k] ?? 0) * opacity + (BACKGROUND[k] ?? 0) * (1 - opacity),
   ) as unknown as Rgb;
@@ -83,7 +85,7 @@ export function overBackground(level: keyof typeof mapTokens.heatOpacity, alphaS
  * by the dots' strength, at the level's opacity over the background. */
 export function noTravelDot(): Rgb {
   const [c, s] = [rgb(tokens.risk.noTravel), rgb(tokens.color.surface)];
-  const [k, a] = [mapTokens.noTravelMarkStrength, mapTokens.heatOpacity.noTravel];
+  const [k, a] = [tokens.mapLayer.noTravelMarkStrength, tokens.mapLayer.heatOpacity.noTravel];
   return [0, 1, 2].map(
     (i) => ((c[i] ?? 0) * (1 - k) + (s[i] ?? 0) * k) * a + (BACKGROUND[i] ?? 0) * (1 - a),
   ) as unknown as Rgb;

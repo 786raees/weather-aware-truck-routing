@@ -1,7 +1,6 @@
 import type { CustomRenderMethodInput, Map as MapLibreMap } from 'maplibre-gl';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { tokens } from '../../design/tokens';
-import { mapTokens } from '../mapTokens';
 import { cubicBezier } from './easing';
 import { HeatmapLayer } from './HeatmapLayer';
 import { decodeHeatmap } from './pack';
@@ -169,7 +168,7 @@ describe('other setters', () => {
   test('hatch size follows the device pixel ratio', () => {
     const { layer, gl, uniformArgs } = setup();
     layer.render(gl, args);
-    const { hatchPeriodPx, hatchWidthPx, hatchGapAlpha } = mapTokens;
+    const { hatchPeriodPx, hatchWidthPx, hatchGapAlpha } = tokens.mapLayer;
     expect(uniformArgs('uHatch')).toEqual([[hatchPeriodPx * 2, hatchWidthPx * 2, hatchGapAlpha]]);
   });
 
@@ -186,9 +185,9 @@ describe('other setters', () => {
     layer.render(gl, args);
     expect(uniformArgs('uMark')).toEqual([
       [
-        2 * mapTokens.noTravelMarkPeriodPx,
-        2 * mapTokens.noTravelMarkRadiusPx,
-        mapTokens.noTravelMarkStrength,
+        2 * tokens.mapLayer.noTravelMarkPeriodPx,
+        2 * tokens.mapLayer.noTravelMarkRadiusPx,
+        tokens.mapLayer.noTravelMarkStrength,
       ],
     ]);
     const surface = [1, 3, 5].map((k) => parseInt(tokens.color.surface.slice(k, k + 2), 16) / 255);
@@ -198,7 +197,7 @@ describe('other setters', () => {
   test('the colour transition band between nodes is the map token', () => {
     const { layer, gl, uniform } = setup();
     layer.render(gl, args);
-    expect(uniform('uBlend')).toEqual([mapTokens.heatBlendHalfWidth]);
+    expect(uniform('uBlend')).toEqual([tokens.mapLayer.heatBlendHalfWidth]);
   });
 });
 
