@@ -1,14 +1,16 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { tokens } from '../src/design/tokens.ts';
 import { mapTokens } from '../src/map/mapTokens.ts';
 import {
   BACKGROUND,
+  BLANK_STYLE,
   cellCentre,
   centreOn,
   deltaE,
   distance,
   distanceToMix,
+  HARNESS_URL,
   hideRoutes,
   isHeadlessReadbackNotice,
   openHarness,
@@ -367,6 +369,29 @@ test.describe('heatmap harness', () => {
     );
     expect(partial.length).toBeGreaterThan(0);
   });
+
+  for (const [failure, answer] of [
+    ['answers 500', (route: Route) => route.fulfill({ status: 500, body: 'down' })],
+    ['is unreachable', (route: Route) => route.abort('internetdisconnected')],
+  ] as const) {
+    test(`when the basemap style ${failure}, the page shows the error and Retry recovers`, async ({
+      page,
+    }) => {
+      await page.route('https://tiles.openfreemap.org/**', answer);
+      await page.goto(`${HARNESS_URL}?fixture=reference`);
+      const alert = page.getByRole('alert');
+      await expect(alert).toContainText('Could not show the heatmap: the basemap did not load');
+      await expect(page.getByText(/^Loading the map/)).toHaveCount(0);
+
+      await page.unroute('https://tiles.openfreemap.org/**');
+      await page.route('https://tiles.openfreemap.org/**', (route) =>
+        route.fulfill({ json: BLANK_STYLE }),
+      );
+      await alert.getByRole('button', { name: 'Retry' }).click();
+      await page.waitForFunction(() => window.__heatmapHarness !== undefined);
+      await expect(page.getByRole('alert')).toHaveCount(0);
+    });
+  }
 
   test('renders the 2.0° lattice of a long trip', async ({ page }) => {
     await openHarness(page, 'long_trip');

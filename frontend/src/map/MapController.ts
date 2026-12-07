@@ -1,4 +1,8 @@
-import type { LngLatBoundsLike, Map as MapLibreMap } from 'maplibre-gl';
+import type {
+  ErrorEvent as MapErrorEvent,
+  LngLatBoundsLike,
+  Map as MapLibreMap,
+} from 'maplibre-gl';
 import { firstSymbolLayer, undashSolidLines, warmDashedLines } from './basemap';
 import { HeatmapDecoder } from './heatmap/decoder';
 import { HeatmapLayer } from './heatmap/HeatmapLayer';
@@ -40,7 +44,10 @@ export class MapController {
     map.addLayer(this.heat, firstSymbolLayer(map));
   }
 
-  /** Loads MapLibre, creates the map and resolves once its style has loaded. */
+  /**
+   * Loads MapLibre, creates the map and resolves once its style has loaded. Rejects, and
+   * removes the map, when the style fails to load (HTTP error, offline) or on abort.
+   */
   static async create({
     container,
     styleUrl = MAP_STYLE_URL,
@@ -50,19 +57,18 @@ export class MapController {
     const maplibre = await loadMapLibre();
     signal?.throwIfAborted();
     const map = new maplibre.Map({ container, style: styleUrl, bounds });
-    const onAbort = () => map.remove();
-    signal?.addEventListener('abort', onAbort, { once: true });
     const aborted = new Promise<never>((_, reject) => {
       signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
     });
-    await Promise.race([
-      new Promise<void>((resolve) => map.once('load', () => resolve())),
-      aborted,
-    ]);
-    undashSolidLines(map);
-    // Shader work the first zoom would do, done now behind the caller's loading state.
-    await Promise.race([warmDashedLines(map), aborted]);
-    signal?.removeEventListener('abort', onAbort);
+    try {
+      await Promise.race([styleLoaded(map), aborted]);
+      undashSolidLines(map);
+      // Shader work the first zoom would do, done now behind the caller's loading state.
+      await Promise.race([warmDashedLines(map), aborted]);
+    } catch (error) {
+      map.remove();
+      throw error;
+    }
     return new MapController(map);
   }
 
@@ -82,4 +88,23 @@ export class MapController {
     this.decoder.terminate();
     this.map.remove();
   }
+}
+
+/**
+ * Resolves on the map's `load`. An `error` before it means the style, or a source it needs,
+ * failed (risk R4): `load` would never fire, so it rejects instead of waiting forever.
+ */
+function styleLoaded(map: MapLibreMap): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const onError = ({ error }: MapErrorEvent) => {
+      map.off('load', onLoad);
+      reject(new Error(`the basemap did not load (${error.message})`, { cause: error }));
+    };
+    const onLoad = () => {
+      map.off('error', onError);
+      resolve();
+    };
+    map.once('load', onLoad);
+    map.once('error', onError);
+  });
 }
