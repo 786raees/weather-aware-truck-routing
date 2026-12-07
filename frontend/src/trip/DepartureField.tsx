@@ -1,5 +1,5 @@
 import { toCalendarDateTime, toZoned } from '@internationalized/date';
-import { useEffect, useId } from 'react';
+import { memo, useEffect, useId } from 'react';
 import { Button, DateField, DateInput, DateSegment, Label, TimeField } from 'react-aria-components';
 import { useAnnounce } from '../app/announce';
 import { formatTime, zoneAbbreviation, zoneName, type DepartureProblem } from './departure';
@@ -26,7 +26,11 @@ interface DepartureFieldProps {
  * chosen) with the zone shown beside the time (FR-02). A zone change keeps a wall clock the
  * user set, with a note; an untouched default moves to the next quarter hour in the new zone.
  */
-export function DepartureField({ error, problem, nowMs }: DepartureFieldProps) {
+export const DepartureField = memo(function DepartureField({
+  error,
+  problem,
+  nowMs,
+}: DepartureFieldProps) {
   const departure = useTripForm((state) => state.departure);
   const zone = useTripForm(tripZone);
   const hasOrigin = useTripForm((state) => state.origin.zone !== null);
@@ -109,4 +113,4 @@ export function DepartureField({ error, problem, nowMs }: DepartureFieldProps) {
       {error && <FieldMessage id={ids.error} message={error} announceKey={problem ?? error} />}
     </div>
   );
-}
+});

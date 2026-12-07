@@ -1,4 +1,4 @@
-import { useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { memo, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   Button,
   ComboBox,
@@ -67,7 +67,12 @@ interface PlaceComboboxProps {
  * Origin or destination: a React Aria combobox over `/places` (FR-01). The field resolves only
  * when a suggestion is chosen; typing afterwards un-resolves it and the text is kept.
  */
-export function PlaceCombobox({ field, label, error = null, action }: PlaceComboboxProps) {
+export const PlaceCombobox = memo(function PlaceCombobox({
+  field,
+  label,
+  error = null,
+  action,
+}: PlaceComboboxProps) {
   const { text, place } = useTripForm((state) => state[field]);
   const setText = useTripForm((state) => state.setText);
   const choose = useTripForm((state) => state.choose);
@@ -161,4 +166,4 @@ export function PlaceCombobox({ field, label, error = null, action }: PlaceCombo
       )}
     </div>
   );
-}
+});

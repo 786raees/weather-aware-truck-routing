@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Button } from 'react-aria-components';
 import { useAnnounce } from '../app/announce';
 import { DepartureField } from './DepartureField';
@@ -6,6 +6,7 @@ import { IntervalSegmented } from './IntervalSegmented';
 import { LoadWeightField } from './LoadWeightField';
 import { PlaceCombobox } from './PlaceCombobox';
 import { SwapVertical } from './icons';
+import { useShallow } from 'zustand/shallow';
 import { useTripForm } from './store';
 import { SubmitButton } from './SubmitButton';
 import { useNow } from './useNow';
@@ -19,12 +20,25 @@ interface TripFormProps {
 
 /** The trip form (ARCHITECTURE 5.3): only valid, unambiguous input gets through. */
 export function TripForm({ onSubmit }: TripFormProps) {
-  const state = useTripForm();
   const nowMs = useNow();
   const announce = useAnnounce();
   const [attempted, setAttempted] = useState(false);
-  const { errors, departureProblem, reason } = validateTrip(state, nowMs);
-  const { tick } = state;
+  // Only the messages: a keystroke re-renders this form (and through it the other fields)
+  // only when an error or the submit reason changes. Each field reads its own value.
+  const { destinationError, departureError, departureProblem, loadError, reason } = useTripForm(
+    useShallow((state) => {
+      const { errors, ...rest } = validateTrip(state, nowMs);
+      return {
+        destinationError: errors.destination,
+        departureError: errors.departure,
+        departureProblem: rest.departureProblem,
+        loadError: errors.load,
+        reason: rest.reason,
+      };
+    }),
+  );
+  const tick = useTripForm((state) => state.tick);
+  const swap = useTripForm((state) => state.swap);
   useEffect(() => tick(nowMs), [tick, nowMs]);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -40,15 +54,15 @@ export function TripForm({ onSubmit }: TripFormProps) {
     }
   };
 
-  const swap = (
-    <Button
-      className={styles.textAction}
-      onPress={state.swap}
-      aria-label="Swap origin and destination"
-    >
-      <SwapVertical className={styles.actionIcon} />
-      Swap
-    </Button>
+  // Memoised: a new element each render would re-render the (memoised) destination field.
+  const swapButton = useMemo(
+    () => (
+      <Button className={styles.textAction} onPress={swap} aria-label="Swap origin and destination">
+        <SwapVertical className={styles.actionIcon} />
+        Swap
+      </Button>
+    ),
+    [swap],
   );
 
   return (
@@ -57,11 +71,11 @@ export function TripForm({ onSubmit }: TripFormProps) {
       <PlaceCombobox
         field="destination"
         label="Destination"
-        error={errors.destination}
-        action={swap}
+        error={destinationError}
+        action={swapButton}
       />
-      <DepartureField error={errors.departure} problem={departureProblem} nowMs={nowMs} />
-      <LoadWeightField error={errors.load} showError={attempted} />
+      <DepartureField error={departureError} problem={departureProblem} nowMs={nowMs} />
+      <LoadWeightField error={loadError} showError={attempted} />
       <IntervalSegmented />
       <SubmitButton reason={reason} />
     </form>

@@ -1,10 +1,11 @@
+import { memo } from 'react';
 import { Label, Radio, RadioGroup } from 'react-aria-components';
 import { limits } from '../api/limits';
 import { useTripForm } from './store';
 import styles from './TripForm.module.css';
 
 /** Checkpoint spacing, 10 / 25 / 50 mi, default 25 (FR-04): a radio group drawn as segments. */
-export function IntervalSegmented() {
+export const IntervalSegmented = memo(function IntervalSegmented() {
   const intervalMi = useTripForm((state) => state.intervalMi);
   const setIntervalMi = useTripForm((state) => state.setIntervalMi);
   return (
@@ -24,4 +25,4 @@ export function IntervalSegmented() {
       </div>
     </RadioGroup>
   );
-}
+});

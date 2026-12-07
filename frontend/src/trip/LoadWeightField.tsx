@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { memo, useId, useState } from 'react';
 import { Input, Label, Text, TextField } from 'react-aria-components';
 import { FieldMessage } from './FieldMessage';
 import { formatLoad, parseLoad } from './load';
@@ -12,7 +12,10 @@ interface LoadWeightFieldProps {
 }
 
 /** Cargo weight in whole pounds, 0–80,000 (FR-03, A-04). */
-export function LoadWeightField({ error, showError }: LoadWeightFieldProps) {
+export const LoadWeightField = memo(function LoadWeightField({
+  error,
+  showError,
+}: LoadWeightFieldProps) {
   const loadText = useTripForm((state) => state.loadText);
   const setLoadText = useTripForm((state) => state.setLoadText);
   const [left, setLeft] = useState(false);
@@ -52,4 +55,4 @@ export function LoadWeightField({ error, showError }: LoadWeightFieldProps) {
       {shown && <FieldMessage id={errorId} message={error} />}
     </TextField>
   );
-}
+});
