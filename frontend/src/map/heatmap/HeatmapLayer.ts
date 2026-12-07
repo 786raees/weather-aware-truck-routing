@@ -27,6 +27,7 @@ const UNIFORMS = [
   'uOpacity',
   'uBlend',
   'uHatch',
+  'uViewport',
 ] as const;
 type UniformName = (typeof UNIFORMS)[number];
 
@@ -35,6 +36,7 @@ interface Gpu {
   readonly program: WebGLProgram;
   readonly vao: WebGLVertexArrayObject;
   readonly vertices: WebGLBuffer;
+  readonly edges: WebGLBuffer;
   readonly indices: WebGLBuffer;
   readonly levels: WebGLTexture;
   readonly palette: WebGLTexture;
@@ -78,12 +80,18 @@ function linkProgram(gl: WebGL2RenderingContext): WebGLProgram {
 function createGpu(gl: WebGL2RenderingContext, program: WebGLProgram): Gpu {
   const vao = gl.createVertexArray();
   const vertices = gl.createBuffer();
+  const edges = gl.createBuffer();
   const indices = gl.createBuffer();
   gl.bindVertexArray(vao);
-  gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
-  const position = gl.getAttribLocation(program, 'aPosition');
-  gl.enableVertexAttribArray(position);
-  gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+  for (const [buffer, name, size] of [
+    [vertices, 'aPosition', 2],
+    [edges, 'aEdge', 3],
+  ] as const) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    const location = gl.getAttribLocation(program, name);
+    gl.enableVertexAttribArray(location);
+    gl.vertexAttribPointer(location, size, gl.FLOAT, false, 0, 0);
+  }
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
   gl.bindVertexArray(null);
 
@@ -115,13 +123,14 @@ function createGpu(gl: WebGL2RenderingContext, program: WebGLProgram): Gpu {
   const uniforms = Object.fromEntries(
     UNIFORMS.map((name) => [name, gl.getUniformLocation(program, name)]),
   ) as Record<UniformName, WebGLUniformLocation | null>;
-  return { gl, program, vao, vertices, indices, levels, palette, uniforms };
+  return { gl, program, vao, vertices, edges, indices, levels, palette, uniforms };
 }
 
-function deleteGpu({ gl, program, vao, vertices, indices, levels, palette }: Gpu): void {
+function deleteGpu({ gl, program, vao, vertices, edges, indices, levels, palette }: Gpu): void {
   gl.deleteProgram(program);
   gl.deleteVertexArray(vao);
   gl.deleteBuffer(vertices);
+  gl.deleteBuffer(edges);
   gl.deleteBuffer(indices);
   gl.deleteTexture(levels);
   gl.deleteTexture(palette);
@@ -256,6 +265,7 @@ export class HeatmapLayer implements CustomLayerInterface {
     gl.uniform1i(u.uChannel, this.channel);
     gl.uniform1f(u.uOpacity, this.opacity);
     gl.uniform1f(u.uBlend, mapTokens.heatBlendHalfWidth);
+    gl.uniform2f(u.uViewport, gl.drawingBufferWidth, gl.drawingBufferHeight);
     gl.uniform3f(
       u.uHatch,
       mapTokens.hatchPeriodPx * pixelRatio,
@@ -294,6 +304,8 @@ export class HeatmapLayer implements CustomLayerInterface {
     );
     gl.bindBuffer(gl.ARRAY_BUFFER, gpu.vertices);
     gl.bufferData(gl.ARRAY_BUFFER, data.vertices, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gpu.edges);
+    gl.bufferData(gl.ARRAY_BUFFER, data.edges, gl.STATIC_DRAW);
     gl.bindVertexArray(gpu.vao);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gpu.indices);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, data.indices, gl.STATIC_DRAW);

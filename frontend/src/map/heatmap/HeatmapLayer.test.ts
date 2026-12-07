@@ -19,16 +19,18 @@ function fakeGl() {
     getUniformLocation: (_program, name) => ({ name }),
     isContextLost: () => false,
   };
+  const fields: Record<string, number> = { drawingBufferWidth: 2880, drawingBufferHeight: 1800 };
   const gl = new Proxy(
     {},
     {
       get: (_, prop: string) =>
         /^[A-Z0-9_]+$/.test(prop)
           ? prop
-          : (...args: unknown[]) => {
+          : (fields[prop] ??
+            ((...args: unknown[]) => {
               calls.push({ name: prop, args });
               return results[prop]?.(...args) ?? {};
-            },
+            })),
     },
   ) as WebGL2RenderingContext;
   const uniformArgs = (name: string) =>
@@ -37,7 +39,7 @@ function fakeGl() {
       .map((c) => c.args.slice(1));
   const uniform = (name: string) => uniformArgs(name).map((a) => a[0]);
   const count = (name: string) => calls.filter((c) => c.name === name).length;
-  return { gl, uniform, uniformArgs, count };
+  return { gl, calls, uniform, uniformArgs, count };
 }
 
 const args = {
@@ -159,6 +161,14 @@ describe('other setters', () => {
     layer.render(gl, args);
     const { hatchPeriodPx, hatchWidthPx, hatchGapAlpha } = mapTokens;
     expect(uniformArgs('uHatch')).toEqual([[hatchPeriodPx * 2, hatchWidthPx * 2, hatchGapAlpha]]);
+  });
+
+  test('the edge fringe gets its attribute and the drawing buffer size in device pixels', () => {
+    const { layer, gl, calls, uniformArgs } = setup();
+    layer.render(gl, args);
+    const attributes = calls.filter((c) => c.name === 'getAttribLocation').map((c) => c.args[1]);
+    expect(attributes).toEqual(['aPosition', 'aEdge']);
+    expect(uniformArgs('uViewport')).toEqual([[2880, 1800]]);
   });
 
   test('the colour transition band between nodes is the map token', () => {

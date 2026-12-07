@@ -50,5 +50,8 @@ export interface DecodedHeatmap {
   readonly values: Int16Array;
   /** Corridor triangles: Web Mercator `x, y` pairs (0…1 world units) and their indices. */
   readonly vertices: Float32Array;
+  /** Per vertex: outward normal `x, y` and coverage; (0, 0, 1) in the fill, coverage 0 on
+   * the anti-aliasing fringe's outer side. */
+  readonly edges: Float32Array;
   readonly indices: Uint32Array;
 }

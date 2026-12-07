@@ -332,6 +332,42 @@ test.describe('heatmap harness', () => {
     ).toBeGreaterThan(FAR);
   });
 
+  test('the corridor edge fades over a device pixel instead of stair-stepping', async ({
+    page,
+  }) => {
+    await openHarness(page);
+    await hideRoutes(page);
+    // The longest edge of the corridor's first outer ring, scanned across its middle.
+    const ring = reference.heatmap.corridor.coordinates[0]?.[0] ?? [];
+    const edges = ring.slice(1).map((b, k) => [ring[k] ?? b, b] as const);
+    const length = ([a, b]: (typeof edges)[number]) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const [a, b] = edges.reduce((best, e) => (length(e) > length(best) ? e : best));
+    const mid = await centreOn(page, { lon: (a[0] + b[0]) / 2, lat: (a[1] + b[1]) / 2 }, 8);
+    const [pa, pb] = [
+      await project(page, { lon: a[0], lat: a[1] }),
+      await project(page, { lon: b[0], lat: b[1] }),
+    ];
+    const along = Math.hypot(pb.x - pa.x, pb.y - pa.y);
+    const normal = { x: -(pb.y - pa.y) / along, y: (pb.x - pa.x) / along };
+    const scan = Array.from({ length: 13 }, (_, k) => ({
+      x: mid.x + normal.x * (k - 6),
+      y: mid.y + normal.y * (k - 6),
+    }));
+    let pixels = await screenshotPixels(page, scan);
+    if (distance(pixels[0] ?? BACKGROUND, BACKGROUND) < NEAR) pixels = pixels.reverse(); // field first
+    const [field, ground] = [pixels[0] ?? BACKGROUND, pixels.at(-1) ?? BACKGROUND];
+    expect(distance(ground, BACKGROUND)).toBeLessThan(NEAR);
+    expect(distance(field, BACKGROUND)).toBeGreaterThan(FAR);
+    // At least one pixel is a partial mix of the two, not one or the other.
+    const partial = pixels.filter(
+      (p) =>
+        distanceToMix(p, ground, field) < NEAR &&
+        distance(p, ground) > 0.15 * distance(field, ground) &&
+        distance(p, field) > 0.15 * distance(field, ground),
+    );
+    expect(partial.length).toBeGreaterThan(0);
+  });
+
   test('renders the 2.0° lattice of a long trip', async ({ page }) => {
     await openHarness(page, 'long_trip');
     await expect(page.getByText(/^2° lattice · 109 nodes/)).toBeVisible();

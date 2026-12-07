@@ -8,7 +8,7 @@ test('the perf fixture is a valid 450-node heatmap with every level and UNKNOWN'
   expect(decoded.nodeCount).toBe(450);
   expect(decoded.hourCount).toBe(49);
   expect(new Set(decoded.levels)).toEqual(new Set([0, 1, 2, 3, 4, 5]));
-  expect(decoded.indices.length).toBe(6); // one rectangle, two triangles
+  expect(decoded.indices.length).toBe(3 * (2 + 8)); // one rectangle, then a fringe on each edge
 });
 
 test('names a long main-thread task by the longest events inside it', () => {

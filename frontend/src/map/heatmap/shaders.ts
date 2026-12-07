@@ -2,11 +2,21 @@
 
 export const VERTEX_SHADER = `#version 300 es
 uniform mat4 uMatrix;
-in vec2 aPosition; // Web Mercator, 0…1 world units
+uniform vec2 uViewport; // drawing buffer size in device pixels
+in vec2 aPosition;      // Web Mercator, 0…1 world units
+in vec3 aEdge;          // outward normal (Mercator) and coverage: (0, 0, 1) in the fill
 out vec2 vMercator;
+out float vCoverage;
 void main() {
   vMercator = aPosition;
+  vCoverage = aEdge.z;
   gl_Position = uMatrix * vec4(aPosition, 0.0, 1.0);
+  // The fringe's outer vertices move one device pixel out along the edge's normal on screen,
+  // so the corridor edge fades over a pixel instead of stair-stepping (no MSAA needed).
+  vec2 normal = (uMatrix * vec4(aEdge.xy, 0.0, 0.0)).xy * uViewport;
+  if (dot(normal, normal) > 0.0) {
+    gl_Position.xy += normalize(normal) * 2.0 / uViewport * gl_Position.w;
+  }
 }
 `;
 
@@ -28,6 +38,7 @@ uniform float uBlend;            // half-width of the transition between nodes, 
 uniform vec3 uHatch;             // period and stripe width in device pixels, gap alpha
 
 in vec2 vMercator;
+in float vCoverage;
 out vec4 fragColor;
 
 const float PI = 3.141592653589793;
@@ -84,6 +95,6 @@ void main() {
 
   vec4 colour = colourAt(grid, uHour, hatch);
   if (uMix < 1.0) colour = mix(colourAt(grid, uHourPrev, hatch), colour, uMix);
-  fragColor = colour * uOpacity;
+  fragColor = colour * uOpacity * vCoverage;
 }
 `;

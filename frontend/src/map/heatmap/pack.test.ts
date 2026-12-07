@@ -109,8 +109,8 @@ describe('payload checks', () => {
 
   test('hands every packed buffer to the transfer list', () => {
     const d = decodeHeatmap(fixtures.reference);
-    expect(transferables(d)).toHaveLength(6);
-    expect(new Set(transferables(d)).size).toBe(6);
+    expect(transferables(d)).toHaveLength(7);
+    expect(new Set(transferables(d)).size).toBe(7);
   });
 });
 
@@ -139,10 +139,51 @@ describe('corridor triangulation', () => {
     [w, s],
   ];
 
-  test('drops the closing point and covers a square with two triangles', () => {
-    const { vertices, indices } = triangulate([[square(-100, 30, -99, 31)]]);
-    expect(vertices).toHaveLength(8);
-    expect(indices).toHaveLength(6);
+  test('drops the closing point and covers a square with two triangles, then a fringe', () => {
+    const { vertices, edges, indices } = triangulate([[square(-100, 30, -99, 31)]]);
+    // 4 corners, then 2 fringe vertices per edge; 2 fill triangles, then 2 per edge
+    expect(vertices).toHaveLength(2 * (4 + 8));
+    expect(edges).toHaveLength(3 * (4 + 8));
+    expect(indices).toHaveLength(3 * (2 + 8));
+    expect(Array.from(edges.subarray(0, 12))).toEqual([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]);
+  });
+
+  /** Each fringe vertex's normal, checked against the direction from `centre` to it. */
+  const fringeNormals = (mesh: ReturnType<typeof triangulate>, from: number) => {
+    const out: { dot: number; length: number; coverage: number }[] = [];
+    const [cx, cy] = [mercatorX(-99), mercatorY(31)];
+    for (let k = from; k < mesh.vertices.length / 2; k++) {
+      const [x, y] = [mesh.vertices[2 * k] ?? 0, mesh.vertices[2 * k + 1] ?? 0];
+      const [nx, ny, coverage] = [0, 1, 2].map((c) => mesh.edges[3 * k + c] ?? NaN) as [
+        number,
+        number,
+        number,
+      ];
+      // A corner lies on two edges; the normal of either points away from the centre.
+      out.push({ dot: nx * (x - cx) + ny * (y - cy), length: Math.hypot(nx, ny), coverage });
+    }
+    return out;
+  };
+
+  test('fringe normals point away from the fill: out of the outer ring, into a hole', () => {
+    // Both rings are centred on (-99, 31); either winding order gives the same normals.
+    const outer = square(-100, 30, -98, 32);
+    const hole = square(-99.5, 30.5, -98.5, 31.5);
+    for (const rings of [
+      [outer, hole],
+      [[...outer].reverse(), [...hole].reverse()],
+    ]) {
+      const mesh = triangulate([rings]);
+      const normals = fringeNormals(mesh, 8); // after the 8 fill corners
+      expect(normals).toHaveLength(16);
+      for (const [k, n] of normals.entries()) {
+        expect(n.coverage).toBe(0);
+        expect(n.length).toBeCloseTo(1, 6);
+        // the first 8 fringe vertices are the outer ring's, the next 8 the hole's
+        if (k < 8) expect(n.dot).toBeGreaterThan(0);
+        else expect(n.dot).toBeLessThan(0);
+      }
+    }
   });
 
   test('leaves holes empty and offsets later polygons', () => {
@@ -152,7 +193,7 @@ describe('corridor triangulation', () => {
     const a = (m: ReturnType<typeof triangulate>) => area(m.vertices, m.indices);
     expect(a(holed)).toBeCloseTo(a(outer) - a(hole), 12);
     const two = triangulate([[square(-100, 30, -99, 31)], [square(-90, 30, -89, 31)]]);
-    expect(Array.from(two.indices.subarray(6)).every((i) => i >= 4)).toBe(true);
+    expect(Array.from(two.indices.subarray(6, 12)).every((i) => i >= 4)).toBe(true);
   });
 
   test('covers the reference corridor, holes and all, exactly', () => {
