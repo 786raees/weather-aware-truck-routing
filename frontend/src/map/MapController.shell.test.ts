@@ -1,5 +1,6 @@
 import type { StyleSpecification } from 'maplibre-gl';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { tokens } from '../design/tokens';
 import { READY_FALLBACK_MS } from './basemapStages';
 import { MapController, STYLE_TIMEOUT_MS, type ShellMapOptions } from './MapController';
 
@@ -79,6 +80,9 @@ const POSITRON: StyleSpecification = {
   ] as StyleSpecification['layers'],
 };
 
+const FIT = Number.parseFloat(tokens.space[6]);
+const DURATION = Number.parseFloat(tokens.duration.base);
+
 function shellOptions(): ShellMapOptions {
   return {
     container: document.createElement('div'),
@@ -91,6 +95,7 @@ function shellOptions(): ShellMapOptions {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  // No reduced-motion preference, so panel moves animate for `duration.base`.
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query }));
 });
 
@@ -146,5 +151,57 @@ describe('the loading cover (QA r3 #2)', () => {
     await vi.advanceTimersByTimeAsync(STYLE_TIMEOUT_MS + READY_FALLBACK_MS);
     expect(FakeMap.last.setPaintProperty).not.toHaveBeenCalled();
     expect(options.onReady).not.toHaveBeenCalled();
+  });
+});
+
+describe('setInset (QA r3 #3)', () => {
+  const padding = (call: unknown[] | undefined) =>
+    (call?.[1] as { padding: Record<string, number> } | undefined)?.padding;
+
+  test('refits the US beside the tablet panel until the user moves the map', async () => {
+    const controller = await MapController.open(shellOptions());
+    const map = FakeMap.last;
+    expect(map.fitBounds).toHaveBeenCalledOnce(); // the first view, at once
+    expect(map.fitBounds.mock.lastCall?.[1]).toMatchObject({ duration: 0, absolutePadding: true });
+    expect(padding(map.fitBounds.mock.lastCall)?.left).toBe(FIT);
+
+    controller.setInset({ top: 0, left: 404 }); // the panel opens
+    expect(map.fitBounds).toHaveBeenCalledTimes(2);
+    expect(padding(map.fitBounds.mock.lastCall)).toEqual({
+      top: FIT,
+      right: FIT,
+      bottom: FIT,
+      left: 404 + FIT,
+    });
+    expect(map.fitBounds.mock.lastCall?.[1]).toMatchObject({ duration: DURATION });
+
+    controller.setInset({ top: 0, left: 404 }); // unchanged: nothing moves
+    expect(map.fitBounds).toHaveBeenCalledTimes(2);
+
+    map.emit('movestart', {}); // the app's own camera move carries no input event
+    controller.setInset({ top: 0, left: 0 });
+    expect(map.fitBounds).toHaveBeenCalledTimes(3);
+    expect(map.easeTo).not.toHaveBeenCalled();
+  });
+
+  test('after a drag only the padding shifts, so the user’s view is kept', async () => {
+    const controller = await MapController.open(shellOptions());
+    const map = FakeMap.last;
+    map.emit('movestart', { originalEvent: new MouseEvent('mousedown') });
+
+    controller.setInset({ top: 0, left: 404 });
+    expect(map.fitBounds).toHaveBeenCalledOnce(); // only the first view
+    expect(map.easeTo).toHaveBeenCalledWith({
+      padding: { top: 0, right: 0, bottom: 0, left: 404 },
+      duration: DURATION,
+    });
+  });
+
+  test('under reduced motion the move is instant', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: true, media: query }));
+    const controller = await MapController.open(shellOptions());
+    controller.setInset({ top: 120, left: 0 }); // a portrait tablet: the US fits below
+    expect(FakeMap.last.fitBounds.mock.lastCall?.[1]).toMatchObject({ duration: 0 });
+    expect(padding(FakeMap.last.fitBounds.mock.lastCall)?.top).toBe(120 + FIT);
   });
 });
