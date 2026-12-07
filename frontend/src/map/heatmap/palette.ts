@@ -1,4 +1,5 @@
 import { tokens } from '../../design/tokens';
+import { mapTokens } from '../mapTokens';
 
 /** `[r, g, b, a]` bytes of a `#rgb`, `#rrggbb` or `#rrggbbaa` token. */
 export function parseHexColor(hex: string): [number, number, number, number] {
@@ -12,9 +13,20 @@ export function parseHexColor(hex: string): [number, number, number, number] {
 /** Risk tokens in level-code order: 0…4 LOW…NO_TRAVEL, then 5 UNKNOWN. */
 export const PALETTE_ORDER = ['low', 'moderate', 'high', 'severe', 'noTravel', 'unknown'] as const;
 
-/** The 6×1 RGBA8 palette texture the shader maps levels through, from the risk tokens. */
+type Level = (typeof PALETTE_ORDER)[number];
+
+/**
+ * The 6×1 RGBA8 palette texture the shader maps levels through: each level's risk token,
+ * with that level's field opacity in the alpha.
+ */
 export function paletteFromTokens(
-  risk: Record<(typeof PALETTE_ORDER)[number], string> = tokens.risk,
+  risk: Record<Level, string> = tokens.risk,
+  opacity: Record<Level, number> = mapTokens.heatOpacity,
 ) {
-  return Uint8Array.from(PALETTE_ORDER.flatMap((level) => parseHexColor(risk[level])));
+  return Uint8Array.from(
+    PALETTE_ORDER.flatMap((level) => {
+      const [r, g, b, a] = parseHexColor(risk[level]);
+      return [r, g, b, Math.round(a * opacity[level])];
+    }),
+  );
 }

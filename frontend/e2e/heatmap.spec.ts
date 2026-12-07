@@ -1,6 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { tokens } from '../src/design/tokens.ts';
 import { mapTokens } from '../src/map/mapTokens.ts';
 import {
   BACKGROUND,
@@ -114,9 +113,7 @@ test.describe('heatmap harness', () => {
     await openHarness(page);
 
     const gusty = await centreOn(page, GUSTY, 7);
-    expect(distance(await pixelAt(page, gusty), overBackground(tokens.risk.noTravel))).toBeLessThan(
-      NEAR,
-    );
+    expect(distance(await pixelAt(page, gusty), overBackground('noTravel'))).toBeLessThan(NEAR);
 
     const outside = await centreOn(page, OUTSIDE, 7);
     expect(distance(await pixelAt(page, outside), BACKGROUND)).toBeLessThan(2);
@@ -134,13 +131,11 @@ test.describe('heatmap harness', () => {
   }) => {
     await openHarness(page);
     const snow = await centreOn(page, SNOW, 7);
-    expect(distance(await pixelAt(page, snow), overBackground(tokens.risk.low))).toBeLessThan(NEAR);
+    expect(distance(await pixelAt(page, snow), overBackground('low'))).toBeLessThan(NEAR);
     await setHourInput(page, 6);
-    expect(distance(await pixelAt(page, snow), overBackground(tokens.risk.high))).toBeLessThan(
-      NEAR,
-    );
+    expect(distance(await pixelAt(page, snow), overBackground('high'))).toBeLessThan(NEAR);
     await setHourInput(page, 18);
-    expect(distance(await pixelAt(page, snow), overBackground(tokens.risk.low))).toBeLessThan(NEAR);
+    expect(distance(await pixelAt(page, snow), overBackground('low'))).toBeLessThan(NEAR);
   });
 
   test('AC 3: moving the hour only calls setHour and triggerRepaint, with no request', async ({
@@ -179,9 +174,7 @@ test.describe('heatmap harness', () => {
 
     await page.getByLabel('Variable').selectOption('rain');
     await settle(page);
-    expect(distance(await pixelAt(page, gusty), overBackground(tokens.risk.low))).toBeLessThan(
-      NEAR,
-    );
+    expect(distance(await pixelAt(page, gusty), overBackground('low'))).toBeLessThan(NEAR);
 
     await page.getByLabel('Show heatmap').uncheck();
     await settle(page);
@@ -190,9 +183,7 @@ test.describe('heatmap harness', () => {
     await page.getByLabel('Variable').selectOption('overall');
     await page.getByLabel('Show heatmap').check();
     await settle(page);
-    expect(distance(await pixelAt(page, gusty), overBackground(tokens.risk.noTravel))).toBeLessThan(
-      NEAR,
-    );
+    expect(distance(await pixelAt(page, gusty), overBackground('noTravel'))).toBeLessThan(NEAR);
 
     const { counts } = await spy.read();
     expect(counts.setVariable).toBe(2);
@@ -213,7 +204,7 @@ test.describe('heatmap harness', () => {
 
   test('AC 5: an UNKNOWN node shows the hatch, never the LOW colour', async ({ page }) => {
     await openHarness(page);
-    const low = overBackground(tokens.risk.low);
+    const low = overBackground('low');
 
     // Control: a Low node really draws the LOW colour, so the comparison below means something.
     const snow = await centreOn(page, SNOW, 7.5);
@@ -226,7 +217,7 @@ test.describe('heatmap harness', () => {
     const pixels = await screenshotPixels(page, block);
     for (const pixel of pixels) expect(distance(pixel, low)).toBeGreaterThan(FAR);
     // Stripes and gaps both appear: a pattern, not a flat fill.
-    const stripe = overBackground(tokens.risk.unknown);
+    const stripe = overBackground('unknown');
     expect(pixels.some((p) => distance(p, stripe) < 2 * NEAR)).toBe(true);
     expect(pixels.some((p) => distance(p, BACKGROUND) < FAR && distance(p, stripe) > FAR)).toBe(
       true,
@@ -236,7 +227,7 @@ test.describe('heatmap harness', () => {
   test('FR-19: the centre half of a High node’s cell shows the High colour', async ({ page }) => {
     await openHarness(page);
     await hideRoutes(page);
-    const high = overBackground(tokens.risk.high);
+    const high = overBackground('high');
     for (const node of HIGH_NODES) {
       await centreOn(page, node, 7.5);
       const pixels = await screenshotPixels(page, await cellCentre(page, node, STEP));
@@ -251,11 +242,8 @@ test.describe('heatmap harness', () => {
     await openHarness(page);
     await hideRoutes(page);
     await centreOn(page, GAP, 7.5);
-    const stripe = overBackground(tokens.risk.unknown);
-    const gap = overBackground(
-      tokens.risk.unknown,
-      mapTokens.heatOpacity * mapTokens.hatchGapAlpha,
-    );
+    const stripe = overBackground('unknown');
+    const gap = overBackground('unknown', mapTokens.hatchGapAlpha);
     const pixels = await screenshotPixels(page, await cellCentre(page, GAP, STEP));
     // Only the hatch's own two colours and their anti-aliased mix: no neighbour's hue.
     for (const pixel of pixels) expect(distanceToMix(pixel, gap, stripe)).toBeLessThan(NEAR);
@@ -270,11 +258,8 @@ test.describe('heatmap harness', () => {
       page,
       [-3, -2, -1, 0, 1, 2, 3].map((d) => ({ x: point.x + d, y: point.y })),
     );
-    for (const pixel of pixels)
-      expect(distance(pixel, overBackground(tokens.risk.low))).toBeGreaterThan(FAR);
-    expect(pixels.some((p) => distance(p, overBackground(tokens.risk.unknown)) < 2 * NEAR)).toBe(
-      true,
-    );
+    for (const pixel of pixels) expect(distance(pixel, overBackground('low'))).toBeGreaterThan(FAR);
+    expect(pixels.some((p) => distance(p, overBackground('unknown')) < 2 * NEAR)).toBe(true);
   });
 
   test('renders the 2.0° lattice of a long trip', async ({ page }) => {

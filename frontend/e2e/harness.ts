@@ -48,9 +48,13 @@ const rgb = (hex: string): Rgb => {
 export const BACKGROUND = rgb(tokens.color.bg);
 export const ROUTE_LINE = rgb(tokens.color.text);
 
-/** A risk token drawn at the field opacity over the background (premultiplied blend). */
-export function overBackground(hex: string, opacity: number = mapTokens.heatOpacity): Rgb {
-  const c = rgb(hex);
+/**
+ * A risk level's colour drawn at its field opacity (times `alphaScale`, e.g. the hatch gap)
+ * over the background, as the premultiplied blend draws it.
+ */
+export function overBackground(level: keyof typeof mapTokens.heatOpacity, alphaScale = 1): Rgb {
+  const c = rgb(tokens.risk[level]);
+  const opacity = mapTokens.heatOpacity[level] * alphaScale;
   return [0, 1, 2].map(
     (k) => (c[k] ?? 0) * opacity + (BACKGROUND[k] ?? 0) * (1 - opacity),
   ) as unknown as Rgb;

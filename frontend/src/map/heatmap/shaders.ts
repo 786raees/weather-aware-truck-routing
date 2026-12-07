@@ -39,7 +39,7 @@ uint levelAt(ivec2 cell, int hour) {
   return texelFetch(uLevels, ivec3(cell, hour), 0)[uChannel];
 }
 
-// Palette colour, premultiplied as MapLibre's blending expects.
+// Palette colour (alpha = the level's field opacity), premultiplied as MapLibre's blending expects.
 vec4 paletteColour(uint level) {
   vec4 c = texelFetch(uPalette, ivec2(int(level), 0), 0);
   return vec4(c.rgb * c.a, c.a);

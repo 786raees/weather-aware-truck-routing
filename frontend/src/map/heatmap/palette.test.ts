@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { tokens } from '../../design/tokens';
+import { mapTokens } from '../mapTokens';
 import { paletteFromTokens, parseHexColor } from './palette';
 
 // Colour literals live only in tokens.ts (rule.md §9), so the parser's inputs are built here.
@@ -19,17 +20,24 @@ describe('parseHexColor', () => {
 });
 
 describe('paletteFromTokens', () => {
-  test('lays the risk tokens out in level-code order, UNKNOWN last', () => {
+  test('lays the risk tokens out in level-code order, UNKNOWN last, with their opacity', () => {
     const order = ['low', 'moderate', 'high', 'severe', 'noTravel', 'unknown'] as const;
     const expected = order.flatMap((level) => {
       const digits = tokens.risk[level].slice(1);
-      return [0, 2, 4].map((k) => parseInt(digits.slice(k, k + 2), 16)).concat(255);
+      return [0, 2, 4]
+        .map((k) => parseInt(digits.slice(k, k + 2), 16))
+        .concat(Math.round(255 * mapTokens.heatOpacity[level]));
     });
     expect(Array.from(paletteFromTokens())).toEqual(expected);
   });
 
   test('follows a token change', () => {
     const risk = { ...tokens.risk, unknown: hex('010203') };
-    expect(Array.from(paletteFromTokens(risk).subarray(20))).toEqual([1, 2, 3, 255]);
+    expect(Array.from(paletteFromTokens(risk).subarray(20))).toEqual([1, 2, 3, 158]);
+  });
+
+  test('worse levels are more opaque', () => {
+    const alpha = Array.from(paletteFromTokens()).filter((_, k) => k % 4 === 3);
+    expect(alpha).toEqual([128, 153, 179, 209, 230, 158]);
   });
 });

@@ -155,7 +155,7 @@ export class HeatmapLayer implements CustomLayerInterface {
   private readonly now: () => number;
 
   constructor(options: HeatmapLayerOptions = {}) {
-    this.opacity = options.opacity ?? mapTokens.heatOpacity;
+    this.opacity = options.opacity ?? 1;
     this.fadeMs = options.fadeMs ?? mapTokens.heatFadeMs;
     this.now = options.now ?? (() => performance.now());
     this.reducedMotion = options.reducedMotion ?? reducedMotionQuery();
@@ -217,7 +217,7 @@ export class HeatmapLayer implements CustomLayerInterface {
     this.repaint();
   }
 
-  /** Field opacity, 0…1 (a map token). */
+  /** Scales every level's field opacity (`mapTokens.heatOpacity`), 0…1. */
   setOpacity(opacity: number): void {
     this.opacity = Math.max(0, Math.min(opacity, 1));
     this.repaint();
