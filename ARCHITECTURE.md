@@ -812,7 +812,7 @@ The largest response (N = 400, the cap) is ≈ 200 KB gzip. Both are under NFR-P
    - map levels to colours through a 6×1 palette texture built from the risk tokens;
    - show each node's exact level colour across the core of its cell (FR-19: the colours
      mean what the checkpoint colours mean and match the nearest-node hover), and blend
-     the **colours**, never the levels, only in a band of ±`heatBlendHalfWidth` (0.35
+     the **colours**, never the levels, only in a band of ±`heatBlendHalfWidth` (0.33
      cell) around the midline between two nodes, with smoothstep weights. No in-between
      class is invented, and the field has no hard steps at zoom 5–8;
    - UNKNOWN/no-data texels render a diagonal hatch from `gl_FragCoord`, never a Low colour;

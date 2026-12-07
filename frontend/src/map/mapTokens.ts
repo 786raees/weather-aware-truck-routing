@@ -5,13 +5,14 @@
  */
 export const mapTokens = {
   /** Heatmap field opacity over the muted basemap, per level: worse levels weigh more, so
-   * the field's strength follows the risk. UNKNOWN's hatch sits mid-range. */
-  heatOpacity: { low: 0.5, moderate: 0.6, high: 0.7, severe: 0.82, noTravel: 0.9, unknown: 0.62 },
+   * the field's strength follows the risk. UNKNOWN's hatch sits mid-range. Low to High stop
+   * at 0.78 so a motorway casing still differs from the land under the tint (OKLab ΔE ≥ 2). */
+  heatOpacity: { low: 0.7, moderate: 0.74, high: 0.78, severe: 0.82, noTravel: 0.9, unknown: 0.62 },
   /** Half-width, in lattice cells, of the colour transition around the midline between two
    * nodes: wide enough that a lone node reads as a soft patch, not a block, at zoom 5–8.
-   * Each cell's core (±0.15 cell) shows its node's exact level colour, and its centre half
-   * stays within ΔE 5 of it (FR-19). */
-  heatBlendHalfWidth: 0.35,
+   * Each cell's core (±0.17 cell) shows its node's exact level colour, and its centre half
+   * stays within ΔE 5 of it (FR-19); 0.35 broke that once Low to High grew more opaque. */
+  heatBlendHalfWidth: 0.33,
   /** Heatmap hour cross-fade (PRD §4.4: at most 150 ms). */
   heatFadeMs: 150,
   /** UNKNOWN/no-data hatch: stripe period and stripe width in CSS pixels, and the alpha of
