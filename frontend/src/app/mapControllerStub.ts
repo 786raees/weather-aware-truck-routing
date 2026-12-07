@@ -84,11 +84,13 @@ export class MapController {
       this.revealBasemap?.(this.map);
       options.onBasemapRestored();
     });
-    // Ready once the staged reveal has drawn, so the loading cover fades on light frames
-    // instead of popping inside the heavy first ones. The blank fallback has nothing to reveal.
+    // Ready once the staged reveal has drawn and the map has gone idle, so the loading cover
+    // fades on light frames instead of popping inside the heavy ones that follow. The blank
+    // fallback has nothing to reveal. 'idle' fires in the same render once nothing is pending.
     this.map.once('load', () => {
-      if (this.revealBasemap) this.revealBasemap(this.map, options.onReady);
-      else options.onReady();
+      if (this.revealBasemap) {
+        this.revealBasemap(this.map, () => this.map.once('idle', () => options.onReady()));
+      } else options.onReady();
     });
     // With a listener attached MapLibre does not log errors itself. Only a failed style is
     // reported: a single missing tile is not worth a notice.
