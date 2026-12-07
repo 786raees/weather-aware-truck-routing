@@ -2,6 +2,7 @@ import type { GeoJSONSource, GeoJSONSourceSpecification, LngLat } from 'maplibre
 import { tokens } from '../../design/tokens';
 import { cellCenter, sampleHeatmap } from '../heatmap/lattice';
 import type { DecodedHeatmap, HeatVariable } from '../heatmap/types';
+import { firstSymbolLayer } from '../basemap';
 import { MapController } from '../MapController';
 import { mapTokens } from '../mapTokens';
 import { parseFixture, type HarnessHeatmap } from './fixture';
@@ -68,20 +69,28 @@ export class HarnessSession {
     const { map } = controller;
     map.addSource(ROUTES_SOURCE, { type: 'geojson', data: lines([]) });
     const line = { 'line-join': 'round', 'line-cap': 'round' } as const;
-    map.addLayer({
-      id: 'harness-route-casing',
-      type: 'line',
-      source: ROUTES_SOURCE,
-      layout: line,
-      paint: { 'line-color': tokens.color.surface, 'line-width': mapTokens.routeCasingWidthPx },
-    });
-    map.addLayer({
-      id: 'harness-route-line',
-      type: 'line',
-      source: ROUTES_SOURCE,
-      layout: line,
-      paint: { 'line-color': tokens.color.text, 'line-width': mapTokens.routeWidthPx },
-    });
+    // Above the heatmap, under the basemap's place names, so the route never strikes them out.
+    const labels = firstSymbolLayer(map);
+    map.addLayer(
+      {
+        id: 'harness-route-casing',
+        type: 'line',
+        source: ROUTES_SOURCE,
+        layout: line,
+        paint: { 'line-color': tokens.color.surface, 'line-width': mapTokens.routeCasingWidthPx },
+      },
+      labels,
+    );
+    map.addLayer(
+      {
+        id: 'harness-route-line',
+        type: 'line',
+        source: ROUTES_SOURCE,
+        layout: line,
+        paint: { 'line-color': tokens.color.text, 'line-width': mapTokens.routeWidthPx },
+      },
+      labels,
+    );
     map.on('mousemove', (e) => this.hoverAt(e.lngLat));
     map.on('mouseout', () => this.hoverAt(null));
     return controller;

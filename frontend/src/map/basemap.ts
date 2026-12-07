@@ -1,5 +1,13 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
 
+/**
+ * The basemap's first label layer: layers added before it draw above every fill and road
+ * but under the place names, so town names stay readable through them.
+ */
+export function firstSymbolLayer(map: MapLibreMap): string | undefined {
+  return map.getLayersOrder().find((id) => map.getLayer(id)?.type === 'symbol');
+}
+
 /** True for a literal dash pattern whose gaps are all zero: it draws a solid line. */
 export function isSolidDash(value: unknown): boolean {
   return (

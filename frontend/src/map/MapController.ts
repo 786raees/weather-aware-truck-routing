@@ -1,5 +1,5 @@
 import type { LngLatBoundsLike, Map as MapLibreMap } from 'maplibre-gl';
-import { undashSolidLines, warmDashedLines } from './basemap';
+import { firstSymbolLayer, undashSolidLines, warmDashedLines } from './basemap';
 import { HeatmapDecoder } from './heatmap/decoder';
 import { HeatmapLayer } from './heatmap/HeatmapLayer';
 import type { DecodedHeatmap, HeatmapInput } from './heatmap/types';
@@ -36,10 +36,8 @@ export class MapController {
 
   private constructor(map: MapLibreMap) {
     this.map = map;
-    // Above every basemap fill and road but below its place labels, so town names stay
-    // readable through the field; the route and marker layers STORY-15 adds go on top.
-    const firstLabel = map.getLayersOrder().find((id) => map.getLayer(id)?.type === 'symbol');
-    map.addLayer(this.heat, firstLabel);
+    // Below the place labels; route lines added before the same layer later sit above it.
+    map.addLayer(this.heat, firstSymbolLayer(map));
   }
 
   /** Loads MapLibre, creates the map and resolves once its style has loaded. */

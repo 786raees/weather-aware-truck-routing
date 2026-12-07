@@ -1,6 +1,6 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { expect, test, vi } from 'vitest';
-import { isSolidDash, undashSolidLines, warmDashedLines } from './basemap';
+import { firstSymbolLayer, isSolidDash, undashSolidLines, warmDashedLines } from './basemap';
 
 test.each([
   [[2, 0], true],
@@ -86,4 +86,15 @@ test('a style with no dashed line is left alone', async () => {
   const { map, calls } = fakeMap({ road: { type: 'line' }, water: { type: 'fill' } });
   await warmDashedLines(map);
   expect(calls).toEqual([]);
+});
+
+test('the first label layer is the first symbol layer in draw order', () => {
+  const { map } = fakeMap({
+    water: { type: 'fill' },
+    road: { type: 'line' },
+    town: { type: 'symbol' },
+    city: { type: 'symbol' },
+  });
+  expect(firstSymbolLayer(map)).toBe('town');
+  expect(firstSymbolLayer(fakeMap({ water: { type: 'fill' } }).map)).toBeUndefined();
 });
