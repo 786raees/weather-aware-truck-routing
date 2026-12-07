@@ -1,7 +1,8 @@
 /**
  * Map and heatmap values the shared tokens module does not define yet: named numbers only.
  * Every colour the map draws comes from src/design/tokens.ts (risk scale, text, surface).
- * TODO(STORY-11): merged into tokens.ts when STORY-11 rebases onto STORY-12.
+ * TODO(STORY-12): move these into src/design/tokens.ts, which STORY-12 owns. STORY-11 does
+ * not edit that file, so it does not do the move.
  */
 export const mapTokens = {
   /** Heatmap field opacity over the muted basemap, per level: worse levels weigh more, so
