@@ -4,6 +4,7 @@ import { Map as MapLibreMap, NavigationControl, setWorkerUrl } from 'maplibre-gl
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { blankStyle, muteBasemap, US_BOUNDS } from '../design/basemap';
 import { tokens } from '../design/tokens';
+import { stageBasemap, type StagedMap } from './basemapStages';
 
 setWorkerUrl(workerUrl);
 
@@ -30,6 +31,7 @@ export class MapController {
   readonly map: MapLibreMap;
   private styleLoaded = false;
   private insetLeft: number;
+  private revealBasemap?: (map: StagedMap) => void;
 
   constructor(container: HTMLElement, options: MapControllerOptions) {
     this.map = new MapLibreMap({
@@ -58,7 +60,10 @@ export class MapController {
     this.map.on('style.load', () => {
       this.styleLoaded = true;
     });
-    this.map.once('load', options.onReady);
+    this.map.once('load', () => {
+      this.revealBasemap?.(this.map);
+      options.onReady();
+    });
     // With a listener attached MapLibre does not log errors itself. Only a failed style is
     // reported: a single missing tile is not worth a notice.
     this.map.on('error', () => {
@@ -67,7 +72,13 @@ export class MapController {
       options.onBasemapUnavailable();
       this.map.setStyle(blankStyle(), { diff: false, transformStyle: undefined });
     });
-    this.map.setStyle(options.styleUrl, { transformStyle: (_, next) => muteBasemap(next) });
+    this.map.setStyle(options.styleUrl, {
+      transformStyle: (_, next) => {
+        const staged = stageBasemap(muteBasemap(next));
+        this.revealBasemap = staged.reveal;
+        return staged.style;
+      },
+    });
   }
 
   /** Keeps the view centred in the free area when the overlay panel opens or closes. */
