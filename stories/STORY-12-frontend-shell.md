@@ -89,3 +89,13 @@ rule.md §13: AC met; tests and rule.md §12 checks pass; QA ≥ 97/100; design 
 rules check clean; README documents tokens and responsive layout;
 `story/STORY-12-frontend-shell` merged with `--ff-only`, `main` pushed. Commits use
 `Refs: STORY-12`.
+
+## Scope note (2026-12-07)
+
+The product scope is now the brief only (PRD §1.6). Everything already built here stays. These
+review demands are **out of scope**: further polish of the no-WebGL (AC 5) and
+basemap-unavailable (AC 6) notices beyond "the app does not crash and the console stays
+clean"; further colour-vision tuning of the palette beyond the contrast and "never colour
+alone" checks; axe sweeps and the 200% zoom check (AC 7 axe at every width, AC 8) as new
+gates. The bundle budget, Lighthouse (Performance guard in CI; the binding run moves to
+STORY-18), responsive layouts, keyboard order and a clean console **stay**.

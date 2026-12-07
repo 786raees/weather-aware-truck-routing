@@ -98,3 +98,13 @@ rule.md §13: AC met (AC 14 pending until the key exists); tests and rule.md §1
 QA ≥ 97/100; design director ≥ 97/100; rules check clean; README notes timezone handling;
 `story/STORY-13-trip-form` merged with `--ff-only`, `main` pushed. Commits use
 `Refs: STORY-13`.
+
+## Scope note (2026-12-07)
+
+The product scope is now the brief only (PRD §1.6). Everything already built here stays,
+including the swap button, the example-trip chip, the timezone note and the DST rules. These
+review demands are **out of scope**: polish of the example-trip chip, the timezone-change note
+and the suggestion list's secondary text; the S2 axe scan at a second width (AC 13) as a new
+gate. Input correctness (resolved places, departure window and zone, load bounds, interval),
+the debounce, the render-count check (MapArea 0 renders while typing) and the live NFR-P9
+timing (AC 14) **stay**.

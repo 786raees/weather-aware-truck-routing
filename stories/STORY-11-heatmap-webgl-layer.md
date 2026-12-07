@@ -84,3 +84,13 @@ rule.md §13: AC met; tests and rule.md §12 checks pass; QA ≥ 97/100; design 
 rules check clean; README notes the custom layer decision (ADR-06) and how to run
 `perf:slider`; `story/STORY-11-heatmap-webgl-layer` merged with `--ff-only`, `main` pushed.
 Commits use `Refs: STORY-11`.
+
+## Scope note (2026-12-07)
+
+The product scope is now the brief only (PRD §1.6). Everything already built here stays,
+including `setVariable`, the hover lookup and the harness's play loop; the product UI around
+them is cut in STORY-17. These review demands are **out of scope**: more work on variable
+switching (AC 4's variable part), the hover lookup (AC 1's hover part), and the play segment
+of `perf:slider` (AC 6) as a gate; design-director polish on cross-fade feel and hatch
+subtlety beyond "no-data is never the Low colour". The performance and smoothness criteria
+(AC 3, 5, 6 drag/pan/zoom, 7, 8, 10) **stay**.
