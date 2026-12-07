@@ -746,29 +746,52 @@ decoded, uploaded or re-created.
   `rows × cols × 49` `RGBA8UI` texture array (R overall, G wind, B rain, A snow; 255 = no
   node), triangulates the corridor `MultiPolygon` with its holes (earcut, Web Mercator) and
   transfers the buffers back. The main thread only uploads them, once per response.
-- **Shader.** The fragment shader finds the 4 lattice nodes around each pixel and blends
-  their palette colours with smoothstep weights, so the field is smooth at any zoom while a
-  colour always comes from a real level, never an interpolated one. Nodes outside the
-  corridor are left out; UNKNOWN nodes (level 5) draw a diagonal hatch in the `unknown`
-  token, never the Low colour. Any lattice step (0.5°, 1.0°, 2.0°) renders the same way:
-  the step is a uniform. The palette is a 6 × 1 texture built from `tokens.risk`.
-- **Hour change.** `setHour` cross-fades from the previous hour in 150 ms (`uMix`), and is
-  instant under `prefers-reduced-motion: reduce`. `setVariable`, `setVisible` and
-  `setOpacity` are uniform changes too.
+- **Shader.** The fragment shader finds the 4 lattice nodes around each pixel. Each node's
+  cell shows its own level's exact colour, as the checkpoints and the hover do (FR-19);
+  only a band of ±0.2 cells around the midline between two nodes
+  (`mapTokens.heatBlendHalfWidth`) blends their colours with smoothstep weights, so the
+  field has no hard steps and never shows an in-between class. Nodes outside the corridor
+  are left out; UNKNOWN nodes (level 5) draw a diagonal hatch in the `unknown` token, never
+  the Low colour, at full strength up to that band. Any lattice step (0.5°, 1.0°, 2.0°)
+  renders the same way: the step is a uniform.
+- **Corridor edge.** The worker adds a fringe along every corridor ring edge, which the
+  vertex shader pushes one device pixel out and the fragment shader fades by coverage, so
+  the edge is smooth without MSAA. MSAA was measured and left off: on the reference
+  laptop's Intel iGPU it raised the uncapped median frame from 4.6 to 6.8 ms and the p99
+  from 19.2 to 32.5 ms, for every basemap line as well as the field.
+- **Palette and opacity.** The palette is a 6 × 1 texture built from `tokens.risk`; its
+  alpha is each level's field opacity (`mapTokens.heatOpacity`: Low 0.50, Moderate 0.60,
+  High 0.70, Severe 0.82, No Travel 0.90, UNKNOWN 0.62), so worse levels weigh more. The
+  route keeps at least 4.49:1 against every level on positron's land, water and parks
+  (through its white casing over Severe and No Travel, through its dark line elsewhere).
+- **Hour change.** `setHour` cross-fades from the previous hour in 150 ms (`uMix`) on
+  `tokens.easing.standard`. An hour that arrives within a fade of the last one (a slider
+  drag, a held key) switches at once, so the field tracks the thumb; a single step and Play
+  fade. Reduced motion is always instant. `setVariable`, `setVisible` and `setOpacity` are
+  uniform changes too.
 - **Order.** The field sits above every basemap fill and road and below the basemap's
-  place labels, so town names stay readable; route lines go above it (STORY-15).
+  place labels (`firstSymbolLayer`), so town names stay readable; route lines go above it
+  and below the labels too (STORY-15).
 - **MapLibre** (pinned) and its worker load lazily on first map use, so they stay out of
   the initial bundle. `basemap.ts` turns positron's solid "dashed" lines (`[2, 0]`) into
   plain lines: MapLibre otherwise compiles its dash shader on the first frame at zoom 6, a
-  60–75 ms main-thread task.
+  60–75 ms main-thread task. Positron's truly dashed lines (county boundaries from zoom 8,
+  rail from 13) need that shader on the first zoom-in, so `MapController.create` draws one
+  transparent dashed line after load and resolves after that frame: the 55–80 ms link
+  happens behind the loading state instead of mid-zoom.
 - **Hover.** `sampleHeatmap()` (pure TS, `lattice.ts`) returns the nearest node's level and
   raw values for an hour and layer, or `null` off the corridor.
 
 ### Dev harness (`/__dev/heatmap/`)
 
 A separate Vite entry that `npm run build` leaves out. It shows a fixture's heatmap with a
-plain hour slider, Play (2 h/s), a variable select, a visibility toggle and a hover
-readout; `?fixture=<name>` picks one of `src/test/fixtures/api/*.json`.
+plain hour slider labelled as FR-20 has it ("Tue 2 PM CT · +6 h after departure", in the
+trip's time zone), Play (2 h/s), a variable select, a visibility toggle and a hover
+readout ("Snow: Low · wind 4.1 mph, gusts 6.0 mph · rain 0.00 in/h · snow 0.00 in/h").
+`?fixture=<name>` picks one of `src/test/fixtures/api/*.json`, or `moving`: the reference
+fixture with a storm band moving east 0.2° an hour from 106°W (No Travel wind over Raton
+at +7 h, over Oklahoma City at +42 h), made in the page so the slider and the cross-fade
+have weather to show. The panel comes before the map in the tab order.
 
 ```bash
 cd frontend
@@ -777,8 +800,10 @@ npm run build:harness         # dist-harness/, served by `npm run preview -- --m
 ```
 
 The Playwright specs in `e2e/heatmap.spec.ts` run against it: corridor clipping, layer
-order, the hatch over UNKNOWN nodes (screenshot pixel readback), the 2.0° step, no request
-or layer change while scrubbing, and reduced motion. Headless Chrome renders with
+order, the hatch over UNKNOWN nodes (screenshot pixel readback), the centre half of a High
+node's cell within ΔE 5 of High, the 2.0° step, no request or layer change while
+scrubbing, the moving storm, the camera fit at 768 × 1024, the tab order and the canvas
+focus ring, and reduced motion. Headless Chrome renders with
 SwiftShader there, and the specs ignore only its "GPU stall due to ReadPixels" driver
 notice.
 
@@ -789,6 +814,7 @@ cd frontend
 npm run perf:slider                         # builds the harness, then measures
 npm run perf:slider -- --no-build           # reuse dist-harness/
 npm run perf:slider -- --blank-basemap      # heatmap only, no basemap tiles
+npm run perf:slider -- --uncapped           # no vsync or frame-rate limit: frame cost
 PERF_CHANNEL=msedge npm run perf:slider     # another installed browser (default: chrome)
 ```
 
@@ -797,13 +823,25 @@ main-thread task over 50 ms (`PerformanceObserver`) and the frame gaps while it:
 
 1. drags the hour 0 → 48 → 0, plays at 2 h/s for 6 s, then pans and zooms;
 2. loads a synthetic 450-node heatmap (worker decode, upload, first frame);
-3. drags the hour 0 → 48 → 0 over that heatmap.
+3. drags the hour 0 → 48 → 0 over that heatmap;
+4. in 9 fresh browsers (no shader, tile or glyph left from a run before), zooms in from the
+   first load past zoom 8. Each run lists the shader programs MapLibre links during the zoom
+   and splits every long task into MapLibre's render phases, then names it from a Chrome
+   trace recorded without the CPU sampler (`perf-results/cold-zoom-trace-<run>.json`).
 
 It writes a Chrome trace (`perf-results/slider-trace.json`, open it in DevTools →
-Performance) and `perf-results/summary.json`, and exits 1 on any long task.
-Result on the reference laptop (Intel iGPU, Chrome 158, 2026-12-07): no long task in any
-phase; 1,305 frames in phase 1 at a median 57 fps (p95 frame gap 18.1 ms), where an idle
-page also runs at 56–57 fps on this display.
+Performance) and `perf-results/summary.json`, and exits 1 on any long task. `--uncapped`
+measures what a frame costs rather than the display's cadence; it saturates the main
+thread, so its long-task counts are not the gate.
+Results on the reference laptop (Intel iGPU, Chrome 158, 2026-12-07), where other work
+keeps about 55% of the CPU busy: every phase runs at a median 56–57 fps (p95 frame gap
+17.9–18.8 ms), the rate an idle page gets on this display. In 4 runs, phases 2 and 3 had
+no long task. Phase 1 had none in 2 runs, one 74 ms task with 3 ms of script in it in
+another, and six 59–116 ms tasks in the fourth; the previous build, run in between under
+the same load, had 0, 0 and 2. Before the dashed-line warm-up, 3 of 4 cold first zooms
+had a 66–89 ms task, 54–76 ms of it MapLibre linking its dash shader. With it, 3 of 36
+cold zooms had one, no program was linked in any, and each (78–96 ms) was Chrome's
+compositor `Commit`, not script.
 
 ## Decisions
 
