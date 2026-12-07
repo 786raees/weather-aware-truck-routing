@@ -1,0 +1,269 @@
+/*
+ * Layouts are chosen by `data-layout` (set from useLayout, whose breakpoints are tokens), so
+ * no pixel media query lives here. Grid areas: panel, map, timeline.
+ */
+.shell {
+  position: relative;
+  display: grid;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--color-bg);
+}
+
+.shell[data-layout='desktop'] {
+  grid-template-columns: var(--size-panel) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) var(--size-timeline);
+  grid-template-areas:
+    'panel map'
+    'panel timeline';
+}
+
+.shell[data-layout='tablet'] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) var(--size-timeline);
+  grid-template-areas:
+    'map'
+    'timeline';
+}
+
+/* The third row is the sheet's peek; the sheet itself floats over the whole viewport. */
+.shell[data-layout='mobile'] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) var(--size-timeline) var(--size-sheet-peek);
+  grid-template-areas:
+    'map'
+    'timeline'
+    '.';
+}
+
+/* Free map width beside the open tablet panel, so centred map notices are not covered. */
+.shell[data-panel-open='true'] {
+  --map-inset-left: calc(var(--size-panel-tablet) + var(--space-3) * 2);
+}
+
+.skipLink {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-3);
+  z-index: var(--z-skip-link);
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--size-target);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-raised);
+  font-weight: var(--font-weight-semibold);
+  transform: translateY(calc(-100% - var(--space-4)));
+}
+
+.skipLink:focus-visible {
+  transform: none;
+}
+
+/* ---- Panel frame -------------------------------------------------------------------- */
+
+.frame {
+  position: relative;
+  z-index: var(--z-panel);
+  min-height: 0;
+}
+
+.shell[data-layout='desktop'] .frame {
+  grid-area: panel;
+  border-right: var(--border-width-hairline) solid var(--color-border);
+}
+
+.shell[data-layout='tablet'] .frame {
+  /* A floating card that hugs its content and scrolls inside once it reaches the map's height. */
+  display: flex;
+  flex-direction: column;
+  grid-area: map;
+  align-self: start;
+  justify-self: start;
+  max-height: calc(100% - var(--space-3) * 2);
+  width: var(--size-panel-tablet);
+  max-width: calc(100% - var(--space-3) * 2 - var(--size-target));
+  margin: var(--space-3);
+  transition: transform var(--duration-base) var(--easing-standard);
+}
+
+.shell[data-panel-open='false'] .frame {
+  transform: translateX(calc(-100% - var(--space-3)));
+  transition-timing-function: var(--easing-exit);
+}
+
+/* Once slid out, hide the card (and its shadow) but keep the tab that brings it back. */
+.shell[data-panel-open='false'] .panel {
+  visibility: hidden;
+  transition: visibility 0s linear var(--duration-base);
+}
+
+.shell[data-panel-open='false'] .panelToggle {
+  visibility: visible;
+}
+
+.shell[data-layout='mobile'] .frame {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-sheet);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  /* Touches on the transparent part reach the map below; the sheet re-enables them. */
+  pointer-events: none;
+}
+
+.spacer {
+  height: calc(100% - var(--size-sheet-peek));
+  scroll-snap-align: start;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--color-surface);
+}
+
+.shell[data-layout='tablet'] .panel {
+  flex: 0 1 auto;
+  height: auto;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-panel);
+}
+
+.shell[data-layout='mobile'] .panel {
+  height: auto;
+  min-height: calc(100% - var(--size-sheet-top-gap));
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  box-shadow: var(--shadow-sheet);
+  pointer-events: auto;
+  scroll-snap-align: start;
+  scroll-margin-top: var(--size-sheet-top-gap);
+}
+
+.header {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-height: var(--size-header);
+  padding: 0 var(--space-5);
+  border-bottom: var(--border-width-hairline) solid var(--color-border);
+}
+
+.shell[data-layout='mobile'] .header {
+  min-height: 0;
+  padding-top: var(--space-6);
+  padding-bottom: var(--space-3);
+}
+
+.brand {
+  min-width: 0;
+}
+
+.main {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-6) var(--space-5);
+}
+
+.main:focus-visible {
+  outline-offset: calc(var(--focus-ring-width) * -1);
+}
+
+.shell[data-layout='mobile'] .main {
+  overflow: visible;
+  padding-top: var(--space-4);
+}
+
+.footer {
+  flex: none;
+  padding: var(--space-3) var(--space-5);
+  border-top: var(--border-width-hairline) solid var(--color-border);
+}
+
+/* ---- Tablet panel tab ----------------------------------------------------------------- */
+
+.panelToggle {
+  position: absolute;
+  top: var(--space-2);
+  left: calc(100% + var(--space-3));
+  display: grid;
+  place-items: center;
+  width: var(--size-target);
+  height: var(--size-target);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-raised);
+  color: var(--color-text);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--easing-standard);
+}
+
+.panelToggle:hover {
+  background: var(--color-surface-muted);
+}
+
+/* ---- Mobile sheet handle -------------------------------------------------------------- */
+
+/* The whole sheet header is the handle: the grabber sits in its top padding. */
+.sheetHandle {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  padding: var(--space-2) 0 0;
+  border: 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.sheetHandle:focus-visible {
+  outline-offset: calc(var(--focus-ring-width) * -1);
+}
+
+.grabber {
+  width: var(--space-10);
+  height: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-border-control);
+  transition: transform var(--duration-fast) var(--easing-standard);
+}
+
+.sheetHandle:hover .grabber {
+  transform: scaleX(1.2);
+}
+
+/* ---- Map and timeline ----------------------------------------------------------------- */
+
+.map {
+  position: relative;
+  grid-area: map;
+  min-width: 0;
+  min-height: 0;
+  z-index: var(--z-map);
+  background: var(--color-bg);
+}
+
+.timeline {
+  grid-area: timeline;
+  min-width: 0;
+  z-index: var(--z-timeline);
+}
+
+/* Durations are already 0s under reduced motion (tokens); scrolling has no duration token. */
+@media (prefers-reduced-motion: reduce) {
+  .shell[data-layout='mobile'] .frame {
+    scroll-behavior: auto;
+  }
+}

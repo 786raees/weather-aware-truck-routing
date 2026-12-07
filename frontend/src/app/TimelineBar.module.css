@@ -1,0 +1,112 @@
+.bar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-6);
+  height: 100%;
+  padding: 0 var(--space-6);
+  border-top: var(--border-width-hairline) solid var(--color-border);
+  background: var(--color-surface);
+}
+
+[data-layout='mobile'] .bar {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+}
+
+.heading {
+  display: grid;
+}
+
+[data-layout='mobile'] .heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.title {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+}
+
+.hint {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-tight);
+}
+
+.scale {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+/* The disabled track: a hairline with hour ticks, the thumb parked at departure. */
+.track {
+  position: relative;
+  height: var(--space-4);
+  border-radius: var(--radius-sm);
+  cursor: not-allowed;
+  /* Axis line, a major tick every 12 h and a minor one every 6 h. */
+  background:
+    linear-gradient(var(--color-border-control), var(--color-border-control)) left center / 100%
+      var(--border-width-strong) no-repeat,
+    repeating-linear-gradient(
+        to right,
+        var(--color-border-control) 0 var(--border-width-hairline),
+        transparent var(--border-width-hairline) calc(100% / 4)
+      )
+      left center / calc(100% + var(--border-width-hairline)) var(--space-3) no-repeat,
+    repeating-linear-gradient(
+        to right,
+        var(--color-border-control) 0 var(--border-width-hairline),
+        transparent var(--border-width-hairline) calc(100% / 8)
+      )
+      left center / calc(100% + var(--border-width-hairline)) var(--space-2) no-repeat;
+}
+
+.track:focus-visible {
+  outline-offset: var(--space-1);
+}
+
+.thumb {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: var(--space-4);
+  height: var(--space-4);
+  border: var(--border-width-strong) solid var(--color-border-control);
+  border-radius: 50%;
+  background: var(--color-surface);
+  transform: translate(-50%, -50%);
+}
+
+.ticks {
+  position: relative;
+  height: calc(var(--font-size-xs) * var(--line-height-tight));
+  padding: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-tight);
+  list-style: none;
+}
+
+/* Each label is centred under its hour; the end labels align to the track's ends. */
+.ticks li {
+  position: absolute;
+  left: calc(var(--at) * 100%);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.ticks li:first-child {
+  transform: none;
+}
+
+.ticks li:last-child {
+  transform: translateX(-100%);
+}

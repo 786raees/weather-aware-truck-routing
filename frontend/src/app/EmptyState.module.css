@@ -1,0 +1,78 @@
+.empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+}
+
+.overline {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-caps);
+  text-transform: uppercase;
+}
+
+/* The sheet's peek has room for the statement and the example, not the label. */
+[data-layout='mobile'] .overline {
+  display: none;
+}
+
+.statement {
+  max-width: 30ch;
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+  letter-spacing: var(--letter-spacing-tight);
+  text-wrap: balance;
+}
+
+.example {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--size-target);
+  margin-top: var(--space-1);
+  padding: 0 var(--space-4) 0 var(--space-3);
+  border: var(--border-width-hairline) solid var(--color-border-control);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--easing-standard),
+    border-color var(--duration-fast) var(--easing-standard);
+}
+
+.example:hover {
+  border-color: var(--color-text);
+  background: var(--color-surface-muted);
+}
+
+.exampleLabel {
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-caps);
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.example:hover .exampleLabel {
+  background: var(--color-surface);
+}
+
+.exampleTrip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: var(--font-weight-medium);
+}
+
+.exampleArrow {
+  width: var(--space-4);
+  height: var(--space-4);
+  color: var(--color-text-muted);
+}
