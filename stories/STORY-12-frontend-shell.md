@@ -49,8 +49,11 @@ It must already look like a commercial product.
      passes Performance ≥ 90 and Accessibility ≥ 95, median of 3 (rule.md §10). Outside CI
      the config asserts 0.90 and passes `--enable-gpu`. **The binding run is on an idle GPU
      laptop; STORY-18 records it** against production.
-   - Evidence for this story: CI, median of 3, Performance 0.97–0.98 and Accessibility 1.00
-     on software WebGL, so the GPU path can only be faster.
+   - Evidence for this story, CI on software WebGL: the round-2 head e62c8dc (run
+     47753694033) scored a median Performance of **0.88** (0.89 / 0.88 / 0.88, TBT 280–300 ms)
+     and Accessibility 1.00, on a runner with Lighthouse benchmark index ~2200. The same tree
+     scored 0.87–0.99 across runs (0.87 at index ~2080, 0.99 at ~3800): the CI score follows
+     runner speed. It passes the 0.80 guard with a margin of about 0.07.
    - Local runs below are **not valid as the binding run**: 6–8 other sessions loaded the
      laptop (Lighthouse benchmark index 616–937). They stay as the attribution record.
    - Recorded runs, 2026-12-07, Windows 11 laptop, Intel(R) Graphics (0x7DD1) through ANGLE
