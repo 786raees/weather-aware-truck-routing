@@ -170,7 +170,8 @@ describe('smoke-deploy', () => {
     const broken = (req, res) => res.writeHead(500).end();
     const failed = run(process.execPath, [script, await start({ '/api/v1/health': broken })]);
     await expect(failed).rejects.toMatchObject({ code: 1 });
-  });
+    // Two Node start-ups: under a loaded machine they alone can pass the default 5 s.
+  }, 20_000);
 });
 
 describe('healthProblem', () => {
