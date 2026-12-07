@@ -824,10 +824,12 @@ The largest response (N = 400, the cap) is ≈ 200 KB gzip. Both are under NFR-P
 6. **Hover:** throttled to one per frame. Mouse lat/lon → `(i, j)` by arithmetic →
    typed-array lookup of the levels and values. The tooltip is a single DOM node updated
    through a ref, not React state.
-7. **Draw order:** the layer is inserted `beforeId` the first route layer, so it sits above
-   the basemap and below routes and markers (PRD §4.3).
-   STORY-15: add the route line layers `beforeId` the basemap's first symbol layer
-   (`firstSymbolLayer`, as the dev harness does), so place names stay above the routes.
+7. **Draw order:** the layer is inserted `beforeId` the basemap's first symbol layer
+   (`firstSymbolLayer`), so it sits above the basemap's fills and lines and below its
+   labels, the routes and the markers (PRD §4.3): place names stay readable over the field.
+   STORY-15: add the route line layers `beforeId` that same symbol layer, as the dev
+   harness does. Each layer inserted there lands above those inserted before it, so the
+   routes draw over the heatmap and under the place names.
 
 **Why this holds 60 fps:**
 - A tick does under 0.1 ms of JS.
