@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { BasemapError, collapseAttributionAfter } from './MapController';
+import { BasemapError, attributionFor, collapseAttributionAfter } from './MapController';
 
 const STYLE = 'https://tiles.openfreemap.org/styles/positron';
 
@@ -18,6 +18,19 @@ test('a basemap that never answered names the style host', () => {
       'The basemap did not load (no response from tiles.openfreemap.org). Check the connection, then retry.',
     );
   }
+});
+
+test('OpenFreeMap’s credit is given from the first frame, beside MapLibre’s; other styles keep the default', () => {
+  expect(attributionFor(STYLE)).toEqual({
+    compact: true,
+    customAttribution: [
+      '<a href="https://maplibre.org/" target="_blank">MapLibre</a>',
+      expect.stringMatching(
+        /OpenFreeMap<\/a> .*&copy; OpenMapTiles<\/a> Data from .*OpenStreetMap<\/a>$/,
+      ),
+    ],
+  });
+  expect(attributionFor('https://elsewhere.example/style.json')).toBeUndefined();
 });
 
 test('a compact attribution folds after the delay; a wide one is left alone', () => {

@@ -1,4 +1,5 @@
 import type {
+  AttributionControlOptions,
   ErrorEvent as MapErrorEvent,
   LngLatBoundsLike,
   Map as MapLibreMap,
@@ -13,6 +14,25 @@ import { mapTokens } from './mapTokens';
 /** OpenFreeMap positron unless `VITE_MAP_STYLE_URL` names another style (risk R4). */
 export const MAP_STYLE_URL =
   import.meta.env.VITE_MAP_STYLE_URL || 'https://tiles.openfreemap.org/styles/positron';
+
+/** MapLibre's own credit, which a custom attribution would otherwise replace. */
+const MAPLIBRE_CREDIT = '<a href="https://maplibre.org/" target="_blank">MapLibre</a>';
+
+/** OpenFreeMap's credit exactly as its TileJSON gives it, so MapLibre drops that copy. */
+const OPENFREEMAP_CREDIT =
+  '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> ' +
+  '<a href="https://www.openmaptiles.org/" target="_blank">&copy; OpenMapTiles</a> ' +
+  'Data from <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>';
+
+/**
+ * The attribution control for a style. OpenFreeMap's credit arrives with its TileJSON, after
+ * the style, and the control then grew and shifted the page; given from the first frame, the
+ * control has its final size at once. Any other style keeps MapLibre's default control.
+ */
+export function attributionFor(styleUrl: string): AttributionControlOptions | undefined {
+  if (new URL(styleUrl, location.href).host !== 'tiles.openfreemap.org') return undefined;
+  return { compact: true, customAttribution: [MAPLIBRE_CREDIT, OPENFREEMAP_CREDIT] };
+}
 
 export interface MapControllerOptions {
   readonly container: HTMLElement;
@@ -85,7 +105,13 @@ export class MapController {
   }: MapControllerOptions): Promise<MapController> {
     const maplibre = await loadMapLibre();
     signal?.throwIfAborted();
-    const map = new maplibre.Map({ container, style: styleUrl, bounds });
+    const attributionControl = attributionFor(styleUrl);
+    const map = new maplibre.Map({
+      container,
+      style: styleUrl,
+      bounds,
+      ...(attributionControl && { attributionControl }), // undefined would remove the control
+    });
     const aborted = new Promise<never>((_, reject) => {
       signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
     });

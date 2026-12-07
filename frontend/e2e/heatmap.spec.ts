@@ -25,6 +25,7 @@ import {
   rgb,
   type Rgb,
   screenshotPixels,
+  serveStyleWithCredit,
   setHourInput,
   settle,
 } from './harness.ts';
@@ -438,20 +439,7 @@ test.describe('heatmap harness', () => {
     page,
   }) => {
     await page.setViewportSize({ width: 360, height: 640 });
-    // OpenFreeMap's own credit, so the control wraps to two lines as it does on positron.
-    const credit =
-      '<a href="https://openfreemap.org">OpenFreeMap</a> <a href="https://www.openmaptiles.org/">&copy; OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
-    const empty = { type: 'FeatureCollection', features: [] };
-    await page.route('https://tiles.openfreemap.org/**', (route) =>
-      route.fulfill({
-        json: {
-          ...BLANK_STYLE,
-          sources: { credit: { type: 'geojson', data: empty, attribution: credit } },
-          // MapLibre credits only the sources a layer draws.
-          layers: [...BLANK_STYLE.layers, { id: 'credit', type: 'circle', source: 'credit' }],
-        },
-      }),
-    );
+    await serveStyleWithCredit(page);
     await page.goto(`${HARNESS_URL}?fixture=reference`);
     await page.waitForFunction(() => window.__heatmapHarness !== undefined);
     await settle(page);
@@ -470,6 +458,35 @@ test.describe('heatmap harness', () => {
     expect((await attribution.boundingBox())?.height).toBeLessThan(30);
     await page.getByTitle('Toggle attribution').click();
     await expect(attribution).toHaveClass(/maplibregl-compact-show/);
+  });
+
+  test('the credit has its final size from the first frame, so nothing shifts on load', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.addInitScript(() => {
+      const shifts: string[] = [];
+      Object.assign(window, { __shifts: shifts });
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          const shift = entry as unknown as { value: number; sources: { node: Node | null }[] };
+          const nodes = shift.sources.map(({ node }) => (node as Element | null)?.className);
+          shifts.push(`${shift.value.toFixed(4)} ${nodes.join(', ')}`);
+        }
+      }).observe({ type: 'layout-shift', buffered: true });
+    });
+    await serveStyleWithCredit(page);
+    await page.goto(`${HARNESS_URL}?fixture=reference`);
+    await page.waitForFunction(() => window.__heatmapHarness !== undefined);
+    await settle(page);
+    // One credit each: MapLibre drops the style's copy of OpenFreeMap's.
+    await expect(page.locator('.maplibregl-ctrl-attrib-inner')).toHaveText(
+      'MapLibre | OpenFreeMap © OpenMapTiles Data from OpenStreetMap',
+    );
+    const shifts = await page.evaluate(
+      () => (window as unknown as { __shifts: string[] }).__shifts,
+    );
+    expect(shifts).toEqual([]);
   });
 
   test('on a phone the long trip’s field shows beside its route lines, which thin out', async ({

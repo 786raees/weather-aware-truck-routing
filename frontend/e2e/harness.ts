@@ -41,6 +41,25 @@ export const BLANK_STYLE = {
   ],
 };
 
+/** OpenFreeMap's credit as its TileJSON serves it. */
+export const OPENFREEMAP_CREDIT =
+  '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank">&copy; OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>';
+
+/** Serves the blank style with OpenFreeMap's credit on a source a layer draws (MapLibre
+ * credits only those), so the control wraps to two lines on a phone as it does on positron. */
+export async function serveStyleWithCredit(page: Page): Promise<void> {
+  const empty = { type: 'FeatureCollection', features: [] };
+  await page.route('https://tiles.openfreemap.org/**', (route) =>
+    route.fulfill({
+      json: {
+        ...BLANK_STYLE,
+        sources: { credit: { type: 'geojson', data: empty, attribution: OPENFREEMAP_CREDIT } },
+        layers: [...BLANK_STYLE.layers, { id: 'credit', type: 'circle', source: 'credit' }],
+      },
+    }),
+  );
+}
+
 export const rgb = (hex: string): Rgb => {
   const n = parseInt(hex.slice(1), 16); // tokens are #rrggbb
   return [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
