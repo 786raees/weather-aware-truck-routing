@@ -7,7 +7,8 @@ import { LoadWeightField } from './LoadWeightField';
 import { PlaceCombobox } from './PlaceCombobox';
 import { SwapVertical } from './icons';
 import { useShallow } from 'zustand/shallow';
-import { useTripForm } from './store';
+import { resolveDeparture } from './departure';
+import { tripZone, useTripForm } from './store';
 import { SubmitButton } from './SubmitButton';
 import { useNow } from './useNow';
 import { SAME_PLACE, validateTrip, type Trip } from './validate';
@@ -26,12 +27,16 @@ export function TripForm({ onSubmit }: TripFormProps) {
   const [blocked, setBlocked] = useState(0);
   const attempted = blocked > 0;
   const form = useRef<HTMLFormElement>(null);
+  const wall = useTripForm((state) => state.departure);
+  const zone = useTripForm(tripZone);
+  // Resolving the departure is the costly check; it is done once per change, not per keystroke.
+  const departure = useMemo(() => resolveDeparture(wall, zone, nowMs), [wall, zone, nowMs]);
   // Only the messages: a keystroke re-renders this form (and through it the other fields)
   // only when an error or the submit reason changes. Each field reads its own value.
   const { originError, destinationError, departureError, departureProblem, loadError, reason } =
     useTripForm(
       useShallow((state) => {
-        const { errors, ...rest } = validateTrip(state, nowMs);
+        const { errors, ...rest } = validateTrip(state, nowMs, departure);
         return {
           originError: attempted ? errors.origin : null,
           destinationError:

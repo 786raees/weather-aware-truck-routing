@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { getJson } from './http';
 import { limits } from './limits';
 import { PlacesResponseSchema, type Place } from './schemas';
@@ -7,6 +7,8 @@ import { PlacesResponseSchema, type Place } from './schemas';
 /** Typing pauses this long before a search is sent (FR-01, rule.md section 10). */
 export const PLACES_DEBOUNCE_MS = 250;
 export const MAX_SUGGESTIONS = 5;
+
+const NONE: readonly Place[] = [];
 
 export type PlacesStatus = 'short' | 'loading' | 'error' | 'success';
 
@@ -47,8 +49,12 @@ export function usePlaces(text: string, enabled: boolean) {
   else if (typing || result.isFetching || !result.data) status = 'loading';
   else status = 'success';
   // "dal" then "d": the debounced query is still "dal" for 250 ms; its answer is not shown.
-  const results: readonly Place[] =
-    status === 'short' ? [] : (result.data?.results.slice(0, MAX_SUGGESTIONS) ?? []);
+  // Memoised: a new array each keystroke would make the combobox rebuild its collection.
+  const short = status === 'short';
+  const results = useMemo<readonly Place[]>(
+    () => (short ? NONE : (result.data?.results.slice(0, MAX_SUGGESTIONS) ?? NONE)),
+    [short, result.data],
+  );
   // Resolves to whether the search answered this time.
   const retry = () => result.refetch().then((answer) => answer.isSuccess);
   return { results, status, retry };

@@ -1,6 +1,6 @@
 import { limits } from '../api/limits';
 import type { Place } from '../api/schemas';
-import { resolveDeparture, type DepartureProblem } from './departure';
+import { resolveDeparture, type Departure, type DepartureProblem } from './departure';
 import { haversineMi } from './geo';
 import { LOAD_ERROR, parseLoad } from './load';
 import { tripZone, type useTripForm } from './store';
@@ -38,11 +38,18 @@ export interface Validation {
   readonly trip: Trip | null;
 }
 
-/** Checks the whole form at `nowMs` (S2): per-field errors, the submit reason and the trip. */
-export function validateTrip(state: State, nowMs: number): Validation {
+/**
+ * Checks the whole form at `nowMs` (S2): per-field errors, the submit reason and the trip.
+ * `departure` may be passed in already resolved: the form memoises it, as it only changes with
+ * the departure, the zone or the clock, not with each keystroke elsewhere.
+ */
+export function validateTrip(
+  state: State,
+  nowMs: number,
+  departure: Departure = resolveDeparture(state.departure, tripZone(state), nowMs),
+): Validation {
   const { origin, destination } = state;
   const zone = tripZone(state);
-  const departure = resolveDeparture(state.departure, zone, nowMs);
   const loadLb = parseLoad(state.loadText);
   const samePlace =
     origin.place && destination.place
