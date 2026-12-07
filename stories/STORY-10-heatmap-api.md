@@ -2,6 +2,7 @@
 
 | | |
 |---|---|
+| Status | Done — merged to main in 0631009 |
 | Branch | `story/STORY-10-heatmap-api` |
 | Depends on | STORY-09 |
 | External prerequisites | None (recorded Open-Meteo fixtures for lattice nodes). |
@@ -60,6 +61,35 @@ and scrub the heatmap without further requests.
    `classify_wind/rain/snow`.
 10. Classification + encoding for 260 nodes × 49 × 4 completes in < 300 ms on the CI runner.
 11. `export_api_fixtures --check` passes with heatmap included.
+
+## Production check
+
+Measured 2026-12-07 against https://truckwx.vercel.app, deployed from `0631009` (CI run
+47751341461, all five jobs green). Each trip: `/routes`, then `/assessments` and `/heatmap`
+sent at once with the same body, as the browser does; trips 65 s apart, fresh departures,
+load 42,000 lb. Server time is `Server-Timing`; wall time is the pair, from this machine.
+No `/routes` call returned 504, so no retry was needed.
+
+| Trip | /routes (server) | /heatmap (server) | /assessments (server) | Pair, wall | step | nodes | UNKNOWN nodes | partial | UNKNOWN checkpoints |
+|---|---|---|---|---|---|---|---|---|---|
+| Dallas → Denver, 25 mi (first) | 2.75 s | 0.54 s | 0.34 s | 2.17 s | 0.5° | 171 | 0 | false | 0 |
+| Dallas → Denver, 10 mi | 2.75 s | 0.47 s | 0.32 s | 3.13 s | 0.5° | 171 | 0 | false | 0 |
+| Seattle → Miami, 25 mi | 3.39 s | 0.94 s | 0.52 s | 2.80 s | 1.0° | 129 | 0 | false | 0 |
+
+Notes, honestly:
+
+- The first row is the first request this check sent, not the first after the deploy: CI's
+  `smoke-deploy.mjs` ran against the new deployment before it. A true idle cold start was
+  not measured.
+- The weather cache is per instance and cannot be emptied from outside. The 0.5 s Dallas →
+  Denver `/heatmap` is far below what ~165 cold Open-Meteo fetches cost locally, so the
+  instance probably already held those nodes (CI smoke, or traffic from earlier stories).
+  Read these as warm or partly warm figures. They show the deployed endpoint works and
+  returns complete data; they do not prove the cold NFR-P4 budget, which the local
+  recorded-latency check covers.
+- Wall time is well above server time (about 1.5 to 2.5 s): the round trip from this
+  machine and the response size, not the app.
+- The 10 mi row got the same lattice as 25 mi (0.5°, 171 nodes).
 
 ## Design acceptance
 

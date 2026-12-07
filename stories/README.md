@@ -31,7 +31,7 @@ says "Hobby", it now means the Vercel Hobby deployment.
 | [STORY-07](STORY-07-api-foundation-places.md) | API foundation and place search | 06 | FR-01, FR-02, FR-24, NFR-P6, NFR-P9, NFR-R1/R2/R4, §3.6 | Geoapify key (AC 11) | Done |
 | [STORY-08](STORY-08-routing-api.md) | Routing: TomTom, three distinct routes, `/routes` | 04, 07 | FR-06, FR-07, FR-24, NFR-P3, NFR-R1/R2/R5 | TomTom key (AC 12) | Done |
 | [STORY-09](STORY-09-assessments-api.md) | Assessment service and `/assessments` | 05, 06, 08 | FR-02–FR-04, FR-07–FR-15, FR-24, NFR-P4, NFR-P5, NFR-R3 | TomTom key (AC 13) | Done |
-| [STORY-10](STORY-10-heatmap-api.md) | Heatmap backend `/heatmap` | 09 | FR-19, FR-20, FR-24, NFR-P4, NFR-P8, NFR-R5 | — | Not started |
+| [STORY-10](STORY-10-heatmap-api.md) | Heatmap backend `/heatmap` | 09 | FR-19, FR-20, FR-24, NFR-P4, NFR-P8, NFR-R5 | — | Done |
 | [STORY-11](STORY-11-heatmap-webgl-layer.md) | Heatmap WebGL2 layer | 10 | FR-19, NFR-P1, NFR-P2, NFR-P8, §3.5 | — | Not started |
 | [STORY-12](STORY-12-frontend-shell.md) | Frontend shell, tokens, empty state | 11 | §3.3, §3.4, §3.5, §4.2 S1/S11, §4.4, FR-24, NFR-P7 | — | Not started |
 | [STORY-13](STORY-13-trip-form.md) | Trip form | 07, 12 | FR-01–FR-04, §4.2 S2, NFR-P9 | Geoapify key (AC 14) | Not started |
