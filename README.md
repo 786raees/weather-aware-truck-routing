@@ -935,17 +935,17 @@ every `--duration-*` to `0s`, so every transition built from the tokens switches
 
 - **Neutrals** are low-saturation cool greys, so risk is the only saturated colour on screen.
 - **Risk scale** (Low → No Travel, then UNKNOWN): `#b46d0f`, `#973e16`, `#740604`, `#4a002a`,
-  `#010055`, and a neutral `#71777d`. The hue runs amber → red → wine → navy. OKLCH
-  lightness drops 12 points per level, then at least 6 between the two darkest, so the order
-  survives greyscale; chroma stays at or above 0.12 (0.11 for Severe and No Travel), so no
-  level reads as black. `tokens.a11y.test.ts` checks that every risk colour is at least 3:1
-  on the panel, the basemap land and water, and the road casing; that neighbouring levels
-  stay more than ΔE 10 apart (OKLab) for normal, protan, deutan and tritan vision
-  (Viénot/Brettel simulation); that UNKNOWN is neutral and never close to a level; and that
-  text is at least 4.5:1 and focus ring and control outlines at least 3:1. The 3:1 floor on
-  water is why Low is a deep amber rather than a yellow. Chroma 0.12 on all five levels is
-  out of reach: inside sRGB, no such palette also keeps Severe and No Travel apart for
-  protan vision.
+  `#010055`, and a neutral `#71777d`. The hue runs amber → red → wine → navy. OKLCH lightness
+  drops at least 12 points Low → Moderate → High, then at least 6 for each of the last two
+  steps, so the order survives greyscale; chroma stays at or above 0.12 (0.11 for Severe and
+  No Travel), so no level reads as black. `tokens.a11y.test.ts` checks that every risk colour
+  is at least 3:1 on the panel, the basemap land and water, and the road casing; that
+  neighbouring levels stay more than ΔE 10 apart (OKLab) for normal, protan, deutan and
+  tritan vision (Viénot/Brettel simulation); that UNKNOWN is neutral and never close to a
+  level; and that text is at least 4.5:1 and focus ring and control outlines at least 3:1.
+  The 3:1 floor on water is why Low is a deep amber rather than a yellow. Chroma 0.12 on all
+  five levels is out of reach: inside sRGB, no such palette also keeps Severe and No Travel
+  apart for protan vision.
 - **Type:** Inter (variable, Latin subset, self-hosted from `@fontsource-variable/inter`)
   with tabular numerals on figures (the `.num` class); four sizes (12, 14, 16, 20 px).
 - **Basemap:** OpenFreeMap Positron with its paints replaced from `tokens.map` on load

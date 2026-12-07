@@ -960,10 +960,11 @@ App
   the same object. Components use only `var(--…)`. MapLibre paints, the palette texture and
   the SDF icon colours import `tokens.ts` directly.
 - The rule.md §9 grep passes because hex values exist only in `tokens.ts`.
-- **Risk palette:** sequential in hue and in lightness (OKLCH lightness steps of at least
-  12, and at least 6 between the two darkest levels, which have no room for more while
-  keeping chroma of at least 0.11) from Low to No Travel, with no red/green pair. It is checked in CI by a Vitest
-  test, `tokens.a11y.test.ts`:
+- **Risk palette:** sequential in hue and in lightness from Low to No Travel, with no
+  red/green pair. OKLCH lightness drops at least 12 points Low → Moderate → High, then at
+  least 6 for each of the last two steps (High → Severe, Severe → No Travel): below that
+  there is no room for 12-point steps that keep chroma of at least 0.11. It is checked in
+  CI by a Vitest test, `tokens.a11y.test.ts`:
   - contrast ≥ 3:1 against the basemap and panel backgrounds;
   - adjacent levels still separate under simulated protan, deutan and tritan vision
     (Brettel/Viénot matrices, ΔE threshold).
