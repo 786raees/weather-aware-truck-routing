@@ -405,3 +405,45 @@ test.describe('AC 6: basemap style never answers', () => {
     await expect(banner).toBeVisible();
   });
 });
+
+test.describe('the loading cover when tiles hang', () => {
+  test('fades within the fallback though MapLibre never fires load', async ({ page }) => {
+    test.setTimeout(45_000);
+    // The fixture style plus one vector source a layer draws, so the map asks for tiles.
+    const fixture = JSON.parse(
+      readFileSync(new URL('./fixtures/basemap-style.json', import.meta.url), 'utf8'),
+    ) as { layers: object[] };
+    const style = {
+      ...fixture,
+      sources: {
+        openmaptiles: {
+          type: 'vector',
+          tiles: ['https://tiles.openfreemap.org/planet/{z}/{x}/{y}.pbf'],
+          maxzoom: 14,
+        },
+      },
+      layers: [
+        ...fixture.layers,
+        { id: 'water', type: 'fill', source: 'openmaptiles', 'source-layer': 'water' },
+      ],
+    };
+    // Registered after the fixture route, so these win: the style answers, every tile hangs.
+    const held: string[] = [];
+    await page.route('https://tiles.openfreemap.org/**', (route) => {
+      if (route.request().url().endsWith('.pbf')) held.push(route.request().url());
+      else return route.fulfill({ json: style });
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const start = Date.now();
+    await page.goto('/');
+    const cover = page.getByText('Loading map');
+    await expect(cover).toBeVisible();
+    // STYLE_TIMEOUT_MS after the style, the staged reveal, then READY_FALLBACK_MS; with margin.
+    await expect(cover).toBeHidden({ timeout: 10_000 + 1_500 + 5_000 });
+    expect(Date.now() - start).toBeGreaterThan(10_000); // it did wait for the tiles first
+    expect(held.length).toBeGreaterThan(0);
+    // The map works: no notice, since the basemap style itself loaded.
+    await expect(page.getByText('Basemap unavailable', { exact: true })).toHaveCount(0);
+    await expect(page.locator('[data-region="map"]')).not.toHaveAttribute('aria-busy');
+  });
+});

@@ -131,6 +131,8 @@ export class MapController {
   private basemapFailed = false;
   /** Set once the user pans or zooms; until then a panel change refits the US. */
   private userMoved = false;
+  /** Set by `destroy`: timers still pending then must not touch the removed map. */
+  private removed = false;
   /** Whether layers can be added: `create` resolves after load; the shell swaps styles. */
   private styleLoaded: boolean;
 
@@ -228,20 +230,27 @@ export class MapController {
     });
     // Ready once the staged reveal has drawn and the map has gone idle, so the loading cover
     // fades on light frames instead of popping inside the heavy ones that follow; never later
-    // than READY_FALLBACK_MS after the reveal. The blank fallback has nothing to reveal.
-    map.once('load', () => {
-      const ready = () => {
-        shell.onReady();
-        // The dashed-line shader the first zoom-in would link, linked once the page is idle
-        // rather than inside the load the loading cover hides (Lighthouse counts that).
-        const warm = () => void warmDashedLines(map);
-        if ('requestIdleCallback' in window) requestIdleCallback(warm);
-        else setTimeout(warm); // Safari
-      };
-      if (this.revealBasemap) {
-        this.revealBasemap(map, () => onceOrAfter(map, 'idle', READY_FALLBACK_MS, ready));
-      } else ready();
-    });
+    // than READY_FALLBACK_MS after the reveal. `load` waits for every tile and TileJSON, and
+    // one request that hangs holds it back for good, so the reveal starts STYLE_TIMEOUT_MS
+    // after the first style at the latest, on whatever has drawn. The blank fallback has
+    // nothing to reveal.
+    map.once('style.load', () =>
+      onceOrAfter(map, 'load', STYLE_TIMEOUT_MS, () => {
+        if (this.removed) return; // a removed map throws on getLayer
+        const ready = () => {
+          if (this.removed) return;
+          shell.onReady();
+          // The dashed-line shader the first zoom-in would link, linked once the page is idle
+          // rather than inside the load the loading cover hides (Lighthouse counts that).
+          const warm = () => void warmDashedLines(map);
+          if ('requestIdleCallback' in window) requestIdleCallback(warm);
+          else setTimeout(warm); // Safari
+        };
+        if (this.revealBasemap) {
+          this.revealBasemap(map, () => onceOrAfter(map, 'idle', READY_FALLBACK_MS, ready));
+        } else ready();
+      }),
+    );
     // With a listener attached MapLibre does not log errors itself. Only a failed style is
     // reported: a single missing tile is not worth a notice.
     map.on('error', () => {
@@ -336,6 +345,7 @@ export class MapController {
   }
 
   destroy(): void {
+    this.removed = true;
     this.stopWaiting();
     this.decoder?.terminate();
     this.map.remove();
