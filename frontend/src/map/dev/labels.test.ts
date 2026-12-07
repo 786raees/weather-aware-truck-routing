@@ -35,8 +35,10 @@ test('the hover names the level with its variable, then the values', () => {
   expect(text.replaceAll('\u00a0', ' ')).toBe(
     'Snow: Low · wind 4.1 mph, gusts 6.0 mph · rain 0.00 in/h · snow 0.00 in/h',
   );
-  // A narrow panel may wrap only between parts.
-  for (const part of text.split(' · ')) expect(part).not.toContain(' ');
+  // A narrow panel may wrap only after a separator, so a line never starts with its dot.
+  const parts = text.split(' · ');
+  expect(parts).toHaveLength(4);
+  for (const part of parts) expect(part).not.toContain(' ');
 });
 
 test('the hover says when a value or the level is missing', () => {

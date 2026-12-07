@@ -57,5 +57,5 @@ export function hoverText(variable: HeatVariable, sample: HeatSample): string {
     `snow ${amount(sample.snowInHr, 2, 'in/h')}`,
   ]
     .map((part) => part.replaceAll(' ', NBSP))
-    .join(' · ');
+    .join(`${NBSP}· `); // a wrap leaves the dot at the end of the line
 }
