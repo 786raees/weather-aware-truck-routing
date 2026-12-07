@@ -748,10 +748,12 @@ decoded, uploaded or re-created.
   node), triangulates the corridor `MultiPolygon` with its holes (earcut, Web Mercator) and
   transfers the buffers back. The main thread only uploads them, once per response.
 - **Shader.** The fragment shader finds the 4 lattice nodes around each pixel. Each node's
-  cell shows its own level's exact colour, as the checkpoints and the hover do (FR-19);
-  only a band of ±0.2 cells around the midline between two nodes
-  (`mapTokens.heatBlendHalfWidth`) blends their colours with smoothstep weights, so the
-  field has no hard steps and never shows an in-between class. Nodes outside the corridor
+  cell shows its own level's exact colour at its core, as the checkpoints and the hover do
+  (FR-19); a band of ±0.35 cells around the midline between two nodes
+  (`mapTokens.heatBlendHalfWidth`) blends their colours with smoothstep weights, so a lone
+  node reads as a soft patch rather than a block at zoom 5–8 and the field never shows an
+  in-between class. The centre half of each cell stays within ΔE 5 of its node's colour
+  (an e2e test). Nodes outside the corridor
   are left out; UNKNOWN nodes (level 5) draw a diagonal hatch in the `unknown` token, never
   the Low colour, at full strength up to that band. Any lattice step (0.5°, 1.0°, 2.0°)
   renders the same way: the step is a uniform.
