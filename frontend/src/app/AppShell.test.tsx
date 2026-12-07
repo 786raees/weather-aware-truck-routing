@@ -126,4 +126,28 @@ describe('mobile bottom sheet', () => {
     await userEvent.click(handle);
     expect(scrollTo).toHaveBeenLastCalledWith({ top: 0 });
   });
+
+  test.each(['Map content', 'Timeline content'])(
+    'focus moving into the region with %s lowers an expanded sheet',
+    (content) => {
+      mockViewport(360);
+      renderShell();
+      const scroller = document.querySelector<HTMLElement>('[data-region="panel"]');
+      if (!scroller) throw new Error('no sheet scroller');
+      const scrollTo = vi.fn();
+      scroller.scrollTo = scrollTo;
+      const region = screen.getByText(content).closest('section');
+      const focusIn = () => region?.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+
+      act(focusIn); // at its peek the sheet stays put
+      expect(scrollTo).not.toHaveBeenCalled();
+
+      Object.defineProperty(scroller, 'scrollTop', { value: 500, configurable: true });
+      act(() => {
+        scroller.dispatchEvent(new Event('scroll'));
+      });
+      act(focusIn);
+      expect(scrollTo).toHaveBeenLastCalledWith({ top: 0 });
+    },
+  );
 });

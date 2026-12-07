@@ -159,6 +159,39 @@ test.describe('tablet panel and mobile sheet', () => {
     await expect(handle).toHaveAttribute('aria-expanded', 'false');
     await expect(footer).not.toBeInViewport();
   });
+
+  test('at 360 px every focused element is on screen, not under the sheet', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await openApp(page);
+    // Start from the expanded sheet, as someone reading the panel would.
+    await page.getByRole('button', { name: 'Trip panel' }).click();
+    for (let i = 0; i < 40; i++) {
+      await page.keyboard.press('Tab');
+      const focused = await page.evaluate(() => {
+        const el = document.activeElement as HTMLElement;
+        return {
+          region: el.closest<HTMLElement>('[data-region]')?.dataset.region,
+          name: el.getAttribute('aria-label') ?? el.textContent?.trim() ?? el.tagName,
+        };
+      });
+      // The element hit at its centre is the element itself (or its content), once any sheet
+      // movement has settled.
+      await expect
+        .poll(
+          () =>
+            page.evaluate(() => {
+              const el = document.activeElement as HTMLElement;
+              const r = el.getBoundingClientRect();
+              const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+              return hit !== null && el.contains(hit);
+            }),
+          { message: `${focused.name} is visible when focused` },
+        )
+        .toBe(true);
+      if (focused.region === 'timeline') return;
+    }
+    throw new Error('Tab never reached the timeline');
+  });
 });
 
 test.describe('AC 8: 200% zoom at 1280 px', () => {

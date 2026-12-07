@@ -62,6 +62,11 @@ export function AppShell({ brand, main, footer, map, timeline }: AppShellProps) 
     if (scroller) setSheetExpanded(scroller.scrollTop > peekTop / 2);
   };
 
+  // The expanded sheet covers the map and timeline; focus moving there brings it back down.
+  const lowerSheet = () => {
+    if (layout === 'mobile' && sheetExpanded) sheetScroller.current?.scrollTo({ top: 0 });
+  };
+
   const toggleSheet = () => {
     const sheet = panelRef.current;
     if (!sheet) return;
@@ -127,12 +132,23 @@ export function AppShell({ brand, main, footer, map, timeline }: AppShellProps) 
         </div>
       </div>
 
-      <section ref={mapRef} className={styles.map} aria-label="Route map" data-region="map">
+      <section
+        ref={mapRef}
+        className={styles.map}
+        aria-label="Route map"
+        data-region="map"
+        onFocus={lowerSheet}
+      >
         <MapInsetContext value={layout === 'tablet' && panelOpen ? overlay : NO_INSET}>
           {map}
         </MapInsetContext>
       </section>
-      <section className={styles.timeline} aria-label="Forecast timeline" data-region="timeline">
+      <section
+        className={styles.timeline}
+        aria-label="Forecast timeline"
+        data-region="timeline"
+        onFocus={lowerSheet}
+      >
         {timeline}
       </section>
     </div>
