@@ -148,6 +148,7 @@ npm run lint
 npm run format:check
 npm test
 npm run build && npm run check:bundle   # initial JS + CSS <= 250 KB gzip
+npm run check:bundle:harness  # builds the harness; fails unless maplibre-gl loads lazily
 npm run e2e                   # Playwright smoke + heatmap specs (`npx playwright install chromium`)
 npm run perf:slider           # heatmap long tasks in headed Chrome (see "Heatmap layer")
 ```

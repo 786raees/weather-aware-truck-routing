@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
-import { checkBundle, formatReport, initialFiles } from './check-bundle.mjs';
+import { checkBundle, checkLazy, formatLazy, formatReport, initialFiles } from './check-bundle.mjs';
 
 const manifest = {
   'index.html': {
@@ -81,5 +81,68 @@ describe('check-bundle', () => {
     } finally {
       rmSync(dist, { recursive: true, force: true });
     }
+  });
+
+  test('the CLI exits 1 when --lazy names a package in the initial load', () => {
+    const dist = mkdtempSync(join(tmpdir(), 'check-bundle-'));
+    try {
+      mkdirSync(join(dist, '.vite'));
+      mkdirSync(join(dist, 'assets'));
+      writeFileSync(join(dist, '.vite', 'manifest.json'), JSON.stringify(EAGER));
+      for (const file of ['index.js', 'maplibre-gl-1.js'])
+        writeFileSync(join(dist, 'assets', file), 'x');
+      const script = fileURLToPath(new URL('./check-bundle.mjs', import.meta.url));
+
+      const cli = spawnSync(process.execPath, [script, dist, '--lazy', 'maplibre-gl'], {
+        encoding: 'utf8',
+      });
+
+      expect(cli.status).toBe(1);
+      expect(cli.stdout).toContain(
+        'maplibre-gl: in the initial load (assets/maplibre-gl-1.js): FAIL',
+      );
+    } finally {
+      rmSync(dist, { recursive: true, force: true });
+    }
+  });
+});
+
+const MAPLIBRE = 'node_modules/maplibre-gl/dist/maplibre-gl.mjs';
+// Imported statically, the library becomes a shared chunk the entry loads up front.
+const EAGER = {
+  'index.html': { file: 'assets/index.js', isEntry: true, imports: ['_maplibre-gl-1.js'] },
+  '_maplibre-gl-1.js': { file: 'assets/maplibre-gl-1.js', name: 'maplibre-gl' },
+};
+
+describe('check-bundle --lazy', () => {
+  test('passes when the package is a dynamic import and nothing of it loads up front', () => {
+    const result = checkLazy(
+      {
+        'index.html': { file: 'assets/index.js', isEntry: true, dynamicImports: [MAPLIBRE] },
+        [MAPLIBRE]: { file: 'assets/maplibre-gl-1.js', name: 'maplibre-gl', isDynamicEntry: true },
+        'node_modules/maplibre-gl/dist/maplibre-gl.css': { file: 'assets/maplibre-gl-1.css' },
+      },
+      'maplibre-gl',
+    );
+    expect(result.ok).toBe(true);
+    expect(formatLazy(result)).toBe('maplibre-gl: lazy only (assets/maplibre-gl-1.js): OK');
+  });
+
+  test('fails when a static import puts the package in the initial load', () => {
+    const result = checkLazy(EAGER, 'maplibre-gl');
+    expect(result.ok).toBe(false);
+    expect(result.eager).toEqual(['assets/maplibre-gl-1.js']);
+  });
+
+  test('fails when the package has no chunk of its own, e.g. bundled into the entry', () => {
+    const result = checkLazy(
+      {
+        'index.html': { file: 'assets/index.js', isEntry: true },
+        'node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs': { file: 'assets/worker.mjs' },
+      },
+      'maplibre-gl',
+    );
+    expect(result.ok).toBe(false);
+    expect(formatLazy(result)).toBe('maplibre-gl: no dynamically imported maplibre-gl chunk: FAIL');
   });
 });

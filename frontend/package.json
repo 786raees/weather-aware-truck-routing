@@ -14,6 +14,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "check:bundle": "node scripts/check-bundle.mjs",
+    "check:bundle:harness": "vite build --mode harness && node scripts/check-bundle.mjs dist-harness --lazy maplibre-gl",
     "smoke:deploy": "node scripts/smoke-deploy.mjs",
     "e2e": "playwright test",
     "perf:slider": "node scripts/perf-slider.mjs",
