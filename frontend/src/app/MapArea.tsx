@@ -16,14 +16,14 @@ export default function MapArea() {
   const [status, setStatus] = useState<Status>('loading');
   const [basemapUnavailable, setBasemapUnavailable] = useState(false);
   const announce = useAnnounce();
-  const insetLeft = useContext(MapInsetContext);
+  const inset = useContext(MapInsetContext);
   const controllerRef = useRef<MapController>(null);
-  // Read when the map is created; later changes go through setInsetLeft below.
-  const initialInset = useRef(insetLeft);
+  // Read when the map is created; later changes go through setInset below.
+  const initialInset = useRef(inset);
 
   useEffect(() => {
-    controllerRef.current?.setInsetLeft(insetLeft);
-  }, [insetLeft]);
+    controllerRef.current?.setInset(inset);
+  }, [inset]);
 
   // A ref callback with cleanup (React 19): the map lives exactly as long as its container.
   const mountMap = useCallback(
@@ -32,7 +32,7 @@ export default function MapArea() {
       try {
         controller = new MapController(container, {
           styleUrl: STYLE_URL,
-          insetLeft: initialInset.current,
+          inset: initialInset.current,
           onReady: () => setStatus('ready'),
           onBasemapUnavailable: () => {
             setBasemapUnavailable(true);

@@ -2,13 +2,13 @@ import { act, render, screen } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { LiveRegion } from './LiveRegion';
 import MapArea from './MapArea';
-import { MapInsetContext } from './mapInset';
+import { MapInsetContext, NO_INSET } from './mapInset';
 import type { MapControllerOptions } from './mapControllerStub';
 
 const controller = vi.hoisted(() => ({
   options: undefined as MapControllerOptions | undefined,
   throws: false,
-  setInsetLeft: vi.fn(),
+  setInset: vi.fn(),
   destroy: vi.fn(),
 }));
 
@@ -18,7 +18,7 @@ vi.mock('./mapControllerStub', () => ({
       if (controller.throws) throw new Error('Failed to initialize WebGL');
       controller.options = options;
     }
-    setInsetLeft = controller.setInsetLeft;
+    setInset = controller.setInset;
     destroy = controller.destroy;
   },
 }));
@@ -26,11 +26,11 @@ vi.mock('./mapControllerStub', () => ({
 beforeEach(() => {
   controller.options = undefined;
   controller.throws = false;
-  controller.setInsetLeft.mockClear();
+  controller.setInset.mockClear();
   controller.destroy.mockClear();
 });
 
-const renderArea = (inset = 0) =>
+const renderArea = (inset = NO_INSET) =>
   render(
     <LiveRegion>
       <MapInsetContext value={inset}>
@@ -73,16 +73,16 @@ test('MapLibre failing to start WebGL shows the S11 notice', () => {
 });
 
 test('passes the overlay inset at creation and when it changes; destroys on unmount', () => {
-  const { rerender, unmount } = renderArea(404);
-  expect(controller.options?.insetLeft).toBe(404);
+  const { rerender, unmount } = renderArea({ top: 0, left: 404 });
+  expect(controller.options?.inset).toEqual({ top: 0, left: 404 });
   rerender(
     <LiveRegion>
-      <MapInsetContext value={0}>
+      <MapInsetContext value={NO_INSET}>
         <MapArea />
       </MapInsetContext>
     </LiveRegion>,
   );
-  expect(controller.setInsetLeft).toHaveBeenLastCalledWith(0);
+  expect(controller.setInset).toHaveBeenLastCalledWith(NO_INSET);
   unmount();
   expect(controller.destroy).toHaveBeenCalled();
 });

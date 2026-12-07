@@ -4,14 +4,15 @@ import { Map as MapLibreMap, NavigationControl, setWorkerUrl } from 'maplibre-gl
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { blankStyle, muteBasemap, US_BOUNDS } from '../design/basemap';
 import { tokens } from '../design/tokens';
+import type { MapInset } from './mapInset';
 import { stageBasemap, type StagedMap } from './basemapStages';
 
 setWorkerUrl(workerUrl);
 
 export interface MapControllerOptions {
   readonly styleUrl: string;
-  /** Pixels of map covered by an overlay panel at the left edge. */
-  readonly insetLeft: number;
+  /** Pixels of map covered by an overlay panel at the top and left edges. */
+  readonly inset: MapInset;
   /** Called once the first style (the basemap, or the blank fallback) has rendered. */
   readonly onReady: () => void;
   /** Called when the basemap style cannot load; the map falls back to a blank style. */
@@ -20,7 +21,7 @@ export interface MapControllerOptions {
 
 // Breathing room around the United States in the first view.
 const FIT_PADDING = Number.parseFloat(tokens.space[6]);
-const padding = (left: number) => ({ top: 0, right: 0, bottom: 0, left });
+const padding = ({ top, left }: MapInset) => ({ top, right: 0, bottom: 0, left });
 
 /**
  * Local stand-in for STORY-11's `MapController` (ARCHITECTURE 5.2): a plain class that owns
@@ -30,7 +31,7 @@ const padding = (left: number) => ({ top: 0, right: 0, bottom: 0, left });
 export class MapController {
   readonly map: MapLibreMap;
   private styleLoaded = false;
-  private insetLeft: number;
+  private inset: MapInset;
   private revealBasemap?: (map: StagedMap) => void;
 
   constructor(container: HTMLElement, options: MapControllerOptions) {
@@ -40,7 +41,8 @@ export class MapController {
       dragRotate: false,
       pitchWithRotate: false,
       touchPitch: false,
-      renderWorldCopies: false,
+      // Zoomed out on a small map, the world repeats instead of ending in a blank edge.
+      renderWorldCopies: true,
       // Labels appear at once instead of fading in over many extra frames.
       fadeDuration: 0,
       // The basemap only ever arrives through muteBasemap, whose output the unit tests pin;
@@ -49,8 +51,8 @@ export class MapController {
       locale: { 'Map.Title': 'Map. Arrow keys pan, plus and minus zoom.' },
     });
     // The camera centres on the part of the map an overlay panel leaves free.
-    this.insetLeft = options.insetLeft;
-    this.map.setPadding(padding(options.insetLeft));
+    this.inset = options.inset;
+    this.map.setPadding(padding(options.inset));
     this.map.fitBounds(US_BOUNDS, { padding: FIT_PADDING, duration: 0 });
     // A dispatch map stays north-up: no rotation from touch or keyboard either.
     this.map.touchZoomRotate.disableRotation();
@@ -81,13 +83,13 @@ export class MapController {
     });
   }
 
-  /** Keeps the view centred in the free area when the overlay panel opens or closes. */
-  setInsetLeft(insetLeft: number): void {
-    if (insetLeft === this.insetLeft) return;
-    this.insetLeft = insetLeft;
+  /** Keeps the view centred in the free area when the overlay panel opens, closes or grows. */
+  setInset(inset: MapInset): void {
+    if (inset.top === this.inset.top && inset.left === this.inset.left) return;
+    this.inset = inset;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.map.easeTo({
-      padding: padding(insetLeft),
+      padding: padding(inset),
       duration: reduce ? 0 : Number.parseFloat(tokens.duration.base),
     });
   }

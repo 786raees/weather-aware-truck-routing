@@ -3,8 +3,28 @@ import { tokens } from '../design/tokens';
 
 const px = (value: string): number => Number.parseFloat(value);
 
+/** Pixels of map hidden under the panel at the top and left edges. */
+export interface MapInset {
+  readonly top: number;
+  readonly left: number;
+}
+
+export const NO_INSET: MapInset = { top: 0, left: 0 };
+
 /** Width the open tablet overlay panel covers at the map's left edge, margins included. */
 export const OVERLAY_PANEL_INSET = px(tokens.size.panelTablet) + 2 * px(tokens.space[3]);
 
-/** Pixels of map hidden under the panel, so the camera can centre on the free part. */
-export const MapInsetContext = createContext(0);
+// Narrower than this beside the panel (a portrait tablet), the US fits better below it.
+const MIN_FREE_WIDTH = 560;
+
+/**
+ * Where the open tablet panel leaves the most map: beside it, or below it when the strip
+ * beside it is too narrow. `panelBottom` is measured from the map's top edge.
+ */
+export const overlayInset = (mapWidth: number, panelBottom: number): MapInset =>
+  mapWidth - OVERLAY_PANEL_INSET < MIN_FREE_WIDTH
+    ? { top: Math.round(panelBottom) + px(tokens.space[3]), left: 0 }
+    : { top: 0, left: OVERLAY_PANEL_INSET };
+
+/** Map hidden under the panel, so the camera can centre on the free part. */
+export const MapInsetContext = createContext<MapInset>(NO_INSET);

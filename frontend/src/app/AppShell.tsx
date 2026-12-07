@@ -1,7 +1,7 @@
-import { useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { ChevronLeft, ChevronRight } from './icons';
-import { MapInsetContext, OVERLAY_PANEL_INSET } from './mapInset';
+import { MapInsetContext, NO_INSET, overlayInset, type MapInset } from './mapInset';
 import { useLayout } from './useLayout';
 import styles from './AppShell.module.css';
 
@@ -30,6 +30,23 @@ export function AppShell({ brand, main, footer, map, timeline }: AppShellProps) 
   const spacer = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<HTMLElement>(null);
+  const [overlay, setOverlay] = useState<MapInset>(NO_INSET);
+
+  // The tablet panel's footprint on the map, re-measured as the panel or the map resizes.
+  useEffect(() => {
+    const frame = sheetScroller.current;
+    const map = mapRef.current;
+    if (layout !== 'tablet' || !frame || !map) return;
+    const observer = new ResizeObserver(() => {
+      const bottom = frame.getBoundingClientRect().bottom - map.getBoundingClientRect().top;
+      const next = overlayInset(map.clientWidth, bottom);
+      setOverlay((prev) => (prev.top === next.top && prev.left === next.left ? prev : next));
+    });
+    observer.observe(frame);
+    observer.observe(map);
+    return () => observer.disconnect();
+  }, [layout]);
 
   const collapsed = layout === 'tablet' && !panelOpen;
 
@@ -110,8 +127,8 @@ export function AppShell({ brand, main, footer, map, timeline }: AppShellProps) 
         </div>
       </div>
 
-      <section className={styles.map} aria-label="Route map" data-region="map">
-        <MapInsetContext value={layout === 'tablet' && panelOpen ? OVERLAY_PANEL_INSET : 0}>
+      <section ref={mapRef} className={styles.map} aria-label="Route map" data-region="map">
+        <MapInsetContext value={layout === 'tablet' && panelOpen ? overlay : NO_INSET}>
           {map}
         </MapInsetContext>
       </section>

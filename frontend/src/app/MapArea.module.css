@@ -1,7 +1,8 @@
+/* Water, so any area past the world's edge reads as open sea rather than a blank gap. */
 .area {
   position: absolute;
   inset: 0;
-  background: var(--map-land);
+  background: var(--map-water);
 }
 
 .canvas {
