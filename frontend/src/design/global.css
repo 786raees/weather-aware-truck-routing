@@ -34,7 +34,6 @@ body {
   font-family: var(--font-sans);
   font-size: var(--font-size-sm);
   line-height: var(--line-height-base);
-  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -72,6 +71,12 @@ a:hover {
 
 :focus:not(:focus-visible) {
   outline: none;
+}
+
+/* Figures that line up in columns or tick under a scale. Only on numbers: Inter's tabular
+   set also widens the hyphen, so on body text "Weather-Aware" gains gaps. */
+.num {
+  font-variant-numeric: tabular-nums;
 }
 
 .visually-hidden {

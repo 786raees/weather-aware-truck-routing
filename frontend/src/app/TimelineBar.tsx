@@ -34,7 +34,7 @@ export function TimelineBar() {
         >
           <span className={styles.thumb} />
         </div>
-        <ol className={styles.ticks} aria-hidden="true">
+        <ol className={`${styles.ticks} num`} aria-hidden="true">
           {LABELS.map((hour) => (
             <li key={hour} style={{ '--at': hour / HOURS } as CSSProperties}>
               {hour === 0 ? 'Departure' : `+${hour} h`}
