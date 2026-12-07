@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { HEAT_VARIABLES } from '../heatmap/types';
-import type { MapController } from '../MapController';
+import { BasemapError, type MapController } from '../MapController';
 import { FIXTURE_NAMES, fixtureUrl } from './fixture';
 import { HarnessSession, type HarnessSummary } from './HarnessSession';
 import styles from './HeatmapHarness.module.css';
@@ -57,7 +57,11 @@ export function HeatmapHarness() {
     sessionRef.current = session;
     const fail = (error: unknown) => {
       if (error instanceof DOMException && error.name === 'AbortError') return; // unmounted
-      setStatus({ kind: 'error', message: error instanceof Error ? error.message : String(error) });
+      const message =
+        error instanceof BasemapError
+          ? error.message
+          : `Could not show the heatmap: ${error instanceof Error ? error.message : String(error)}`;
+      setStatus({ kind: 'error', message });
     };
     session
       .start(container)
@@ -187,7 +191,7 @@ export function HeatmapHarness() {
             'Loading the map and the fixture heatmap…'
           ) : (
             <>
-              <span>Could not show the heatmap: {status.message}</span>
+              <span>{status.message}</span>
               <button type="button" className={styles.button} onClick={() => location.reload()}>
                 Retry
               </button>

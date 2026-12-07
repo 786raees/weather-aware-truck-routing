@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { userEvent } from '@testing-library/user-event';
 import { beforeEach, expect, test, vi } from 'vitest';
+import { BasemapError } from '../MapController';
 import { HeatmapHarness } from './HeatmapHarness';
 import type { HarnessSummary } from './HarnessSession';
 
@@ -81,6 +82,20 @@ test('shows the error with a retry when the fixture cannot load', async () => {
   );
   expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
   expect(screen.getByRole('slider', { name: 'Forecast hour' })).toBeDisabled();
+});
+
+test('a basemap that fails says so in its own words', async () => {
+  const style = 'https://tiles.openfreemap.org/styles/positron';
+  render(<HeatmapHarness />);
+  await act(async () => {
+    session.starts[0]?.reject(
+      new BasemapError({ message: 'AJAXError', status: 500, url: style }, style),
+    );
+  });
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    /^The basemap did not load \(HTTP 500 from tiles\.openfreemap\.org\)\. Check the connection, then retry\.Retry$/,
+  );
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
 });
 
 test('ignores the start that StrictMode aborts and shows the one that stays', async () => {

@@ -469,9 +469,9 @@ test.describe('heatmap harness', () => {
     await expect(page.getByLabel('Fixture')).toHaveValue('withheld');
   });
 
-  for (const [failure, answer] of [
-    ['answers 500', (route: Route) => route.fulfill({ status: 500, body: 'down' })],
-    ['is unreachable', (route: Route) => route.abort('internetdisconnected')],
+  for (const [failure, answer, said] of [
+    ['answers 500', (route: Route) => route.fulfill({ status: 500, body: 'down' }), 'HTTP 500'],
+    ['is unreachable', (route: Route) => route.abort('internetdisconnected'), 'no response'],
   ] as const) {
     test(`when the basemap style ${failure}, the page shows the error and Retry recovers`, async ({
       page,
@@ -479,7 +479,9 @@ test.describe('heatmap harness', () => {
       await page.route('https://tiles.openfreemap.org/**', answer);
       await page.goto(`${HARNESS_URL}?fixture=reference`);
       const alert = page.getByRole('alert');
-      await expect(alert).toContainText('Could not show the heatmap: the basemap did not load');
+      await expect(alert).toContainText(
+        `The basemap did not load (${said} from tiles.openfreemap.org). Check the connection, then retry.`,
+      );
       await expect(page.getByText(/^Loading the map/)).toHaveCount(0);
 
       await page.unroute('https://tiles.openfreemap.org/**');

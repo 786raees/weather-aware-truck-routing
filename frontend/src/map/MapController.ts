@@ -22,6 +22,20 @@ export interface MapControllerOptions {
   readonly signal?: AbortSignal;
 }
 
+/**
+ * The basemap's style, or a source it needs, failed to load. Its message is written for the
+ * person at the screen (status and host, what to do); the raw error is its `cause`.
+ */
+export class BasemapError extends Error {
+  constructor(cause: { message: string; status?: unknown; url?: unknown }, styleUrl: string) {
+    const status = typeof cause.status === 'number' && cause.status > 0 ? cause.status : null;
+    const host = new URL(typeof cause.url === 'string' ? cause.url : styleUrl, location.href).host;
+    const what = status === null ? `no response from ${host}` : `HTTP ${status} from ${host}`;
+    super(`The basemap did not load (${what}). Check the connection, then retry.`, { cause });
+    this.name = 'BasemapError';
+  }
+}
+
 const LOWER_48: LngLatBoundsLike = [
   [-125, 24],
   [-66.5, 49.5],
@@ -61,7 +75,7 @@ export class MapController {
       signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
     });
     try {
-      await Promise.race([styleLoaded(map), aborted]);
+      await Promise.race([styleLoaded(map, styleUrl), aborted]);
       undashSolidLines(map);
       // Shader work the first zoom would do, done now behind the caller's loading state.
       await Promise.race([warmDashedLines(map), aborted]);
@@ -94,11 +108,12 @@ export class MapController {
  * Resolves on the map's `load`. An `error` before it means the style, or a source it needs,
  * failed (risk R4): `load` would never fire, so it rejects instead of waiting forever.
  */
-function styleLoaded(map: MapLibreMap): Promise<void> {
+function styleLoaded(map: MapLibreMap, styleUrl: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const onError = ({ error }: MapErrorEvent) => {
       map.off('load', onLoad);
-      reject(new Error(`the basemap did not load (${error.message})`, { cause: error }));
+      console.error(error); // the raw error, for whoever opens the console
+      reject(new BasemapError(error, styleUrl));
     };
     const onLoad = () => {
       map.off('error', onError);
