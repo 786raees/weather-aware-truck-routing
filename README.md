@@ -173,6 +173,18 @@ rather than measuring the no-WebGL notice. Lighthouse's desktop preset does not 
 speed, so a slow or busy machine also scores low; the result is recorded with its benchmark
 index in the story file. STORY-18 re-checks it against production.
 
+On an ordinary laptop GPU (Intel, ANGLE Direct3D11) the remaining cost is MapLibre's own
+start-up: creating the WebGL2 context, parsing the style, and compiling one shader program per
+layer type, each a single synchronous call. Three changes cut what the app controls: the
+dashed disputed-boundary layer starts at zoom 5 (one shader fewer at S1, which renders
+byte-identical without it), style validation is skipped for the style `muteBasemap` produces,
+and basemap lines, label text and icons are revealed one frame apart after `load`
+(`src/app/basemapStages.ts`), so their shaders compile in separate 100–220 ms tasks instead
+of one 460–600 ms task. In an alternating A/B on a busy laptop this cut the blocking time
+after first paint from 639 ms to 395 ms (median of 5). The Lighthouse median there stayed at
+0.68–0.70, because every remaining task is a single call inside MapLibre or Chrome; the
+attribution and numbers are in the STORY-12 AC 2 record.
+
 ## Risk rules
 
 The brief's wind, rain and snow thresholds and its load rules are encoded once, in
@@ -936,7 +948,9 @@ every `--duration-*` to `0s`, so every transition built from the tokens switches
   with tabular numerals everywhere; four sizes (12, 14, 16, 20 px).
 - **Basemap:** OpenFreeMap Positron with its paints replaced from `tokens.map` on load
   (`src/design/basemap.ts`). If the style cannot load, the map switches to a plain
-  land-coloured style and shows "Basemap unavailable" (risk R4).
+  land-coloured style and shows "Basemap unavailable" (risk R4). Its lines and labels are
+  revealed one frame apart once it has drawn (`src/app/basemapStages.ts`, see "Lighthouse and
+  the GPU").
 
 **Responsive layout** (`src/app/AppShell.tsx`). The layout is picked in JS from the token
 breakpoints and set as `data-layout`, so the CSS has no pixel media queries.
@@ -978,8 +992,10 @@ the same shape (`src/app/mapControllerStub.ts`) owns the map.
   are installed.
 - **TypeScript 6.0, not 7:** typescript-eslint supports TypeScript below 6.1 only.
 - **Lighthouse Performance in CI is a guard at 0.80, not the 0.90 target:** the runner has
-  no GPU, so it measures software WebGL (see "Lighthouse and the GPU"). Stripping basemap
-  layers to pass there was rejected; the 0.90 check runs on a machine with a GPU.
+  no GPU, so it measures software WebGL (see "Lighthouse and the GPU"). Stripping visible
+  basemap content to pass was rejected; the 0.90 check runs on a machine with a GPU. Only
+  work that never reaches the screen at S1 was cut: `boundary_disputed` starts at zoom 5,
+  since S1 renders byte-identical without it, and it still draws when zoomed in.
 - **Health `version`:** the backend package version (`truckwx.__version__`), so no extra
   environment variable is needed.
 - **Heatmap as a custom WebGL2 layer** (ADR-06): one texture upload per response and one
