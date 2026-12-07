@@ -25,11 +25,24 @@ export function defaultDeparture(nowMs: number, zone: string): WallClock {
   };
 }
 
+// Building a DateTimeFormat costs far more than using one, and the form formats on every
+// render: keep one per zone and options.
+const formatters = new Map<string, Intl.DateTimeFormat>();
+function formatter(zone: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `${zone} ${JSON.stringify(options)}`;
+  let found = formatters.get(key);
+  if (!found) {
+    found = new Intl.DateTimeFormat('en-US', { timeZone: zone, ...options });
+    formatters.set(key, found);
+  }
+  return found;
+}
+
 const format = (ms: number, zone: string, options: Intl.DateTimeFormatOptions): string =>
-  new Intl.DateTimeFormat('en-US', { timeZone: zone, ...options }).format(ms);
+  formatter(zone, options).format(ms);
 
 const zonePart = (ms: number, zone: string, style: 'short' | 'longGeneric'): string =>
-  new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: style })
+  formatter(zone, { timeZoneName: style })
     .formatToParts(ms)
     .find((part) => part.type === 'timeZoneName')?.value ?? zone;
 
