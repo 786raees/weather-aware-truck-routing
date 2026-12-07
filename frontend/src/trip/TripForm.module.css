@@ -3,6 +3,7 @@
 .form {
   display: grid;
   gap: var(--space-5);
+  container-type: inline-size;
   margin-top: var(--space-6);
   padding-top: var(--space-6);
   border-top: var(--border-width-hairline) solid var(--color-border);
@@ -19,7 +20,8 @@
 .labelAction {
   position: absolute;
   top: 0;
-  right: 0;
+  /* The chip's padding hangs past the field's edge, so its text lines up with the field. */
+  right: calc(var(--space-2) * -1);
   display: flex;
   align-items: center;
   height: var(--space-6);
@@ -36,6 +38,11 @@
   justify-content: space-between;
   gap: var(--space-2);
   min-height: var(--space-6);
+}
+
+/* "Now": as Swap, the text lines up with the field's right edge. */
+.labelRow .textAction {
+  margin-right: calc(var(--space-2) * -1);
 }
 
 .label {
@@ -163,7 +170,8 @@
   align-items: baseline;
   gap: var(--space-2);
   min-height: var(--size-target);
-  padding: var(--space-3);
+  /* With the list's own padding, the text starts where the input's text does. */
+  padding: var(--space-3) var(--space-2);
   border-radius: var(--radius-sm);
   cursor: pointer;
   outline: none;
@@ -264,24 +272,37 @@
   text-decoration: none;
 }
 
+/* Narrow forms (the 360 px sheet): two equal columns, and a tighter zone chip, so the time
+   and its zone fit without overflowing the field. */
+@container (max-width: 25rem) {
+  .departureRow {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .zone {
+    margin-left: var(--space-1);
+    padding-inline: var(--space-1);
+  }
+}
+
 /* ---- Segmented interval --------------------------------------------------------------- */
 
+/* The options fill the track edge to edge, so each is a full 44 px target with no dead strip
+   (PRD 3.3); the track's border is drawn inside it, in the field border colour. */
 .segmented {
   display: grid;
   grid-auto-columns: 1fr;
   grid-auto-flow: column;
-  gap: var(--space-1);
-  padding: var(--space-1);
   border-radius: var(--radius-md);
   background: var(--color-surface-muted);
-  border: var(--border-width-hairline) solid var(--color-border);
+  box-shadow: inset 0 0 0 var(--border-width-hairline) var(--color-border-control);
 }
 
 .segmentOption {
   display: grid;
   place-items: center;
-  min-height: calc(var(--size-target) - var(--space-1) * 2 - var(--border-width-hairline) * 2);
-  border-radius: var(--radius-sm);
+  min-height: var(--size-target);
+  border-radius: var(--radius-md);
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
@@ -297,14 +318,16 @@
 
 .segmentOption[data-selected] {
   background: var(--color-surface);
-  box-shadow: var(--shadow-raised);
+  box-shadow:
+    inset 0 0 0 var(--border-width-hairline) var(--color-border-control),
+    var(--shadow-raised);
   color: var(--color-text);
   font-weight: var(--font-weight-semibold);
 }
 
 .segmentOption[data-focus-visible] {
   outline: var(--focus-ring-width) solid var(--color-focus);
-  outline-offset: var(--border-width-hairline);
+  outline-offset: calc(var(--focus-ring-width) * -1);
 }
 
 /* ---- Helper, note, error -------------------------------------------------------------- */
@@ -397,10 +420,19 @@
 
 /* ---- Submit --------------------------------------------------------------------------- */
 
+/* Find routes stays in view at the bottom of the panel while the form scrolls under it. It
+   spans the panel's full width (its inline padding is --space-5), over a hairline. */
 .submitArea {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
   display: grid;
   gap: var(--space-2);
   margin-top: var(--space-1);
+  margin-inline: calc(var(--space-5) * -1);
+  padding: var(--space-3) var(--space-5);
+  border-top: var(--border-width-hairline) solid var(--color-border);
+  background: var(--color-surface);
 }
 
 .submit {
