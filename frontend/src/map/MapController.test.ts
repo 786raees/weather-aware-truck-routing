@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { BasemapError, attributionFor, collapseAttributionAfter } from './MapController';
+import { BasemapError, attributionFor, foldAttributionOnInput } from './MapController';
 
 const STYLE = 'https://tiles.openfreemap.org/styles/positron';
 
@@ -33,19 +33,31 @@ test('OpenFreeMap’s credit is given from the first frame, beside MapLibre’s;
   expect(attributionFor('https://elsewhere.example/style.json')).toBeUndefined();
 });
 
-test('a compact attribution folds after the delay; a wide one is left alone', () => {
-  vi.useFakeTimers();
-  const container = document.createElement('div');
-  container.innerHTML =
-    '<details class="maplibregl-ctrl-attrib maplibregl-compact maplibregl-compact-show" open></details>' +
-    '<details class="maplibregl-ctrl-attrib" open></details>';
-  const [compact, wide] = container.querySelectorAll('details');
-  collapseAttributionAfter(container, 5000);
-  vi.advanceTimersByTime(4999);
-  expect(compact?.className).toContain('maplibregl-compact-show');
-  vi.advanceTimersByTime(1);
-  expect(compact?.className).toBe('maplibregl-ctrl-attrib maplibregl-compact');
-  expect(wide?.className).toBe('maplibregl-ctrl-attrib');
-  expect(wide?.open).toBe(true);
-  vi.useRealTimers();
-});
+test.each(['pointerdown', 'wheel', 'keydown'])(
+  'a compact attribution folds on the first %s on the map, not on a timer; a wide one stays',
+  (type) => {
+    vi.useFakeTimers();
+    const container = document.createElement('div');
+    container.innerHTML =
+      '<div class="canvas"></div>' +
+      '<details class="maplibregl-ctrl-attrib maplibregl-compact maplibregl-compact-show" open></details>' +
+      '<details class="maplibregl-ctrl-attrib" open></details>';
+    const [compact, wide] = container.querySelectorAll('details');
+    const input = container.querySelector<HTMLElement>('.canvas');
+    if (!input) throw new Error('no canvas container');
+    foldAttributionOnInput(container, input);
+    vi.advanceTimersByTime(60_000);
+    expect(compact?.className).toContain('maplibregl-compact-show');
+    compact?.dispatchEvent(new Event(type, { bubbles: true })); // input on the credit itself
+    expect(compact?.className).toContain('maplibregl-compact-show');
+    input.dispatchEvent(new Event(type, { bubbles: true }));
+    expect(compact?.className).toBe('maplibregl-ctrl-attrib maplibregl-compact');
+    expect(wide?.className).toBe('maplibregl-ctrl-attrib');
+    expect(wide?.open).toBe(true);
+    // Opened again with its (i) button, it stays open through later input.
+    compact?.classList.add('maplibregl-compact-show');
+    input.dispatchEvent(new Event(type, { bubbles: true }));
+    expect(compact?.className).toContain('maplibregl-compact-show');
+    vi.useRealTimers();
+  },
+);

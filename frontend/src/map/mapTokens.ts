@@ -38,8 +38,4 @@ export const mapTokens = {
   /** Space kept between the fitted corridor and the map's edges, the floating panel or the
    * attribution. */
   fitPaddingPx: 48,
-  /** On a narrow map (MapLibre's compact attribution, ≤ 640 px) the credit shows on load and
-   * folds to its (i) button after this long; the OSMF attribution guidelines allow five
-   * seconds. */
-  attributionCollapseMs: 5000,
 } as const;

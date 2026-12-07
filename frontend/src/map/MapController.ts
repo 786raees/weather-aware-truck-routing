@@ -19,7 +19,6 @@ import { HeatmapDecoder } from './heatmap/decoder';
 import { HeatmapLayer } from './heatmap/HeatmapLayer';
 import type { DecodedHeatmap, HeatmapInput } from './heatmap/types';
 import { loadMapLibre } from './loadMapLibre';
-import { mapTokens } from './mapTokens';
 
 /** OpenFreeMap positron unless `VITE_MAP_STYLE_URL` names another style (risk R4). */
 export const MAP_STYLE_URL =
@@ -91,17 +90,24 @@ export class BasemapError extends Error {
   }
 }
 
+/** Input on the map that folds a compact credit. */
+const FOLD_ON = ['pointerdown', 'wheel', 'keydown'] as const;
+
 /**
- * Folds a narrow map's attribution to its (i) button after `ms`, as MapLibre itself does on
- * the first drag; a wide map's credit is not compact and stays as it is. The button still
- * opens it (OSMF attribution guidelines).
+ * Folds a narrow map's attribution to its (i) button on the first input on the map (a press,
+ * the wheel or a key), as MapLibre itself does on the first drag; a wide map's credit is not
+ * compact and stays as it is. Folding with the input, not on a timer, keeps the shift out of
+ * CLS (shifts within 500 ms of input do not count). The button still opens it (OSMF
+ * attribution guidelines).
  */
-export function collapseAttributionAfter(container: HTMLElement, ms: number): void {
-  setTimeout(() => {
+export function foldAttributionOnInput(container: HTMLElement, input: HTMLElement): void {
+  const fold = () => {
+    for (const type of FOLD_ON) input.removeEventListener(type, fold, true);
     container
       .querySelector('.maplibregl-compact-show')
       ?.classList.remove('maplibregl-compact-show');
-  }, ms);
+  };
+  for (const type of FOLD_ON) input.addEventListener(type, fold, { capture: true, passive: true });
 }
 
 /**
@@ -132,7 +138,7 @@ export class MapController {
     this.map = map;
     this.shell = shell;
     this.styleLoaded = !shell;
-    collapseAttributionAfter(map.getContainer(), mapTokens.attributionCollapseMs);
+    foldAttributionOnInput(map.getContainer(), map.getCanvasContainer());
     if (shell) this.startShell(shell);
     else this.attachHeat();
   }

@@ -442,7 +442,7 @@ test.describe('heatmap harness', () => {
     expect(pixels.some((p) => distance(p, overBackground('unknown')) < 2 * NEAR)).toBe(true);
   });
 
-  test('on a phone the corridor fits above the credit, which folds to its (i) button', async ({
+  test('on a phone the corridor fits above the credit, which folds on input to its (i) button', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 360, height: 640 });
@@ -458,11 +458,21 @@ test.describe('heatmap harness', () => {
     const south = Math.min(...points.map(([, lat]) => lat));
     const west = Math.min(...points.map(([lon]) => lon));
     expect((await project(page, { lon: west, lat: south })).y).toBeLessThan(box.y);
-    // Folded after the OSMF's five seconds; the (i) button opens it again.
-    await expect(attribution).not.toHaveClass(/maplibregl-compact-show/, {
-      timeout: mapTokens.attributionCollapseMs + 5000,
-    });
+    // In the tokens' muted text, links included, so the credit has one weight.
+    const muted = `rgb(${rgb(tokens.color.textMuted).join(', ')})`;
+    for (const part of [
+      attribution.locator('.maplibregl-ctrl-attrib-inner'),
+      attribution.locator('a').first(),
+    ]) {
+      expect(await part.evaluate((node) => getComputedStyle(node).color)).toBe(muted);
+    }
+    // No timer folds it (that shift counted as CLS): it waits for input on the map.
+    await page.waitForTimeout(6000);
+    await expect(attribution).toHaveClass(/maplibregl-compact-show/);
+    await page.locator('.maplibregl-canvas').click({ position: { x: 180, y: 100 } });
+    await expect(attribution).not.toHaveClass(/maplibregl-compact-show/);
     expect((await attribution.boundingBox())?.height).toBeLessThan(30);
+    // The (i) button opens it again.
     await page.getByTitle('Toggle attribution').click();
     await expect(attribution).toHaveClass(/maplibregl-compact-show/);
   });

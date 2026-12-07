@@ -1,0 +1,11 @@
+/* MapLibre's controls in the tokens, for every map (the shell and the dev harness). */
+
+/* The credit in one weight: its plain text and "|" were full black beside softer links. Two
+   classes, so neither MapLibre's own rules nor their load order win. */
+.maplibregl-ctrl-attrib .maplibregl-ctrl-attrib-inner {
+  color: var(--color-text-muted);
+}
+
+.maplibregl-ctrl-attrib .maplibregl-ctrl-attrib-inner a {
+  color: inherit;
+}

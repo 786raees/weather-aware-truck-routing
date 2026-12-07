@@ -835,8 +835,8 @@ have weather to show. The panel comes before the map in the tab order. `/__dev/h
 without the slash redirects there (dev server and harness preview). If the basemap style
 does not load (an HTTP error, offline), the page says so and offers Retry. On a map 640 px
 wide or less MapLibre's credit is compact: it shows on load and folds to its (i) button
-after five seconds (`mapTokens.attributionCollapseMs`, as the OSMF attribution guidelines
-allow) or on the first drag. Where the panel sits under the map, the camera fit keeps the
+on the first press, wheel or key on the map (a fold on a timer counted as layout shift), in
+the tokens' muted text, links included (`src/map/mapChrome.css`). Where the panel sits under the map, the camera fit keeps the
 corridor clear of that credit.
 
 ```bash
@@ -852,7 +852,7 @@ level's cell within ΔE 5 of that level, the blend band between a No Travel and 
 a No Travel node, the 2.0° step, no request or layer change while scrubbing, each
 variable's own layer at the snow node at +6 h, the hover hint while loading and while the
 heatmap is hidden, the moving storm, the camera fit at 768 × 1024, the fit above the
-credit on a phone and its fold, no layout shift as the credit loads, the long trip's field
+credit on a phone, its muted text and its fold on input, no layout shift as the credit loads, the long trip's field
 beside its thinner route lines on a phone, the tab order, the canvas focus ring and the
 checkbox's 44 px target, the tighter panel below 480 px that keeps every 44 px target, a
 basemap style that answers 500 or is unreachable (the alert, then Retry), one panel height
