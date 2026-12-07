@@ -117,12 +117,14 @@ def get_series(
     escapes.
     """
     wanted = {cache_key(lat, lon): (_round(lat), _round(lon)) for lat, lon in points}
-    results: dict[str, Result] = cache.get_many(list(wanted))
     shared = {}
     pending = []
     # One step under the quota lock: every reservation sees the ones before it and the
-    # points they put in flight, so held-back calls are never also counted as spent.
+    # points they put in flight, so held-back calls are never also counted as spent. The
+    # cache is read under it too: a landing chunk is cached before it leaves `_inflight`
+    # under this lock, so each point here is cached or in flight, never neither.
     with quota.lock:
+        results: dict[str, Result] = cache.get_many(list(wanted))
         misses = []
         for key in wanted:
             if key in _inflight:

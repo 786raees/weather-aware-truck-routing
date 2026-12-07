@@ -306,3 +306,23 @@ def test_checkpoints_reserved_meanwhile_are_not_held_back_twice(
     got = get_series(distinct_points(100, -90.0), deadline(), Priority.HEATMAP, checkpoints)
 
     assert all(isinstance(series, HourlySeries) for series in got.values())  # 400 <= 420
+
+
+def test_a_point_that_lands_while_waiting_for_the_lock_is_not_fetched_again(
+    respx_mock: respx.MockRouter,
+) -> None:
+    forecast = respx_mock.post(FORECAST_URL).mock(side_effect=respond)
+    point = distinct_points(1)[0]
+    landed = get_series([point], deadline())[cache_key(*point)]
+    cache.clear()
+    results: list[dict[str, weather.Result]] = []
+
+    with quota.lock:  # another request holds the lock, its chunk about to land
+        waiting = threading.Thread(target=lambda: results.append(get_series([point], deadline())))
+        waiting.start()
+        time.sleep(0.2)
+        cache.set(cache_key(*point), landed)  # it landed: cached, and out of flight
+    waiting.join()
+
+    assert forecast.call_count == 1  # only the first fetch
+    assert isinstance(results[0][cache_key(*point)], HourlySeries)
