@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 
 const BASEMAP_STYLE = readFileSync(new URL('./fixtures/basemap-style.json', import.meta.url));
 
-// Chrome logs this GL driver note when Playwright reads the GPU frame back for a
-// screenshot; it comes from the test harness, not the app.
+// SwiftShader, Chrome's software WebGL on GPU-less runners, logs this GL driver note while
+// the map loads, with or without a screenshot. A real GPU never logs it.
 const HARNESS_NOISE = /GPU stall due to ReadPixels/;
 
 export interface ConsoleWatch {
