@@ -24,6 +24,13 @@ const positron: StyleSpecification = {
     layer({ id: 'waterway', type: 'line', source: 'openmaptiles', 'source-layer': 'waterway' }),
     layer({ id: 'boundary_2', type: 'line', source: 'openmaptiles', 'source-layer': 'boundary' }),
     layer({
+      id: 'boundary_disputed',
+      type: 'line',
+      source: 'openmaptiles',
+      'source-layer': 'boundary',
+      paint: { 'line-dasharray': [1, 2] },
+    }),
+    layer({
       id: 'highway_motorway_casing',
       type: 'line',
       source: 'openmaptiles',
@@ -69,6 +76,13 @@ describe('muteBasemap', () => {
     ['water_name', 'text-halo-color', tokens.map.labelHalo],
   ])('paints %s %s from the tokens', (id, property, value) => {
     expect(paintOf(muted, id)[property]).toBe(value);
+  });
+
+  test('starts the dashed disputed boundary at zoom 5, keeping its dashes', () => {
+    const disputed = muted.layers.find((l) => l.id === 'boundary_disputed');
+    expect(disputed?.minzoom).toBe(5);
+    expect(paintOf(muted, 'boundary_disputed')['line-dasharray']).toEqual([1, 2]);
+    expect(muted.layers.find((l) => l.id === 'boundary_2')?.minzoom).toBeUndefined();
   });
 
   test('keeps the paint properties it does not override', () => {

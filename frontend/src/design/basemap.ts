@@ -40,6 +40,14 @@ function overrides(layer: LayerSpecification): Record<string, string> | undefine
 }
 
 /**
+ * Layers that start at a higher zoom than in Positron. Dashed lines need their own shader
+ * (MapLibre's line SDF program, about 130 ms to compile on an integrated GPU), and the only
+ * dashed layer at overview zoom has no features in the US view: S1 renders pixel-identical
+ * without it at 360 to 1920 px. It still draws once the map is zoomed in.
+ */
+const MIN_ZOOM: Readonly<Record<string, number>> = { boundary_disputed: 5 };
+
+/**
  * Desaturates the Positron basemap to the token neutrals so risk stays the only saturated
  * colour on screen (PRD 4.4). Used as MapLibre's `transformStyle`, so it runs once per style
  * load, never per frame.
@@ -49,7 +57,13 @@ export function muteBasemap(style: StyleSpecification): StyleSpecification {
     ...style,
     layers: style.layers.map((layer) => {
       const paint = overrides(layer);
-      return paint ? { ...layer, paint: { ...layer.paint, ...paint } } : layer;
+      const minzoom = MIN_ZOOM[layer.id];
+      if (!paint && minzoom === undefined) return layer;
+      return {
+        ...layer,
+        ...(paint ? { paint: { ...layer.paint, ...paint } } : {}),
+        ...(minzoom === undefined ? {} : { minzoom: Math.max(layer.minzoom ?? 0, minzoom) }),
+      };
     }) as LayerSpecification[],
   };
 }
