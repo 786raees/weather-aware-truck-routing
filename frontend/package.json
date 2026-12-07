@@ -18,7 +18,7 @@
     "smoke:deploy": "node scripts/smoke-deploy.mjs",
     "e2e": "playwright test",
     "perf:slider": "node scripts/perf-slider.mjs",
-    "lhci": "node -e \"console.log('lhci: not yet implemented (STORY-12)')\""
+    "lhci": "npm run build && lhci autorun"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.3.1",

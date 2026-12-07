@@ -13,6 +13,8 @@ export default defineConfig([
     'coverage',
     'playwright-report',
     'test-results',
+    'lhci-report',
+    '.lighthouseci',
   ]),
   {
     files: ['**/*.{ts,tsx,js,mjs}'],

@@ -3,6 +3,8 @@ dist-harness
 perf-results
 coverage
 playwright-report
+lhci-report
+.lighthouseci
 test-results
 package-lock.json
 # Written by backend: manage.py export_api_fixtures (CI checks them byte for byte)

@@ -45,6 +45,8 @@ pnpm-debug.log*
 
 # --- Test artifacts ---
 playwright-report/
+lhci-report/
+.lighthouseci/
 test-results/
 
 # --- Deploy tooling ---
