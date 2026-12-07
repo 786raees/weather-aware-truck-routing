@@ -1,4 +1,5 @@
 import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { LiveRegion } from './LiveRegion';
 import MapArea from './MapArea';
@@ -9,6 +10,7 @@ const controller = vi.hoisted(() => ({
   options: undefined as MapControllerOptions | undefined,
   throws: false,
   setInset: vi.fn(),
+  retryBasemap: vi.fn(),
   destroy: vi.fn(),
 }));
 
@@ -19,6 +21,7 @@ vi.mock('./mapControllerStub', () => ({
       controller.options = options;
     }
     setInset = controller.setInset;
+    retryBasemap = controller.retryBasemap;
     destroy = controller.destroy;
   },
 }));
@@ -27,6 +30,7 @@ beforeEach(() => {
   controller.options = undefined;
   controller.throws = false;
   controller.setInset.mockClear();
+  controller.retryBasemap.mockClear();
   controller.destroy.mockClear();
 });
 
@@ -57,12 +61,18 @@ test('shows loading, with the map region busy, until the map reports ready', () 
   expect(loading.closest('section')).not.toHaveAttribute('aria-busy');
 });
 
-test('a failed basemap shows the notice and is announced', () => {
+test('a failed basemap shows the notice with a retry, and a restored one hides it', async () => {
   renderArea();
   act(() => controller.options?.onBasemapUnavailable());
   expect(screen.getByText('Basemap unavailable')).toBeInTheDocument();
   const live = screen.getAllByRole('status').find((el) => el.getAttribute('aria-live'));
   expect(live).toHaveTextContent(/Basemap unavailable/);
+
+  await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(controller.retryBasemap).toHaveBeenCalledOnce();
+  act(() => controller.options?.onBasemapRestored());
+  expect(screen.queryByText('Basemap unavailable')).not.toBeInTheDocument();
+  expect(live).toHaveTextContent('Basemap restored.');
 });
 
 test('MapLibre failing to start WebGL shows the S11 notice', () => {

@@ -12,8 +12,17 @@ export const NoWebGLNotice = () => (
 );
 
 /** Risk R4: OpenFreeMap did not answer, so routes and weather draw on a plain background. */
-export const BasemapNotice = () => (
-  <Notice icon={<Layers />} title="Basemap unavailable" variant="banner">
+export const BasemapNotice = ({ onRetry }: { readonly onRetry: () => void }) => (
+  <Notice
+    icon={<Layers />}
+    title="Basemap unavailable"
+    variant="banner"
+    action={
+      <button type="button" className={styles.action} onClick={onRetry}>
+        Retry
+      </button>
+    }
+  >
     Roads and place names could not load. Routes and weather still draw on a plain map.
   </Notice>
 );

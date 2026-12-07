@@ -15,9 +15,14 @@ export interface MapControllerOptions {
   readonly inset: MapInset;
   /** Called once the first style (the basemap, or the blank fallback) has rendered. */
   readonly onReady: () => void;
-  /** Called when the basemap style cannot load; the map falls back to a blank style. */
+  /** Called when the basemap style fails or does not answer; the map falls back to blank. */
   readonly onBasemapUnavailable: () => void;
+  /** Called when `retryBasemap` brings the basemap back. */
+  readonly onBasemapRestored: () => void;
 }
+
+/** A style request still unanswered after this is treated as an outage (risk R4). */
+export const STYLE_TIMEOUT_MS = 10_000;
 
 // Breathing room around the United States in the first view.
 const FIT_PADDING = Number.parseFloat(tokens.space[6]);
@@ -30,11 +35,15 @@ const padding = ({ top, left }: MapInset) => ({ top, right: 0, bottom: 0, left }
  */
 export class MapController {
   readonly map: MapLibreMap;
-  private styleLoaded = false;
+  private readonly options: MapControllerOptions;
   private inset: MapInset;
   private revealBasemap?: (map: StagedMap) => void;
+  /** Set while the basemap style is requested and has neither loaded nor failed. */
+  private styleTimer?: ReturnType<typeof setTimeout>;
+  private basemapFailed = false;
 
   constructor(container: HTMLElement, options: MapControllerOptions) {
+    this.options = options;
     this.map = new MapLibreMap({
       container,
       attributionControl: false, // credited in the panel footnote (PRD 4.3)
@@ -60,7 +69,12 @@ export class MapController {
     this.map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right');
 
     this.map.on('style.load', () => {
-      this.styleLoaded = true;
+      if (!this.styleTimer) return; // the blank fallback
+      this.stopWaiting();
+      if (!this.basemapFailed) return;
+      this.basemapFailed = false;
+      this.revealBasemap?.(this.map);
+      options.onBasemapRestored();
     });
     this.map.once('load', () => {
       this.revealBasemap?.(this.map);
@@ -69,18 +83,39 @@ export class MapController {
     // With a listener attached MapLibre does not log errors itself. Only a failed style is
     // reported: a single missing tile is not worth a notice.
     this.map.on('error', () => {
-      if (this.styleLoaded) return;
-      this.styleLoaded = true;
-      options.onBasemapUnavailable();
-      this.map.setStyle(blankStyle(), { diff: false, transformStyle: undefined });
+      if (this.styleTimer) this.fallBack();
     });
-    this.map.setStyle(options.styleUrl, {
+    this.loadBasemap();
+  }
+
+  /** Asks for the basemap style again after an outage; `onBasemapRestored` reports success. */
+  retryBasemap(): void {
+    if (!this.styleTimer) this.loadBasemap();
+  }
+
+  private loadBasemap(): void {
+    this.styleTimer = setTimeout(() => this.fallBack(), STYLE_TIMEOUT_MS);
+    // Replacing the style cancels a request still in flight, so a late answer is dropped.
+    this.map.setStyle(this.options.styleUrl, {
+      diff: false,
       transformStyle: (_, next) => {
         const staged = stageBasemap(muteBasemap(next));
         this.revealBasemap = staged.reveal;
         return staged.style;
       },
     });
+  }
+
+  private stopWaiting(): void {
+    clearTimeout(this.styleTimer);
+    this.styleTimer = undefined;
+  }
+
+  private fallBack(): void {
+    this.stopWaiting();
+    this.basemapFailed = true;
+    this.options.onBasemapUnavailable();
+    this.map.setStyle(blankStyle(), { diff: false, transformStyle: undefined });
   }
 
   /** Keeps the view centred in the free area when the overlay panel opens, closes or grows. */
@@ -95,6 +130,7 @@ export class MapController {
   }
 
   destroy(): void {
+    this.stopWaiting();
     this.map.remove();
   }
 }

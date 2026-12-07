@@ -1,6 +1,14 @@
-import type { Page, TestInfo } from '@playwright/test';
+import type { Page, Route, TestInfo } from '@playwright/test';
 import { tokens } from '../src/design/tokens.ts';
-import { axeViolations, expect, hasHorizontalScroll, openApp, test } from './helpers.ts';
+import { readFileSync } from 'node:fs';
+import {
+  axeViolations,
+  expect,
+  hasHorizontalScroll,
+  openApp,
+  stubBasemap,
+  test,
+} from './helpers.ts';
 
 const VIEWPORTS = [
   { name: 'desktop', width: 1440, height: 900 },
@@ -30,7 +38,7 @@ const MAP = 'section[aria-label="Route map"]';
 const TIMELINE = 'section[aria-label="Forecast timeline"]';
 
 for (const viewport of VIEWPORTS) {
-  test.describe(`${viewport.name} ${viewport.width}Ã—${viewport.height}`, () => {
+  test.describe(`${viewport.name} ${viewport.width}×${viewport.height}`, () => {
     test.use({ viewport: { width: viewport.width, height: viewport.height } });
 
     test('AC 4: layout fills the viewport with no horizontal scroll', async ({
@@ -260,5 +268,42 @@ test.describe('AC 6: basemap style returns 500', () => {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await shot(page, testInfo, 'basemap-unavailable');
     expect(await axeViolations(page)).toEqual([]);
+
+    // Retry asks again; once the style answers, the banner goes and the change is announced.
+    const retry = page.getByRole('button', { name: 'Retry' });
+    expect((await retry.boundingBox())?.height).toBeGreaterThanOrEqual(
+      Number.parseFloat(tokens.size.target),
+    );
+    await stubBasemap(page, 200);
+    await retry.click();
+    await expect(page.getByText('Basemap unavailable', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('status').filter({ hasText: 'Basemap restored.' })).toHaveCount(1);
+  });
+});
+
+test.describe('AC 6: basemap style never answers', () => {
+  const STYLE = readFileSync(new URL('./fixtures/basemap-style.json', import.meta.url));
+
+  test('falls back after the style timeout and ignores a late answer', async ({ page }) => {
+    test.setTimeout(45_000);
+    let pending: Route | undefined;
+    // Registered after the fixture route, so it wins: hold the style request open.
+    await page.route('https://tiles.openfreemap.org/styles/**', (route) => {
+      pending = route;
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    const banner = page.getByText('Basemap unavailable', { exact: true });
+    await expect(page.getByText('Loading map')).toBeVisible();
+    await expect(banner).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText('Loading map')).toBeHidden();
+
+    // The answer arrives too late: the page has dropped the request, and nothing changes.
+    expect(pending).toBeDefined();
+    await pending
+      ?.fulfill({ status: 200, contentType: 'application/json', body: STYLE })
+      .catch(() => undefined);
+    await page.waitForTimeout(1000);
+    await expect(banner).toBeVisible();
   });
 });

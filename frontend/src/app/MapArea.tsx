@@ -38,6 +38,10 @@ export default function MapArea() {
             setBasemapUnavailable(true);
             announce('Basemap unavailable. Routes and weather still draw on a plain map.');
           },
+          onBasemapRestored: () => {
+            setBasemapUnavailable(false);
+            announce('Basemap restored.');
+          },
         });
       } catch {
         // WebGL2 was reported but MapLibre could not start it (blocklisted GPU, lost context).
@@ -58,7 +62,9 @@ export default function MapArea() {
       <div ref={mountMap} className={styles.canvas} />
       <MapLoading done={status !== 'loading'} />
       {status === 'no-webgl' && <NoWebGLNotice />}
-      {basemapUnavailable && <BasemapNotice />}
+      {basemapUnavailable && (
+        <BasemapNotice onRetry={() => controllerRef.current?.retryBasemap()} />
+      )}
     </div>
   );
 }
