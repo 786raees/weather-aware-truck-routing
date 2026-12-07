@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { decodeHeatmap } from '../src/map/heatmap/pack.ts';
-import { namedLongTasks, syntheticHeatmap } from './perf-slider.mjs';
+import { busyLongTasks, namedLongTasks, syntheticHeatmap } from './perf-slider.mjs';
 
 test('the perf fixture is a corridor-shaped 450-node heatmap with every level and UNKNOWN', () => {
   const fixture = syntheticHeatmap();
@@ -27,28 +27,45 @@ test('the perf fixture is a corridor-shaped 450-node heatmap with every level an
   }
 });
 
-test('names a long main-thread task by the longest events inside it', () => {
+test('names a long main-thread task by the longest events inside it, with CPU times', () => {
   const thread = (tid, name) => ({ ph: 'M', name: 'thread_name', pid: 1, tid, args: { name } });
-  const span = (tid, name, ts, dur, data) => ({
+  const span = (tid, name, ts, dur, tdur, data) => ({
     ph: 'X',
     name,
     pid: 1,
     tid,
     ts,
     dur,
+    ...(tdur === undefined ? {} : { tdur }),
     args: { data },
   });
   const events = [
     thread(1, 'CrRendererMain'),
     thread(2, 'Compositor'),
-    span(1, 'RunTask', 0, 80_000),
-    span(1, 'ThreadControllerImpl::RunTask', 0, 80_000),
-    span(1, 'Commit', 10_000, 60_000),
-    span(1, 'FunctionCall', 1_000, 5_000, { url: 'http://x/assets/maplibre-gl-1.js' }),
-    span(1, 'RunTask', 100_000, 20_000), // not long
-    span(2, 'RunTask', 0, 90_000), // not the main thread
+    span(1, 'RunTask', 0, 80_000, 6_000),
+    span(1, 'ThreadControllerImpl::RunTask', 0, 80_000, 6_000),
+    span(1, 'Commit', 10_000, 60_000, 300),
+    span(1, 'FunctionCall', 1_000, 5_000, 4_800, { url: 'http://x/assets/maplibre-gl-1.js' }),
+    span(1, 'RunTask', 100_000, 20_000, 20_000), // not long
+    span(2, 'RunTask', 0, 90_000, 1_000), // not the main thread
+    span(1, 'RunTask', 200_000, 70_000), // a trace without thread times
   ];
   expect(namedLongTasks(events)).toEqual([
-    { durationMs: 80, inside: ['Commit 60 ms', 'FunctionCall maplibre-gl-1.js 5 ms'] },
+    {
+      durationMs: 80,
+      cpuMs: 6,
+      inside: ['Commit 60 ms (0.3 ms CPU)', 'FunctionCall maplibre-gl-1.js 5 ms (4.8 ms CPU)'],
+    },
+    { durationMs: 70, cpuMs: null, inside: [] },
   ]);
+});
+
+test('a cold run’s busy long tasks: 50 ms of CPU, no CPU time, or none named in the trace', () => {
+  const waiting = { durationMs: 82, cpuMs: 5.2, inside: [] };
+  const busy = { durationMs: 70, cpuMs: 55, inside: [] };
+  const unknown = { durationMs: 60, cpuMs: null, inside: [] };
+  const seen = (n) => Array.from({ length: n }, () => ({ start: 0, duration: 60 }));
+  expect(busyLongTasks({ longTasks: seen(1), traceLongTasks: [waiting] })).toBe(0);
+  expect(busyLongTasks({ longTasks: seen(3), traceLongTasks: [waiting, busy, unknown] })).toBe(2);
+  expect(busyLongTasks({ longTasks: seen(2), traceLongTasks: [waiting] })).toBe(1);
 });
