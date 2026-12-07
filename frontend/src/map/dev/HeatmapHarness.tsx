@@ -27,7 +27,8 @@ const params = new URLSearchParams(window.location.search);
 const fixtureName = params.get('fixture') ?? 'reference';
 
 function describe({ step, nodes, unknownNodes, partial }: HarnessSummary): string {
-  const parts = [`${step}° lattice`, `${nodes} nodes`, `${unknownNodes} with UNKNOWN hours`];
+  const unknown = `${unknownNodes} ${unknownNodes === 1 ? 'node' : 'nodes'} with Unknown hours`;
+  const parts = [`${step}° lattice`, `${nodes} nodes`, unknown];
   if (partial) parts.push('partial (quota)');
   return parts.join(' · ');
 }

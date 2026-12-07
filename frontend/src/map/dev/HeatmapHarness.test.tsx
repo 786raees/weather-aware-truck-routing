@@ -57,7 +57,9 @@ test('shows a loading status with the controls disabled until the heatmap is rea
   expect(screen.getByRole('checkbox', { name: 'Show heatmap' })).toBeDisabled();
 
   session.start?.({});
-  expect(await screen.findByText('0.5° lattice · 165 nodes · 1 with UNKNOWN hours')).toBeVisible();
+  expect(
+    await screen.findByText('0.5° lattice · 165 nodes · 1 node with Unknown hours'),
+  ).toBeVisible();
   expect(session.load).toHaveBeenCalledWith(expect.stringContaining('reference'));
   expect(screen.queryByText(/^Loading the map/)).not.toBeInTheDocument();
   expect(screen.getByRole('slider', { name: 'Forecast hour' })).toBeEnabled();
@@ -69,7 +71,7 @@ test('says when the heatmap is partial', async () => {
   render(<HeatmapHarness />);
   session.start?.({});
   expect(
-    await screen.findByText('2° lattice · 165 nodes · 1 with UNKNOWN hours · partial (quota)'),
+    await screen.findByText('2° lattice · 165 nodes · 1 node with Unknown hours · partial (quota)'),
   ).toBeVisible();
 });
 
