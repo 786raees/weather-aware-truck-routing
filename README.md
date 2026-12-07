@@ -619,14 +619,15 @@ sample → ETA → forecast hour → classify → summarise → rank → explain
 escalation and one UNKNOWN), `all_no_travel`, `partial` (3 UNKNOWN of 26 checkpoints),
 `withheld`, `fewer_routes`, `fewer_routes_in_time` (the alternatives call fails and a
 via-point finds route B), `low_confidence` (the winner has 17.9% UNKNOWN) and
-`long_trip` (Seattle → Miami, over 48 h of driving, its heatmap on the 1.0° lattice). The
+`long_trip` (Seattle → Miami, over 48 h of driving; its heatmap is the partial case:
+2.0° lattice, 38 of 109 nodes UNKNOWN, `coverage.partial` true, `retry_after_s` 60). The
 reference heatmap has one node at 47.2 mph off every route (No Travel with the 42,000 lb
-load) and one node without data. A management command runs the three views over
-hand-built TomTom routes and edited recorded Open-Meteo forecasts
-(`backend/tests/api/scenarios.py`), with the clock frozen. A heatmap the quota guard refuses
-(the long trip's checkpoints and nodes do not fit one free-tier minute) is asked again after
-its `Retry-After`, as the browser does, so each fixture holds the heatmap the user ends up
-seeing:
+load), one node without data and one whose snow passes over the slider's hours. A
+management command runs the three views over hand-built TomTom routes and edited recorded
+Open-Meteo forecasts (`backend/tests/api/scenarios.py`), with the clock and the quota's
+minute window frozen. It sends `/assessments` and then `/heatmap` once each, as their
+first answers: the long trip's 349 checkpoints leave its heatmap 71 calls of the minute,
+so the fixture holds that partial first answer, not the refreshed one:
 
 ```bash
 cd backend
