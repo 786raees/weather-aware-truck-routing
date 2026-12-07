@@ -96,7 +96,9 @@ for (const viewport of VIEWPORTS) {
         await page.keyboard.press('Tab');
         const focus = await page.evaluate(() => {
           const el = document.activeElement as HTMLElement;
-          const style = getComputedStyle(el);
+          // The slider draws its ring on the thumb inside it.
+          const ringed = el.matches('[role="slider"]') ? (el.firstElementChild ?? el) : el;
+          const style = getComputedStyle(ringed);
           return {
             region: el.closest<HTMLElement>('[data-region]')?.dataset.region ?? 'skip',
             name: el.getAttribute('aria-label') ?? el.textContent?.trim() ?? el.tagName,
@@ -117,6 +119,32 @@ for (const viewport of VIEWPORTS) {
           order.indexOf(visited[i - 1] ?? 'skip'),
         ),
       );
+    });
+
+    test('the slider focus ring crosses no tick label', async ({ page }) => {
+      await openApp(page);
+      await page.getByRole('slider', { name: 'Forecast hour' }).focus();
+      await page.keyboard.press('Shift+Tab');
+      await page.keyboard.press('Tab'); // by keyboard, so :focus-visible applies
+      const crossed = await page.evaluate(() => {
+        const thumb = document.activeElement?.firstElementChild as HTMLElement;
+        const style = getComputedStyle(thumb);
+        const grow = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+        const b = thumb.getBoundingClientRect();
+        return [...document.querySelectorAll<HTMLElement>('[data-region="timeline"] li')]
+          .filter((li) => li.checkVisibility())
+          .filter((li) => {
+            const r = li.getBoundingClientRect();
+            return (
+              r.left < b.right + grow &&
+              r.right > b.left - grow &&
+              r.top < b.bottom + grow &&
+              r.bottom > b.top - grow
+            );
+          })
+          .map((li) => li.textContent);
+      });
+      expect(crossed).toEqual([]);
     });
 
     test('AC 7: axe-core finds no violations on S1', async ({ page }) => {

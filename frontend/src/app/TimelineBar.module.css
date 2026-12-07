@@ -69,9 +69,14 @@
       left center / calc(100% + var(--border-width-hairline)) var(--space-2) no-repeat;
 }
 
-/* Clear of the thumb, which overhangs the track's ends by half its width. */
+/* The ring goes on the thumb, as on most sliders: round the track it crossed the labels. */
 .track:focus-visible {
-  outline-offset: calc(var(--space-2) + var(--border-width-strong));
+  outline: none;
+}
+
+.track:focus-visible .thumb {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--focus-ring-offset);
 }
 
 .thumb {
