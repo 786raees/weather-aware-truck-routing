@@ -1,6 +1,8 @@
 import type { CustomRenderMethodInput, Map as MapLibreMap } from 'maplibre-gl';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { tokens } from '../../design/tokens';
 import { mapTokens } from '../mapTokens';
+import { cubicBezier } from './easing';
 import { HeatmapLayer } from './HeatmapLayer';
 import { decodeHeatmap } from './pack';
 import { fixtures } from './testing';
@@ -61,7 +63,7 @@ beforeEach(() => {
 });
 
 describe('hour changes', () => {
-  test('cross-fade uMix from 0 to 1 over the fade and repaint until done', () => {
+  test('cross-fade uMix from 0 to 1 on the standard easing and repaint until done', () => {
     const { layer, gl, uniform } = setup();
     layer.render(gl, args);
     map.triggerRepaint.mockClear();
@@ -72,11 +74,35 @@ describe('hour changes', () => {
       clock = 1000 + t;
       layer.render(gl, args);
     }
-    expect(uniform('uMix').slice(-4)).toEqual([0, 0.5, 1, 1]);
+    const [start, middle, end, after] = uniform('uMix').slice(-4);
+    expect([start, end, after]).toEqual([0, 1, 1]);
+    expect(middle).toBeCloseTo(cubicBezier(tokens.easing.standard)(0.5), 5);
+    expect(middle).toBeGreaterThan(0.5); // decelerating: most of the change lands early
     expect(uniform('uHour').slice(-1)).toEqual([6]);
     expect(uniform('uHourPrev').slice(-1)).toEqual([0]);
     // one repaint per frame still fading (t = 0 and 75), none once it is done
     expect(map.triggerRepaint).toHaveBeenCalledTimes(3);
+  });
+
+  test('an hour that arrives mid-fade switches at once, so a drag tracks the thumb', () => {
+    const { layer, gl, uniform } = setup();
+    layer.setHour(1);
+    clock += 16;
+    layer.render(gl, args);
+    expect(uniform('uMix').at(-1)).toBeLessThan(1); // the first step fades
+    for (const hour of [2, 3, 4]) {
+      layer.setHour(hour);
+      layer.render(gl, args);
+      clock += 16;
+    }
+    expect(uniform('uMix').slice(-3)).toEqual([1, 1, 1]);
+    expect(uniform('uHour').slice(-3)).toEqual([2, 3, 4]);
+
+    clock += 500; // the drag ends; a key press later fades again
+    layer.setHour(5);
+    clock += 16;
+    layer.render(gl, args);
+    expect(uniform('uMix').at(-1)).toBeLessThan(1);
   });
 
   test('under reduced motion are instant: no intermediate uMix frame', () => {

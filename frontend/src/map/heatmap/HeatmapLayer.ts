@@ -3,12 +3,16 @@ import type {
   CustomRenderMethodInput,
   Map as MapLibreMap,
 } from 'maplibre-gl';
+import { tokens } from '../../design/tokens';
 import { mapTokens } from '../mapTokens';
+import { cubicBezier } from './easing';
 import { paletteFromTokens } from './palette';
 import { FRAGMENT_SHADER, VERTEX_SHADER } from './shaders';
 import { HEAT_VARIABLES, type DecodedHeatmap, type HeatVariable } from './types';
 
 export const HEAT_LAYER_ID = 'heat';
+
+const ease = cubicBezier(tokens.easing.standard);
 
 const UNIFORMS = [
   'uMatrix',
@@ -141,6 +145,7 @@ export class HeatmapLayer implements CustomLayerInterface {
   private hour = 0;
   private hourPrev = 0;
   private fadeStart = Number.NEGATIVE_INFINITY;
+  private lastHourAt = Number.NEGATIVE_INFINITY;
   private channel = 0;
   private visible = true;
   private opacity: number;
@@ -184,14 +189,21 @@ export class HeatmapLayer implements CustomLayerInterface {
     this.repaint();
   }
 
-  /** Shows hour `hour` (0 = departure), cross-fading unless reduced motion is on. */
+  /**
+   * Shows hour `hour` (0 = departure). A single step (a key, Play) cross-fades; an hour that
+   * arrives within a fade of the last one (a slider drag) switches at once, so the field
+   * tracks the thumb. Reduced motion always switches at once.
+   */
   setHour(hour: number): void {
     const last = (this.data?.hourCount ?? Number.POSITIVE_INFINITY) - 1;
     const next = Math.max(0, Math.min(Math.round(hour), last));
     if (next === this.hour) return;
     this.hourPrev = this.hour;
     this.hour = next;
-    this.fadeStart = this.reducedMotion() ? Number.NEGATIVE_INFINITY : this.now();
+    const now = this.now();
+    const rapid = now - this.lastHourAt < this.fadeMs;
+    this.lastHourAt = now;
+    this.fadeStart = rapid || this.reducedMotion() ? Number.NEGATIVE_INFINITY : now;
     this.repaint();
   }
 
@@ -225,7 +237,7 @@ export class HeatmapLayer implements CustomLayerInterface {
 
     const { lattice } = data;
     const u = gpu.uniforms;
-    const mix = Math.min(1, (this.now() - this.fadeStart) / this.fadeMs);
+    const progress = Math.min(1, (this.now() - this.fadeStart) / this.fadeMs);
     const pixelRatio = this.map?.getPixelRatio() ?? 1;
     gl.useProgram(gpu.program);
     // mainMatrix takes Web Mercator 0…1 (modelViewProjectionMatrix takes world pixels).
@@ -240,7 +252,7 @@ export class HeatmapLayer implements CustomLayerInterface {
     gl.uniform2i(u.uSize, lattice.cols, lattice.rows);
     gl.uniform1i(u.uHour, this.hour);
     gl.uniform1i(u.uHourPrev, this.hourPrev);
-    gl.uniform1f(u.uMix, mix);
+    gl.uniform1f(u.uMix, ease(progress));
     gl.uniform1i(u.uChannel, this.channel);
     gl.uniform1f(u.uOpacity, this.opacity);
     gl.uniform1f(u.uBlend, mapTokens.heatBlendHalfWidth);
@@ -260,7 +272,7 @@ export class HeatmapLayer implements CustomLayerInterface {
     gl.drawElements(gl.TRIANGLES, data.indices.length, gl.UNSIGNED_INT, 0);
     gl.bindVertexArray(null);
 
-    if (mix < 1) this.repaint();
+    if (progress < 1) this.repaint();
   }
 
   /** Runs inside `render`, where MapLibre has reset the pixel-store state it tracks. */
