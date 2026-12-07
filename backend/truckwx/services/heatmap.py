@@ -233,8 +233,8 @@ def build(
     `checkpoints` still need (ADR-07). Nodes without a forecast are UNKNOWN in every layer
     (NFR-R3); so are nodes the minute has no room for, farthest from the routes first, and
     the heatmap is then `partial`. Raises `UpstreamRateLimited` when the hour or day window
-    cannot hold the chosen step, or not one node gets a forecast, and
-    `SearchDeadlineExceeded` when the deadline runs out.
+    cannot hold the chosen step, or not one node gets a forecast (none cached, in flight
+    or fitting the minute), and `SearchDeadlineExceeded` when the deadline runs out.
     """
     threshold = Priority.HEATMAP.value
     area = corridor_area(routes)
@@ -248,7 +248,9 @@ def build(
         room = quota.room(threshold, held_back)
         if len(nodes) <= HEATMAP_MAX_NODES and len(missing) <= min(room.values()):
             break
-    if len(missing) > min(room["h"], room["d"]) or (missing and not room["m"]):
+    # A minute with no room still serves a partial map when any node is cached or in flight.
+    nothing_fits = len(missing) == len(positions) and not room["m"]
+    if len(missing) > min(room["h"], room["d"]) or nothing_fits:
         raise UpstreamRateLimited(
             open_meteo.UPSTREAM, quota.wait_s(len(missing), threshold, held_back)
         )

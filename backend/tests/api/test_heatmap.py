@@ -294,6 +294,73 @@ def test_with_little_room_left_the_heatmap_is_partial_with_a_refresh_time(
     assert (decode(body).levels == UNKNOWN).any(axis=(0, 1)).sum() == body["coverage"]["nodes"] - 5
 
 
+def _known_nodes(body: dict[str, Any]) -> set[tuple[int, int]]:
+    decoded = decode(body)
+    return {
+        decoded.nodes[n]
+        for n in range(len(decoded.nodes))
+        if (decoded.levels[0, :, n] != UNKNOWN).any()
+    }
+
+
+def test_a_heatmap_repeated_in_the_spent_minute_is_the_same_partial(
+    client: Client, clock: QuotaClock
+) -> None:
+    trip = SCENARIOS["long_trip"]
+    routes = route_set(client, trip)
+
+    with mocked_upstreams(trip):
+        scored = post(client, trip.assessments_request(routes), "/api/v1/assessments")
+        assert scored.status_code == 200
+        first = post(client, trip.heatmap_request(routes))
+        assert quota.room(quota.HEATMAP_THRESHOLD)["m"] == 0
+        clock.now += 10  # the user changes the load: no room left, 71 nodes cached
+        again = post(client, trip.heatmap_request(routes, load_lb=20_000))
+
+    assert first.status_code == again.status_code == 200, again.content
+    assert again.json()["lattice"]["step_deg"] == 2.0
+    assert again.json()["coverage"]["partial"] is True
+    assert len(_known_nodes(again.json())) == 71
+    assert _known_nodes(again.json()) == _known_nodes(first.json())
+
+
+def test_two_heatmaps_of_one_search_at_once_both_serve_the_partial(
+    client: Client, clock: QuotaClock, refusals: list[float], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The checkpoints, then one heatmap's 71 nodes, take the minute; the second heatmap
+    # plans while those nodes are in flight or cached, with no room left for the rest.
+    trip = SCENARIOS["long_trip"]
+    routes = route_set(client, trip)
+    first_reserved = threading.Event()
+    real_reserve_up_to = quota.reserve_up_to
+
+    def reserve_up_to(calls: int, threshold: float, held_back: int = 0) -> int:
+        granted = real_reserve_up_to(calls, threshold, held_back)
+        if granted:
+            first_reserved.set()
+        return granted
+
+    monkeypatch.setattr(quota, "reserve_up_to", reserve_up_to)
+
+    def second_heatmap() -> Any:  # noqa: ANN401
+        assert first_reserved.wait(10)
+        return post(Client(), trip.heatmap_request(routes))
+
+    with mocked_upstreams(trip) as upstream, ThreadPoolExecutor(max_workers=3) as browser:
+        upstream["open_meteo"].side_effect = _answer_after(trip, 1.0)
+        scored = post(client, trip.assessments_request(routes), "/api/v1/assessments")
+        first = browser.submit(post, Client(), trip.heatmap_request(routes))
+        second = browser.submit(second_heatmap)
+        mapped = [first.result(), second.result()]
+
+    assert scored.json()["partial_data"]["unknown_checkpoints"] == 0
+    assert [m.status_code for m in mapped] == [200, 200], mapped[1].content
+    assert mapped[0].json()["coverage"] == mapped[1].json()["coverage"]
+    assert mapped[0].json()["coverage"]["partial"] is True
+    assert _known_nodes(mapped[0].json()) == _known_nodes(mapped[1].json())
+    assert quota.CHECKPOINT_THRESHOLD not in refusals
+
+
 def test_after_a_long_trips_checkpoints_the_heatmap_is_coarser_not_refused(
     client: Client, clock: QuotaClock, refusals: list[float]
 ) -> None:
