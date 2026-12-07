@@ -1,0 +1,307 @@
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { tokens } from '../src/design/tokens.ts';
+import {
+  BACKGROUND,
+  centreOn,
+  distance,
+  isHeadlessReadbackNotice,
+  openHarness,
+  overBackground,
+  pixelAt,
+  project,
+  ROUTE_LINE,
+  screenshotPixels,
+  setHourInput,
+  settle,
+} from './harness.ts';
+
+// Scenario nodes of the reference fixture (backend tests/api/scenarios.py).
+const GUSTY = { lat: 35.5, lon: -101.5 }; // No Travel overall and wind at every hour
+const SNOW = { lat: 36.5, lon: -102.0 }; // Low at +0 h; snow High from +6 h to +17 h
+const GAP = { lat: 37.0, lon: -102.5 }; // no forecast: UNKNOWN at every hour
+const OUTSIDE = { lat: 32.5, lon: -105.5 }; // south-west lattice cell, outside the corridor
+
+const reference = JSON.parse(
+  readFileSync(new URL('../src/test/fixtures/api/reference.json', import.meta.url), 'utf8'),
+) as { routes: { routes: { coordinates: [number, number][] }[] } };
+const routeA = reference.routes.routes[0]?.coordinates ?? [];
+const [routeLon = 0, routeLat = 0] = routeA[Math.floor(routeA.length / 2)] ?? [];
+const ON_ROUTE = { lon: routeLon, lat: routeLat };
+
+const NEAR = 6; // RGB distance for "this colour", allowing for GPU rounding
+const FAR = 25; // RGB distance for "clearly not this colour"
+
+/** Counts calls to the layer's setters and the map's layer/source changes, and requests. */
+async function spyOnMap(page: Page) {
+  const requests: string[] = [];
+  page.on('request', (request) => requests.push(request.url()));
+  await page.evaluate(() => {
+    const harness = window.__heatmapHarness;
+    if (!harness) throw new Error('harness not ready');
+    const { map, heat } = harness.controller;
+    const counts: Record<string, number> = {};
+    const hours: number[] = [];
+    const wrap = (target: object, name: string, before?: (args: unknown[]) => void) => {
+      const host = target as Record<string, (...args: unknown[]) => unknown>;
+      const original = host[name];
+      if (typeof original !== 'function') throw new Error(`no ${name}`);
+      counts[name] = 0;
+      host[name] = function (this: unknown, ...args: unknown[]) {
+        counts[name] = (counts[name] ?? 0) + 1;
+        before?.(args);
+        return original.apply(this, args);
+      };
+    };
+    wrap(heat, 'setHour', (args) => hours.push(Number(args[0])));
+    for (const name of ['setData', 'setVariable', 'setVisible', 'setOpacity']) wrap(heat, name);
+    for (const name of [
+      'triggerRepaint',
+      'addLayer',
+      'removeLayer',
+      'addSource',
+      'removeSource',
+      'setStyle',
+    ]) {
+      wrap(map, name);
+    }
+    wrap(window, 'fetch');
+    Object.assign(window, { __spy: { counts, hours } });
+  });
+  const read = () =>
+    page.evaluate(
+      () =>
+        (window as unknown as { __spy: { counts: Record<string, number>; hours: number[] } }).__spy,
+    );
+  return { requests, read };
+}
+
+test.describe('heatmap harness', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+  });
+
+  test('loads, scrubs, plays and switches with no console error or warning', async ({ page }) => {
+    const problems: string[] = [];
+    page.on('console', (m) => {
+      const problem = m.type() === 'error' || m.type() === 'warning';
+      if (problem && !isHeadlessReadbackNotice(m.text())) problems.push(m.text());
+    });
+    page.on('pageerror', (error) => problems.push(error.message));
+    await openHarness(page);
+    await setHourInput(page, 24);
+    await page.getByRole('button', { name: 'Play' }).click();
+    await page.getByRole('button', { name: 'Pause' }).click();
+    await page.getByLabel('Variable').selectOption('wind');
+    await page.getByLabel('Show heatmap').uncheck();
+    await settle(page);
+    expect(problems).toEqual([]);
+  });
+
+  test('AC 2: the field is clipped to the corridor, above the basemap, below the route', async ({
+    page,
+  }) => {
+    await openHarness(page);
+
+    const gusty = await centreOn(page, GUSTY, 7);
+    expect(distance(await pixelAt(page, gusty), overBackground(tokens.risk.noTravel))).toBeLessThan(
+      NEAR,
+    );
+
+    const outside = await centreOn(page, OUTSIDE, 7);
+    expect(distance(await pixelAt(page, outside), BACKGROUND)).toBeLessThan(2);
+
+    const route = await centreOn(page, ON_ROUTE, 7);
+    expect(distance(await pixelAt(page, route), ROUTE_LINE)).toBeLessThan(NEAR);
+
+    // Beside the line the field shows again: the line is on top, not the field missing.
+    const beside = await pixelAt(page, { x: route.x + 40, y: route.y });
+    expect(distance(beside, BACKGROUND)).toBeGreaterThan(FAR);
+  });
+
+  test('scrubbing the hour changes the colours at a node whose weather changes', async ({
+    page,
+  }) => {
+    await openHarness(page);
+    const snow = await centreOn(page, SNOW, 7);
+    expect(distance(await pixelAt(page, snow), overBackground(tokens.risk.low))).toBeLessThan(NEAR);
+    await setHourInput(page, 6);
+    expect(distance(await pixelAt(page, snow), overBackground(tokens.risk.high))).toBeLessThan(
+      NEAR,
+    );
+    await setHourInput(page, 18);
+    expect(distance(await pixelAt(page, snow), overBackground(tokens.risk.low))).toBeLessThan(NEAR);
+  });
+
+  test('AC 3: moving the hour only calls setHour and triggerRepaint, with no request', async ({
+    page,
+  }) => {
+    await openHarness(page);
+    const spy = await spyOnMap(page);
+
+    const slider = page.getByLabel('Forecast hour');
+    await slider.focus();
+    for (let k = 0; k < 5; k++) await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('End');
+    await page.keyboard.press('Home');
+    await slider.fill('17');
+    await settle(page);
+
+    const { counts, hours } = await spy.read();
+    expect(hours.at(-1)).toBe(17);
+    expect(counts.setHour).toBeGreaterThan(0);
+    expect(counts.triggerRepaint).toBeGreaterThan(0);
+    for (const name of ['setData', 'setVariable', 'setVisible', 'setOpacity'])
+      expect(counts[name], name).toBe(0);
+    for (const name of ['addLayer', 'removeLayer', 'addSource', 'removeSource', 'setStyle']) {
+      expect(counts[name], name).toBe(0);
+    }
+    expect(counts.fetch).toBe(0);
+    expect(spy.requests).toEqual([]);
+  });
+
+  test('AC 4: switching the variable and the visibility make no request and no new layer', async ({
+    page,
+  }) => {
+    await openHarness(page);
+    const gusty = await centreOn(page, GUSTY, 7);
+    const spy = await spyOnMap(page);
+
+    await page.getByLabel('Variable').selectOption('rain');
+    await settle(page);
+    expect(distance(await pixelAt(page, gusty), overBackground(tokens.risk.low))).toBeLessThan(
+      NEAR,
+    );
+
+    await page.getByLabel('Show heatmap').uncheck();
+    await settle(page);
+    expect(distance(await pixelAt(page, gusty), BACKGROUND)).toBeLessThan(2);
+
+    await page.getByLabel('Variable').selectOption('overall');
+    await page.getByLabel('Show heatmap').check();
+    await settle(page);
+    expect(distance(await pixelAt(page, gusty), overBackground(tokens.risk.noTravel))).toBeLessThan(
+      NEAR,
+    );
+
+    const { counts } = await spy.read();
+    expect(counts.setVariable).toBe(2);
+    expect(counts.setVisible).toBe(2);
+    for (const name of [
+      'setData',
+      'addLayer',
+      'removeLayer',
+      'addSource',
+      'removeSource',
+      'setStyle',
+    ]) {
+      expect(counts[name], name).toBe(0);
+    }
+    expect(counts.fetch).toBe(0);
+    expect(spy.requests).toEqual([]);
+  });
+
+  test('AC 5: an UNKNOWN node shows the hatch, never the LOW colour', async ({ page }) => {
+    await openHarness(page);
+    const low = overBackground(tokens.risk.low);
+
+    // Control: a Low node really draws the LOW colour, so the comparison below means something.
+    const snow = await centreOn(page, SNOW, 7.5);
+    expect(distance(await pixelAt(page, snow), low)).toBeLessThan(NEAR);
+
+    const gap = await centreOn(page, GAP, 7.5);
+    const block = [];
+    for (let dy = -4; dy <= 4; dy++)
+      for (let dx = -4; dx <= 4; dx++) block.push({ x: gap.x + dx, y: gap.y + dy });
+    const pixels = await screenshotPixels(page, block);
+    for (const pixel of pixels) expect(distance(pixel, low)).toBeGreaterThan(FAR);
+    // Stripes and gaps both appear: a pattern, not a flat fill.
+    const stripe = overBackground(tokens.risk.unknown);
+    expect(pixels.some((p) => distance(p, stripe) < 2 * NEAR)).toBe(true);
+    expect(pixels.some((p) => distance(p, BACKGROUND) < FAR && distance(p, stripe) > FAR)).toBe(
+      true,
+    );
+  });
+
+  test('a heatmap with no forecast at all is hatched everywhere', async ({ page }) => {
+    await openHarness(page, 'withheld');
+    const point = await centreOn(page, GUSTY, 7);
+    const pixels = await screenshotPixels(
+      page,
+      [-3, -2, -1, 0, 1, 2, 3].map((d) => ({ x: point.x + d, y: point.y })),
+    );
+    for (const pixel of pixels)
+      expect(distance(pixel, overBackground(tokens.risk.low))).toBeGreaterThan(FAR);
+    expect(pixels.some((p) => distance(p, overBackground(tokens.risk.unknown)) < 2 * NEAR)).toBe(
+      true,
+    );
+  });
+
+  test('renders the 2.0° lattice of a long trip', async ({ page }) => {
+    await openHarness(page, 'long_trip');
+    await expect(page.getByText(/^2° lattice · 109 nodes/)).toBeVisible();
+    const field = await project(page, { lon: -122.33, lat: 47.6 }); // Seattle, the origin
+    expect(distance(await pixelAt(page, field), BACKGROUND)).toBeGreaterThan(FAR);
+  });
+});
+
+test.describe('heatmap harness with reduced motion', () => {
+  /** Freezes performance.now so the first frame after an hour change sees uMix as set
+   * by setHour itself (0 with a cross-fade); records every uMix the layer uploads. */
+  async function uMixAfterHourChange(page: Page, hour: number): Promise<number[]> {
+    await page.addInitScript(() => {
+      const names = new WeakMap<WebGLUniformLocation, string>();
+      const mixes: number[] = [];
+      const proto = WebGL2RenderingContext.prototype;
+      const getUniformLocation = proto.getUniformLocation;
+      proto.getUniformLocation = function (program, name) {
+        const location = getUniformLocation.call(this, program, name);
+        if (location) names.set(location, name);
+        return location;
+      };
+      const uniform1f = proto.uniform1f;
+      proto.uniform1f = function (location, value) {
+        if (location && names.get(location) === 'uMix') mixes.push(value);
+        uniform1f.call(this, location, value);
+      };
+      Object.assign(window, { __uMix: mixes });
+    });
+    await openHarness(page);
+    await page.evaluate(() => {
+      const frozen = performance.now();
+      Object.assign(window, { __realNow: performance.now.bind(performance) });
+      performance.now = () => frozen;
+      (window as unknown as { __uMix: number[] }).__uMix.length = 0;
+    });
+    await page.getByLabel('Forecast hour').fill(String(hour));
+    // Two animation frames: the throttled setHour, then the map frame that draws it.
+    await page.evaluate(
+      () =>
+        new Promise((r) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))),
+        ),
+    );
+    return page.evaluate(() => {
+      const w = window as unknown as { __uMix: number[]; __realNow: () => number };
+      performance.now = w.__realNow;
+      return [...w.__uMix];
+    });
+  }
+
+  test.describe('reduce', () => {
+    test.use({ reducedMotion: 'reduce' });
+    test('AC 8: an hour change is instant, with no intermediate uMix frame', async ({ page }) => {
+      const mixes = await uMixAfterHourChange(page, 6);
+      expect(mixes.length).toBeGreaterThan(0);
+      expect(mixes.every((m) => m === 1)).toBe(true);
+    });
+  });
+
+  test.describe('no preference', () => {
+    test.use({ reducedMotion: 'no-preference' });
+    test('control: the same change starts a cross-fade', async ({ page }) => {
+      const mixes = await uMixAfterHourChange(page, 6);
+      expect(mixes).toContain(0);
+    });
+  });
+});

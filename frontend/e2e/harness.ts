@@ -1,0 +1,184 @@
+/// <reference lib="dom" />
+// Helpers for the specs that drive the dev heatmap harness (/__dev/heatmap/, STORY-11).
+import { expect, type Page } from '@playwright/test';
+import type { Map as MapLibreMap } from 'maplibre-gl';
+import { tokens } from '../src/design/tokens.ts';
+import { mapTokens } from '../src/map/mapTokens.ts';
+
+/** The handle the harness page exposes (src/map/dev/HeatmapHarness.tsx). */
+export interface HeatLayerHandle {
+  setData(data: unknown): void;
+  setHour(hour: number): void;
+  setVariable(variable: string): void;
+  setVisible(visible: boolean): void;
+  setOpacity(opacity: number): void;
+}
+declare global {
+  interface Window {
+    __heatmapHarness?: {
+      readonly controller: { readonly map: MapLibreMap; readonly heat: HeatLayerHandle };
+      load(src: string): Promise<unknown>;
+    };
+  }
+}
+
+export const HARNESS_PORT = 4174;
+export const HARNESS_URL = `http://localhost:${HARNESS_PORT}/__dev/heatmap/`;
+
+export type Rgb = readonly [number, number, number];
+export interface LonLat {
+  readonly lon: number;
+  readonly lat: number;
+}
+
+/** A basemap of one background colour, served instead of OpenFreeMap: no network, and
+ * every pixel outside the field is known. */
+export const BLANK_STYLE = {
+  version: 8,
+  sources: {},
+  layers: [
+    { id: 'background', type: 'background', paint: { 'background-color': tokens.color.bg } },
+  ],
+};
+
+const rgb = (hex: string): Rgb => {
+  const n = parseInt(hex.slice(1), 16); // tokens are #rrggbb
+  return [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
+};
+export const BACKGROUND = rgb(tokens.color.bg);
+export const ROUTE_LINE = rgb(tokens.color.text);
+
+/** A risk token drawn at the field opacity over the background (premultiplied blend). */
+export function overBackground(hex: string, opacity: number = mapTokens.heatOpacity): Rgb {
+  const c = rgb(hex);
+  return [0, 1, 2].map(
+    (k) => (c[k] ?? 0) * opacity + (BACKGROUND[k] ?? 0) * (1 - opacity),
+  ) as unknown as Rgb;
+}
+
+export const distance = (a: Rgb, b: Rgb): number =>
+  Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+/** Headless Chrome composites in software and reads the WebGL canvas back every frame,
+ * which its GL driver reports as a performance warning. Headed Chrome on a GPU logs none. */
+export const isHeadlessReadbackNotice = (text: string): boolean =>
+  /^\[\.WebGL-[^\]]+\]GL Driver Message \(.*\): GPU stall due to ReadPixels/.test(text);
+
+/** Opens the harness on a fixture with the blank basemap and waits for the field. */
+export async function openHarness(page: Page, fixture = 'reference'): Promise<void> {
+  await page.route('https://tiles.openfreemap.org/**', (route) =>
+    route.fulfill({ json: BLANK_STYLE }),
+  );
+  await page.goto(`${HARNESS_URL}?fixture=${fixture}`);
+  await page.waitForFunction(() => window.__heatmapHarness !== undefined);
+  await settle(page);
+}
+
+/** Waits until the map has drawn every pending frame (camera, data and any cross-fade). */
+export async function settle(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const map = window.__heatmapHarness?.controller.map;
+        if (!map) throw new Error('harness not ready');
+        map.once('idle', () => resolve());
+        map.triggerRepaint();
+      }),
+  );
+}
+
+/** Centres the map on a point at a zoom and returns that point's viewport position. */
+export async function centreOn(
+  page: Page,
+  at: LonLat,
+  zoom: number,
+): Promise<{ x: number; y: number }> {
+  const point = await page.evaluate(
+    ({ lon, lat, zoom }) => {
+      const map = window.__heatmapHarness?.controller.map;
+      if (!map) throw new Error('harness not ready');
+      map.jumpTo({ center: [lon, lat], zoom });
+      const p = map.project([lon, lat]);
+      const box = map.getContainer().getBoundingClientRect();
+      return { x: box.left + p.x, y: box.top + p.y };
+    },
+    { ...at, zoom },
+  );
+  await settle(page);
+  return point;
+}
+
+/** Viewport position of a point at the current camera. */
+export async function project(page: Page, at: LonLat): Promise<{ x: number; y: number }> {
+  return page.evaluate(({ lon, lat }) => {
+    const map = window.__heatmapHarness?.controller.map;
+    if (!map) throw new Error('harness not ready');
+    const p = map.project([lon, lat]);
+    const box = map.getContainer().getBoundingClientRect();
+    return { x: box.left + p.x, y: box.top + p.y };
+  }, at);
+}
+
+/** Reads pixels back from a Playwright screenshot (decoded in a blank page, so the
+ * harness page sees no extra request). */
+export async function screenshotPixels(
+  page: Page,
+  points: readonly { x: number; y: number }[],
+): Promise<Rgb[]> {
+  const png = await page.screenshot();
+  const decoder = await page.context().newPage();
+  try {
+    return await decoder.evaluate(
+      async ({ b64, points }) => {
+        const blob = await (await fetch(`data:image/png;base64,${b64}`)).blob();
+        const bitmap = await createImageBitmap(blob, {
+          colorSpaceConversion: 'none',
+          premultiplyAlpha: 'none',
+        });
+        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('no 2d context');
+        context.drawImage(bitmap, 0, 0);
+        return points.map(({ x, y }) => {
+          const [r = 0, g = 0, b = 0] = context.getImageData(
+            Math.round(x),
+            Math.round(y),
+            1,
+            1,
+          ).data;
+          return [r, g, b] as [number, number, number];
+        });
+      },
+      { b64: png.toString('base64'), points },
+    );
+  } finally {
+    await decoder.close();
+  }
+}
+
+/** The pixel at one point. */
+export async function pixelAt(page: Page, point: { x: number; y: number }): Promise<Rgb> {
+  const [pixel] = await screenshotPixels(page, [point]);
+  expect(pixel).toBeDefined();
+  return pixel as Rgb;
+}
+
+/** The layer fields setHourInput waits on; TypeScript's `private` does not exist at runtime. */
+interface HeatLayerFade {
+  readonly hour: number;
+  readonly fadeStart: number;
+  readonly fadeMs: number;
+  now(): number;
+}
+
+/** Moves the hour slider like a user (input events), then waits until the layer draws that
+ * hour in full. `idle` alone is not enough: MapLibre fires it after the first frame of the
+ * cross-fade, because the layer's own repaint request is not one of its dirty flags. */
+export async function setHourInput(page: Page, hour: number): Promise<void> {
+  await page.getByLabel('Forecast hour').fill(String(hour));
+  await page.waitForFunction((target) => {
+    const heat = window.__heatmapHarness?.controller.heat as unknown as HeatLayerFade | undefined;
+    return heat?.hour === target && heat.now() - heat.fadeStart >= heat.fadeMs;
+  }, hour);
+  await settle(page); // a frame drawn after the fade ended
+}
