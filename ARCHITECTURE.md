@@ -961,7 +961,8 @@ App
   the SDF icon colours import `tokens.ts` directly.
 - The rule.md §9 grep passes because hex values exist only in `tokens.ts`.
 - **Risk palette:** sequential in hue and in lightness (OKLCH lightness steps of at least
-  12) from Low to No Travel, with no red/green pair. It is checked in CI by a Vitest
+  12, and at least 6 between the two darkest levels, which have no room for more while
+  keeping chroma of at least 0.11) from Low to No Travel, with no red/green pair. It is checked in CI by a Vitest
   test, `tokens.a11y.test.ts`:
   - contrast ≥ 3:1 against the basemap and panel backgrounds;
   - adjacent levels still separate under simulated protan, deutan and tritan vision
