@@ -209,6 +209,29 @@ test.describe('heatmap harness', () => {
     expect(spy.requests).toEqual([]);
   });
 
+  test('AC 4: each variable draws its own level layer at the snow node at +6 h', async ({
+    page,
+  }) => {
+    // There, overall and snow are High while wind and rain are Low, so a variable that reads
+    // a neighbouring layer draws the wrong colour.
+    await openHarness(page);
+    await hideRoutes(page);
+    await setHourInput(page, 6);
+    const snow = await centreOn(page, SNOW, 7);
+    for (const [variable, level] of [
+      ['snow', 'high'],
+      ['rain', 'low'],
+      ['wind', 'low'],
+      ['overall', 'high'],
+    ] as const) {
+      await page.getByLabel('Variable').selectOption(variable);
+      await settle(page);
+      expect(distance(await pixelAt(page, snow), overBackground(level)), variable).toBeLessThan(
+        NEAR,
+      );
+    }
+  });
+
   test('AC 5: an UNKNOWN node shows the hatch, never the LOW colour', async ({ page }) => {
     await openHarness(page);
     const low = overBackground('low');
