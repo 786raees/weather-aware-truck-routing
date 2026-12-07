@@ -8,7 +8,7 @@ user's load by the domain classifier: a heatmap colour means exactly what the sa
 means on a checkpoint (FR-19, FR-20).
 """
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
@@ -225,41 +225,43 @@ def build(
     departure: datetime,
     load_lb: int,
     deadline: Deadline,
-    checkpoints: Iterable[tuple[float, float]] = (),
+    checkpoints: Collection[tuple[float, float]] = (),
 ) -> Heatmap:
     """The heatmap around `routes` (`[lon, lat]` lists) for 49 hours from `departure`.
 
-    The finest step whose nodes fit the quota's room now, after the calls the same search's
+    The finest step whose nodes fit the quota's room, after the calls the same search's
     `checkpoints` still need (ADR-07). Nodes without a forecast are UNKNOWN in every layer
     (NFR-R3); so are nodes the minute has no room for, farthest from the routes first, and
     the heatmap is then `partial`. Raises `UpstreamRateLimited` when the hour or day window
-    cannot hold the coarsest step or not one node gets a forecast slot, and
+    cannot hold the chosen step, or not one node gets a forecast, and
     `SearchDeadlineExceeded` when the deadline runs out.
     """
     threshold = Priority.HEATMAP.value
-    held_back = len(unfetched(checkpoints))
-    room = quota.room(threshold, held_back)
     area = corridor_area(routes)
     for step in LATTICE_STEPS:  # pragma: no branch - the last step ends the loop
         nodes = corridor_nodes(area, step)
         positions = [node_position(i, j, step) for i, j in nodes]
         missing = unfetched(positions)
+        # Read after this step's geometry, the slow part of planning. Each chunk's
+        # reservation counts the room again, live (weather.get_series).
+        held_back = len(unfetched(checkpoints))
+        room = quota.room(threshold, held_back)
         if len(nodes) <= HEATMAP_MAX_NODES and len(missing) <= min(room.values()):
             break
-    wanted = positions
-    if len(missing) > room["m"]:
-        if len(missing) > min(room["h"], room["d"]) or not room["m"]:
-            wait = quota.wait_s(len(missing), threshold, held_back)
-            raise UpstreamRateLimited(open_meteo.UPSTREAM, wait)
-        uncached = _nearest_first(routes, [p for p in positions if cache_key(*p) in missing])
-        skipped = {cache_key(*p) for p in uncached[int(room["m"]) :]}
-        wanted = [p for p in positions if cache_key(*p) not in skipped]
-    fetched = get_series(wanted, deadline, Priority.HEATMAP, held_back)
-    series = [fetched.get(cache_key(lat, lon), Failure("quota")) for lat, lon in positions]
+    if len(missing) > min(room["h"], room["d"]) or (missing and not room["m"]):
+        raise UpstreamRateLimited(
+            open_meteo.UPSTREAM, quota.wait_s(len(missing), threshold, held_back)
+        )
+    # Nearest first: when the minute is short, the nodes it has no room for are the
+    # farthest from the routes, whether planning saw that or a later reservation did.
+    fetched = get_series(
+        _nearest_first(routes, positions), deadline, Priority.HEATMAP, checkpoints
+    )
+    series = [fetched[cache_key(lat, lon)] for lat, lon in positions]
     refused = sum(isinstance(s, Failure) and s.reason == "quota" for s in series)
     retry_after_s = None
     if refused:
-        retry_after_s = quota.wait_s(refused, threshold, held_back)
+        retry_after_s = quota.wait_s(refused, threshold, len(unfetched(checkpoints)))
         if refused == len(series):  # another caller took the room first, or a 429
             raise UpstreamRateLimited(open_meteo.UPSTREAM, retry_after_s)
     start = departure.astimezone(UTC)

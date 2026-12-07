@@ -9,6 +9,7 @@ import random
 import statistics
 import time
 from array import array
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -20,20 +21,20 @@ import numpy as np
 import pytest
 import respx
 import shapely
-from django.core.cache import cache
 
 from tests.api.scenarios import polyline
 from tests.clients.open_meteo_data import FORECAST_URL, RECORDED, form, respond
 from tests.domain.routes import MILES_PER_DEGREE_LAT
 from truckwx.api.serializers import heatmap_body
 from truckwx.clients.errors import UpstreamRateLimited
+from truckwx.clients.http import RETRY_AFTER_CAP_S
 from truckwx.domain import classify as classify_module
 from truckwx.domain.forecast import HourlySeries
 from truckwx.domain.geometry import haversine_mi
 from truckwx.domain.lattice import node_position
 from truckwx.domain.risk import RiskLevel
 from truckwx.domain.thresholds import CORRIDOR_HALF_WIDTH_MI
-from truckwx.services import heatmap, quota
+from truckwx.services import heatmap, quota, weather
 from truckwx.services.deadline import Deadline
 from truckwx.services.heatmap import (
     HEATMAP_MAX_NODES,
@@ -323,7 +324,7 @@ def test_coarse_nodes_reuse_the_fine_lattice_cache_keys(respx_mock: respx.MockRo
 def test_every_node_is_fetched_once_at_heatmap_priority(respx_mock: respx.MockRouter) -> None:
     forecast = respx_mock.post(FORECAST_URL).mock(side_effect=respond)
 
-    with mock.patch.object(quota, "reserve", wraps=quota.reserve) as reserve:
+    with mock.patch.object(quota, "reserve_up_to", wraps=quota.reserve_up_to) as reserve:
         result = build(DENVER_CHICAGO, DEPARTURE, LOAD, deadline())
 
     asked = [p for call in forecast.calls for p in form(call.request)["latitude"].split(",")]
@@ -419,12 +420,13 @@ def test_room_held_back_for_the_searchs_checkpoints_makes_the_step_coarser(
 
 
 def test_cached_or_in_flight_checkpoints_hold_nothing_back(
-    respx_mock: respx.MockRouter, clock: type[_Clock]
+    respx_mock: respx.MockRouter, clock: type[_Clock], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     respx_mock.post(FORECAST_URL).mock(side_effect=respond)
     checkpoints = [(30.0 + k / 100, -80.0) for k in range(400)]
     get_series(checkpoints[:100], deadline())  # fetched: cached, 100 calls spent
-    cache.set_many({f"held:{cache_key(*p)}": True for p in checkpoints[100:]})  # in flight
+    for p in checkpoints[100:]:  # in flight: another request is fetching them
+        monkeypatch.setitem(weather._inflight, cache_key(*p), (Future(), 0))
 
     result = build(DENVER_CHICAGO, DEPARTURE, LOAD, deadline(), checkpoints)
 
@@ -488,19 +490,79 @@ def test_no_room_in_the_hour_raises_with_the_hours_wait(
     assert not forecast.called
 
 
-def test_a_refusal_after_planning_leaves_those_nodes_unknown(
+def test_room_lost_after_planning_blanks_the_farthest_nodes(
     respx_mock: respx.MockRouter, clock: type[_Clock], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    respx_mock.post(FORECAST_URL).mock(side_effect=respond)
-    # Another search takes the minute between planning and the second chunk.
-    answers = iter([True, False, False])
-    monkeypatch.setattr(quota, "reserve", lambda *_: next(answers))
+    forecast = respx_mock.post(FORECAST_URL).mock(side_effect=respond)
+    # Another search takes most of the minute between planning and the first chunk.
+    granted = iter([60, 0, 0])
+    monkeypatch.setattr(quota, "reserve_up_to", lambda *_: next(granted))
 
     result = build(DENVER_CHICAGO, DEPARTURE, LOAD, deadline())
 
     assert result.step_deg == 0.5 and result.partial
-    assert result.unknown_nodes == len(result.nodes) - 100
+    assert result.unknown_nodes == len(result.nodes) - 60
     assert result.retry_after_s is not None
+    positions = [
+        node_position(result.i_min + k // result.cols, result.j_min + k % result.cols)
+        for k in result.nodes.tolist()
+    ]
+    fetched = set(asked(forecast))
+    distance = {p: distance_to_routes_mi(*p, DENVER_CHICAGO) for p in positions}
+    assert max(distance[p] for p in fetched) <= min(
+        distance[p] for p in positions if p not in fetched
+    )
+
+
+def test_a_short_hour_window_answers_503_whatever_the_minute(
+    respx_mock: respx.MockRouter, clock: type[_Clock]
+) -> None:
+    forecast = respx_mock.post(FORECAST_URL).mock(side_effect=respond)
+    for spend in (500,) * 6 + (480,):  # 3,480 calls: 20 left under the hour's 3,500 share
+        assert quota.reserve(spend, 1.0)
+        clock.now += 60
+    clock.now = 1_765_195_200.0 + 50 * 60 + 50  # the minute window empty
+
+    with pytest.raises(UpstreamRateLimited) as raised:
+        build(DENVER_CHICAGO, DEPARTURE, LOAD, deadline())
+
+    assert raised.value.retry_after_s == 550  # the hour's rollover
+    assert not forecast.called
+
+
+def test_a_short_day_window_answers_503_with_the_wait_capped(
+    respx_mock: respx.MockRouter, clock: type[_Clock]
+) -> None:
+    forecast = respx_mock.post(FORECAST_URL).mock(side_effect=respond)
+    for hour in range(2):  # 6,990 calls in earlier hours: 10 left under the day's 7,000 share
+        for minute in range(7):
+            assert quota.reserve(500 if (hour, minute) != (1, 6) else 490, 1.0)
+            clock.now += 60
+        clock.now += 3600
+    clock.now = 1_765_195_200.0 + 5 * 3600 + 50  # an empty hour and minute, 7 h before 24:00
+
+    with pytest.raises(UpstreamRateLimited) as raised:
+        build(DENVER_CHICAGO, DEPARTURE, LOAD, deadline())
+
+    assert raised.value.retry_after_s == RETRY_AFTER_CAP_S  # not the 7 h to the day's end
+    assert not forecast.called
+
+
+def test_two_heatmaps_at_once_fetch_each_node_once(respx_mock: respx.MockRouter) -> None:
+    def slow(request: httpx.Request) -> httpx.Response:
+        time.sleep(0.3)
+        return respond(request)
+
+    forecast = respx_mock.post(FORECAST_URL).mock(side_effect=slow)
+
+    with ThreadPoolExecutor(max_workers=2) as browsers:
+        both = [
+            browsers.submit(build, DENVER_CHICAGO, DEPARTURE, LOAD, deadline()) for _ in range(2)
+        ]
+        results = [future.result() for future in both]
+
+    assert len(asked(forecast)) == len(set(asked(forecast))) == len(results[0].nodes) == 236
+    assert all(result.unknown_nodes == 0 and not result.partial for result in results)
 
 
 # --- AC 2, 3 and 8: classification and missing data, at the service level.

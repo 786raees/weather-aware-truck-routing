@@ -1,7 +1,9 @@
 """`POST /api/v1/heatmap` (ARCHITECTURE §3.5), end to end on mocked upstreams."""
 
 import gzip
+import threading
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from typing import Any
@@ -9,6 +11,7 @@ from typing import Any
 import httpx
 import pytest
 import respx
+from django.core.cache import cache
 from django.test import Client
 from pytest_django.fixtures import Settings
 
@@ -34,7 +37,8 @@ from truckwx.domain.classify import classify
 from truckwx.domain.explain import shown_weather
 from truckwx.domain.forecast import slot_weather
 from truckwx.domain.risk import RiskLevel, UnknownReason
-from truckwx.services import quota
+from truckwx.services import heatmap as heatmap_service
+from truckwx.services import quota, weather
 from truckwx.services.deadline import Deadline
 
 PATH = "/api/v1/heatmap"
@@ -325,6 +329,98 @@ def test_a_heatmap_reserving_first_leaves_the_checkpoints_their_room(
     assert mapped_.status_code == scored.status_code == 200
     assert scored.json()["partial_data"]["unknown_checkpoints"] == 0
     assert quota.CHECKPOINT_THRESHOLD not in refusals
+
+
+def _answer_after(trip: Scenario, seconds: float) -> Callable[[httpx.Request], httpx.Response]:
+    """Open-Meteo answering `trip`'s weather `seconds` after each call."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        time.sleep(seconds)
+        fields = form(request)
+        points = zip(
+            map(float, fields["latitude"].split(",")),
+            map(float, fields["longitude"].split(",")),
+            strict=True,
+        )
+        answers = [location(*p, trip.zones) for p in points]
+        return httpx.Response(200, json=answers if len(answers) > 1 else answers[0])
+
+    return answer
+
+
+@pytest.mark.parametrize(
+    ("name", "interval_mi", "step", "partial"),
+    # The long trip's 349 checkpoints leave the heatmap 71 of the 109 calls its 2° step
+    # needs; Dallas -> Denver's 196 leave room for all 165 nodes at 0.5°.
+    [("long_trip", 25, 2.0, True), ("reference", 10, 0.5, False)],
+)
+def test_sent_at_once_the_heatmap_matches_the_one_after_the_other_answer(
+    client: Client,
+    clock: QuotaClock,
+    refusals: list[float],
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+    interval_mi: int,
+    step: float,
+    partial: bool,
+) -> None:
+    # QA's race: both requests at once, cold, Open-Meteo taking 0.3 s, and every checkpoint
+    # chunk reserved after the heatmap planned its step but before its first chunk.
+    trip = SCENARIOS[name]
+    routes = route_set(client, trip)
+    heatmap_body = trip.heatmap_request(routes, interval_mi=interval_mi)
+    assess_body = trip.assessments_request(routes, interval_mi=interval_mi)
+    checkpoint_calls = len(
+        weather.unfetched(
+            heatmap_service.checkpoint_points(
+                routes, datetime.fromisoformat(trip.departure_at), interval_mi
+            )
+        )
+    )
+    planned, reserved = threading.Event(), threading.Event()
+    spent = [0]
+    real_reserve, real_get_series = quota.reserve, heatmap_service.get_series
+
+    def reserve(calls: int, threshold: float, held_back: int = 0) -> bool:
+        ok = real_reserve(calls, threshold, held_back)
+        if ok and threshold == quota.CHECKPOINT_THRESHOLD:
+            spent[0] += calls
+            if spent[0] >= checkpoint_calls:
+                reserved.set()
+        return ok
+
+    def get_series_after_the_checkpoints(*args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
+        planned.set()
+        assert reserved.wait(10)
+        return real_get_series(*args, **kwargs)
+
+    monkeypatch.setattr(quota, "reserve", reserve)
+    monkeypatch.setattr(heatmap_service, "get_series", get_series_after_the_checkpoints)
+
+    def assessments() -> Any:  # noqa: ANN401
+        assert planned.wait(10)
+        return post(Client(), assess_body, "/api/v1/assessments")
+
+    with mocked_upstreams(trip) as upstream, ThreadPoolExecutor(max_workers=2) as browser:
+        upstream["open_meteo"].side_effect = _answer_after(trip, 0.3)
+        mapping = browser.submit(post, Client(), heatmap_body)
+        scoring = browser.submit(assessments)
+        at_once, scored = mapping.result(), scoring.result()
+
+    monkeypatch.setattr(heatmap_service, "get_series", real_get_series)
+    cache.clear()  # cold again, in the same minute window: checkpoints, then the heatmap
+    with mocked_upstreams(trip):
+        scored_in_turn = post(client, assess_body, "/api/v1/assessments")
+        in_turn = post(client, heatmap_body)
+
+    assert at_once.status_code == scored.status_code == in_turn.status_code == 200
+    # Only the fixture's recorded gaps are UNKNOWN, as when nothing ran at the same time.
+    assert scored.json()["partial_data"] == scored_in_turn.json()["partial_data"]
+    assert quota.CHECKPOINT_THRESHOLD not in refusals
+    for key in ("lattice", "nodes", "levels", "coverage"):
+        assert at_once.json()[key] == in_turn.json()[key], key
+    assert at_once.json()["lattice"]["step_deg"] == step
+    assert at_once.json()["coverage"]["partial"] is partial
 
 
 @pytest.mark.parametrize(("name", "interval_mi"), [("long_trip", 25), ("reference", 10)])
