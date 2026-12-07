@@ -737,8 +737,10 @@ and the free tier allows 600 calls per minute and 10,000 per day per IP.
     missing-weather encoding) and the answer is `200` with `coverage.partial: true` and
     `retry_after_s` (the minute's rollover) for one refresh.
   - `503 upstream_quota_exhausted` remains only when the hour or day window cannot hold the
-    chosen step (whatever the minute's room), when the minute has no room for one node, or
-    when every chunk is refused (another search took the room, or an Open-Meteo 429).
+    chosen step (whatever the minute's room), when the minute has no room for one node and
+    no node is cached or being fetched, or when every node is refused (another search took
+    the room, or an Open-Meteo 429). A repeat in a spent minute (a load change, a second
+    heatmap of the same search) serves its cached or in-flight nodes as a partial.
     Every `retry_after_s` is capped at an hour, a partial's as a 503's.
   - **The recommendation always goes first**, now by construction: every heatmap chunk must
     leave the held-back checkpoint calls free, counted when it is reserved, so whichever
