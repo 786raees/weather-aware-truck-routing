@@ -1,13 +1,12 @@
 import type { GeoJSONSource, GeoJSONSourceSpecification, LngLat } from 'maplibre-gl';
 import { tokens } from '../../design/tokens';
-import { cellCenter, sampleHeatmap } from '../heatmap/lattice';
+import { sampleHeatmap } from '../heatmap/lattice';
 import type { DecodedHeatmap, HeatVariable } from '../heatmap/types';
 import { firstSymbolLayer } from '../basemap';
 import { MapController } from '../MapController';
 import { mapTokens } from '../mapTokens';
 import { parseFixture, type HarnessHeatmap } from './fixture';
-
-export const LEVEL_NAMES = ['Low', 'Moderate', 'High', 'Severe', 'No Travel', 'Unknown'] as const;
+import { hourLabeller, hoverText } from './labels';
 const PLAY_MS_PER_HOUR = 500; // 2 h/s (STORY-11 AC 6)
 const ROUTES_SOURCE = 'harness-routes';
 const FIT_PADDING_PX = 48;
@@ -30,15 +29,6 @@ export interface HarnessView {
   readonly panel: HTMLElement;
 }
 
-const fixed = (v: number | null, digits: number, unit: string): string =>
-  v === null ? 'no data' : `${v.toFixed(digits)} ${unit}`;
-
-/** `+6 h · 12-08 14:00`: the forecast slot shown at an offset, in the trip's offset. */
-export function hourLabel(hours: HarnessHeatmap['hours'], hour: number): string {
-  const slot = hours[hour]?.slot_start ?? '';
-  return `+${hour} h · ${slot.slice(5, 10)} ${slot.slice(11, 16)} (UTC${slot.slice(19)})`;
-}
-
 /**
  * Drives the dev heatmap harness outside React: one map, one heatmap layer and one route
  * source created once; the slider, play loop and hover read and write plain fields.
@@ -46,7 +36,7 @@ export function hourLabel(hours: HarnessHeatmap['hours'], hour: number): string 
 export class HarnessSession {
   controller: MapController | null = null;
   private decoded: DecodedHeatmap | null = null;
-  private hours: HarnessHeatmap['hours'] = [];
+  private hourLabel: (hour: number) => string = (hour) => `+${hour} h`;
   private hour = 0;
   private pendingHour = 0;
   private hourFrame = 0;
@@ -111,7 +101,7 @@ export class HarnessSession {
     const decoded = await controller.setHeatmap(fixture.heatmap);
     if (!decoded) throw new Error('a newer fixture replaced this one');
     this.decoded = decoded;
-    this.hours = fixture.heatmap.hours;
+    this.hourLabel = hourLabeller(fixture.trip);
     const source = controller.map.getSource<GeoJSONSource>(ROUTES_SOURCE);
     source?.setData(lines(fixture.routeLines));
     const bounds = corridorBounds(fixture.heatmap);
@@ -180,7 +170,7 @@ export class HarnessSession {
   private showHour(hour: number): void {
     this.hour = hour;
     this.controller?.heat.setHour(hour);
-    const label = hourLabel(this.hours, hour);
+    const label = this.hourLabel(hour);
     const { slider, time } = this.view;
     if (slider.valueAsNumber !== hour) slider.valueAsNumber = hour;
     slider.setAttribute('aria-valuetext', label);
@@ -220,12 +210,7 @@ export class HarnessSession {
       this.view.hover.textContent = 'Point at the corridor to read the nearest node.';
       return;
     }
-    const { lat, lon } = cellCenter(sample, decoded.lattice);
-    const node = `${lat.toFixed(1)}°N ${Math.abs(lon).toFixed(1)}°W`;
-    this.view.hover.textContent =
-      `${node} · ${LEVEL_NAMES[sample.level] ?? 'Unknown'} · wind ${fixed(sample.windMph, 1, 'mph')}` +
-      ` (gust ${fixed(sample.gustMph, 1, 'mph')}) · rain ${fixed(sample.rainInHr, 2, 'in/hr')}` +
-      ` · snow ${fixed(sample.snowInHr, 2, 'in/hr')}`;
+    this.view.hover.textContent = hoverText(this.variable, sample);
   }
 }
 

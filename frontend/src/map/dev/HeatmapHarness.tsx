@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { HEAT_VARIABLES, type HeatVariable } from '../heatmap/types';
+import { HEAT_VARIABLES } from '../heatmap/types';
 import type { MapController } from '../MapController';
 import { FIXTURE_URLS } from './fixture';
 import { HarnessSession, type HarnessSummary } from './HarnessSession';
 import styles from './HeatmapHarness.module.css';
+import { VARIABLE_NAMES } from './labels';
 
 /** What the Playwright specs and `npm run perf:slider` drive. */
 export interface HarnessHandle {
@@ -16,13 +17,6 @@ declare global {
     __heatmapHarness?: HarnessHandle;
   }
 }
-
-const VARIABLE_NAMES: Record<HeatVariable, string> = {
-  overall: 'Overall',
-  wind: 'Wind',
-  rain: 'Rain',
-  snow: 'Snow',
-};
 
 type Status =
   | { readonly kind: 'loading' }

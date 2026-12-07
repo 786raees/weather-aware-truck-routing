@@ -1,4 +1,5 @@
 import type { HeatmapInput } from '../heatmap/types';
+import type { Trip } from './labels';
 
 /** Committed API fixtures the harness can show, by name (`?fixture=long_trip`). */
 export const FIXTURE_URLS: Readonly<Record<string, string>> = Object.fromEntries(
@@ -23,6 +24,8 @@ export interface HarnessHeatmap extends HeatmapInput {
 
 export interface HarnessFixture {
   readonly heatmap: HarnessHeatmap;
+  /** From the assessments' basis; without one, the first forecast hour in UTC. */
+  readonly trip: Trip;
   readonly routeLines: readonly (readonly [number, number])[][];
 }
 
@@ -48,12 +51,35 @@ export function parseFixture(json: unknown): HarnessFixture {
     isObject(heatmap.coverage) &&
     Array.isArray(routes);
   if (!ok) throw new Error('not a heatmap fixture (expected routes and heatmap)');
+  const basis =
+    isObject(json) && isObject(json.assessments) && isObject(json.assessments.basis)
+      ? json.assessments.basis
+      : {};
+  const first: unknown = Array.isArray(heatmap.hours) ? heatmap.hours[0] : undefined;
+  const firstHour = isObject(first) ? first.slot_start : undefined;
+  const departureAt = [basis.departure_at, firstHour].find(
+    (v): v is string => typeof v === 'string' && !Number.isNaN(Date.parse(v)),
+  );
   return {
     heatmap: heatmap as unknown as HarnessHeatmap,
+    trip: {
+      departureAt: departureAt ?? new Date(0).toISOString(),
+      timeZone: isTimeZone(basis.timezone) ? basis.timezone : 'UTC',
+    },
     routeLines: routes.flatMap((route: unknown) =>
       isObject(route) && Array.isArray(route.coordinates)
         ? [route.coordinates as [number, number][]]
         : [],
     ),
   };
+}
+
+function isTimeZone(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: value });
+    return true;
+  } catch {
+    return false; // RangeError: not an IANA zone this browser knows
+  }
 }
