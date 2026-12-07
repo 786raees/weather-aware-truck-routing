@@ -6,6 +6,7 @@ from django.test import override_settings
 from freezegun import freeze_time
 from freezegun.api import FrozenDateTimeFactory
 
+from truckwx.clients.http import RETRY_AFTER_CAP_S
 from truckwx.services import quota
 from truckwx.services.quota import CHECKPOINT_THRESHOLD, HEATMAP_THRESHOLD, reserve
 
@@ -107,7 +108,8 @@ def test_a_full_day_waits_for_the_next_day(frozen: FrozenDateTimeFactory) -> Non
     frozen.move_to("2026-12-06 18:00:00")
     spend_minute(500)
 
-    assert quota.wait_s(100, HEATMAP_THRESHOLD) == 6 * 3600  # the UTC day ends at 24:00
+    # The UTC day ends at 24:00, 6 h away; a wait is capped at an hour, as a 503's is.
+    assert quota.wait_s(100, HEATMAP_THRESHOLD) == RETRY_AFTER_CAP_S == 3600
 
 
 def test_without_a_full_window_the_wait_is_the_rest_of_the_minute(
@@ -155,3 +157,19 @@ def test_the_wait_counts_the_held_back_calls(frozen: FrozenDateTimeFactory) -> N
     spend_minute(300)
 
     assert quota.wait_s(100, HEATMAP_THRESHOLD, held_back=200) == 42  # 600 > 540 this minute
+
+
+def test_reserve_up_to_takes_what_fits_and_counts_only_that(
+    frozen: FrozenDateTimeFactory,
+) -> None:
+    spend_minute(350)
+
+    assert quota.reserve_up_to(100, HEATMAP_THRESHOLD) == 70  # 420 - 350
+    assert quota.reserve_up_to(10, HEATMAP_THRESHOLD) == 0
+    assert quota.room(1.0)["m"] == 600 - 420
+    assert quota.reserve_up_to(100, 1.0, held_back=100) == 20  # 420 + 20 + 100 = 540
+
+
+def test_reserve_up_to_with_a_paid_key_takes_everything(frozen: FrozenDateTimeFactory) -> None:
+    with override_settings(OPEN_METEO_API_KEY="x"):
+        assert quota.reserve_up_to(10_000, HEATMAP_THRESHOLD) == 10_000

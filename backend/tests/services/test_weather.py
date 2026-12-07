@@ -1,5 +1,6 @@
 import threading
 import time
+from concurrent.futures import Future
 
 import httpx
 import pytest
@@ -226,16 +227,18 @@ def test_384_cached_points_resolve_quickly(respx_mock: respx.MockRouter) -> None
     assert best < 0.05
 
 
-def test_unfetched_skips_cached_and_in_flight_points(respx_mock: respx.MockRouter) -> None:
+def test_unfetched_skips_cached_and_in_flight_points(
+    respx_mock: respx.MockRouter, monkeypatch: pytest.MonkeyPatch
+) -> None:
     respx_mock.post(FORECAST_URL).mock(side_effect=respond)
     points = distinct_points(30)
     get_series(points[:10], deadline())
-    cache.set(f"held:{cache_key(*points[10])}", True)  # a chunk holding it is in flight
+    monkeypatch.setitem(weather._inflight, cache_key(*points[10]), (Future(), 0))
 
     assert weather.unfetched(points) == {cache_key(*p) for p in points[11:]}
 
 
-def test_a_chunk_is_marked_in_flight_until_it_lands(respx_mock: respx.MockRouter) -> None:
+def test_a_chunk_is_in_flight_until_it_lands(respx_mock: respx.MockRouter) -> None:
     points = distinct_points(5)
     seen: list[set[str]] = []
 
@@ -248,16 +251,58 @@ def test_a_chunk_is_marked_in_flight_until_it_lands(respx_mock: respx.MockRouter
     get_series(points, deadline())
 
     assert seen == [set()]  # while the call ran, its points cost nothing more
-    assert not cache.get_many([f"held:{cache_key(*p)}" for p in points])
+    assert not weather._inflight
+    assert weather.unfetched(points) == set()  # cached
 
 
-def test_a_chunk_leaves_the_held_back_calls_free(respx_mock: respx.MockRouter) -> None:
+def test_a_point_another_request_is_fetching_is_fetched_once(
+    respx_mock: respx.MockRouter,
+) -> None:
+    points = distinct_points(150)
+    started = threading.Event()
+
+    def slow(request: httpx.Request) -> httpx.Response:
+        started.set()
+        time.sleep(0.3)
+        return respond(request)
+
+    forecast = respx_mock.post(FORECAST_URL).mock(side_effect=slow)
+    results = []
+    first = threading.Thread(target=lambda: results.append(get_series(points, deadline())))
+    first.start()
+    assert started.wait(5)
+    second = get_series(points[50:], deadline(), Priority.HEATMAP)
+    first.join()
+
+    assert sum(point_count(call.request) for call in forecast.calls) == 150
+    assert all(isinstance(series, HourlySeries) for series in second.values())
+    assert len(second) == 100 and len(results[0]) == 150
+
+
+def test_a_heatmap_chunk_is_cut_to_the_room_left_for_the_checkpoints(
+    respx_mock: respx.MockRouter,
+) -> None:
     route = respx_mock.post(FORECAST_URL).mock(side_effect=respond)
     assert quota.reserve(400, 1.0)
+    nodes = distinct_points(20, -90.0)
+    checkpoints = distinct_points(130)  # cold: 540 - 400 - 130 leaves 10 calls
 
-    refused = get_series(distinct_points(20), deadline(), Priority.HEATMAP, held_back=130)
+    got = get_series(nodes, deadline(), Priority.HEATMAP, checkpoints)
 
-    assert set(refused.values()) == {Failure("quota")}  # 400 + 20 + 130 > 540
-    assert route.call_count == 0
-    assert get_series(distinct_points(10), deadline(), Priority.HEATMAP, held_back=130)
-    assert route.call_count == 1
+    assert [isinstance(got[cache_key(*p)], HourlySeries) for p in nodes] == [True] * 10 + [
+        False
+    ] * 10  # the first points, which the caller ranks first
+    assert point_count(route.calls[0].request) == 10
+    assert quota.reserve(130, quota.CHECKPOINT_THRESHOLD)
+
+
+def test_checkpoints_reserved_meanwhile_are_not_held_back_twice(
+    respx_mock: respx.MockRouter,
+) -> None:
+    respx_mock.post(FORECAST_URL).mock(side_effect=respond)
+    checkpoints = distinct_points(300)
+    get_series(checkpoints, deadline())  # spent 300; cached, so nothing is held back
+
+    got = get_series(distinct_points(100, -90.0), deadline(), Priority.HEATMAP, checkpoints)
+
+    assert all(isinstance(series, HourlySeries) for series in got.values())  # 400 <= 420
