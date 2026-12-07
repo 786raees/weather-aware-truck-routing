@@ -460,6 +460,37 @@ test.describe('heatmap harness', () => {
     expect(toggle.shadow).toBe('none');
   });
 
+  for (const width of [360, 1280]) {
+    test(`at ${width} px the panel keeps one height, and the toast and the alert one width`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      const style = 'https://tiles.openfreemap.org/**';
+      const panel = page.getByRole('region', { name: /Heatmap harness/ });
+      const measure = async () => ({
+        panel: (await panel.boundingBox())?.height,
+        status: (await page.locator('[role=status], [role=alert]').boundingBox())?.width,
+      });
+      await page.route(style, () => {}); // the style never answers: the map stays loading
+      await page.goto(`${HARNESS_URL}?fixture=reference`);
+      await expect(page.getByText(/^Loading the map/)).toBeVisible();
+      const loading = await measure();
+      await page.unroute(style);
+      await page.route(style, (route) => route.abort('internetdisconnected'));
+      await page.reload();
+      await expect(page.getByRole('alert')).toBeVisible();
+      const error = await measure();
+      await page.unroute(style);
+      await openHarness(page);
+      const ready = (await panel.boundingBox())?.height;
+      expect(error.panel).toBeCloseTo(loading.panel ?? NaN, 1);
+      expect(ready).toBeCloseTo(loading.panel ?? NaN, 1);
+      const [gap, column] = [parseFloat(tokens.space[4]), parseFloat(tokens.space[8])];
+      expect(loading.status).toBeCloseTo(Math.min(width - 2 * gap, 20 * column), 1);
+      expect(error.status).toBeCloseTo(loading.status ?? NaN, 1);
+    });
+  }
+
   test('the panel is 416 px wide, padding included', async ({ page }) => {
     await openHarness(page);
     const panel = await page.getByRole('region', { name: /Heatmap harness/ }).boundingBox();
@@ -692,6 +723,13 @@ test.describe('heatmap harness with reduced motion', () => {
       expect(mixes.length).toBeGreaterThan(0);
       expect(mixes.every((m) => m === 1)).toBe(true);
     });
+
+    test('the loading toast draws no moving bar', async ({ page }) => {
+      await page.route('https://tiles.openfreemap.org/**', () => {});
+      await page.goto(`${HARNESS_URL}?fixture=reference`);
+      await expect(page.getByText(/^Loading the map/)).toBeVisible();
+      await expect(page.locator('[role=status] [aria-hidden=true]')).toBeHidden();
+    });
   });
 
   test.describe('no preference', () => {
@@ -699,6 +737,17 @@ test.describe('heatmap harness with reduced motion', () => {
     test('control: the same change starts a cross-fade', async ({ page }) => {
       const mixes = await uMixAfterHourChange(page, 6);
       expect(mixes).toContain(0);
+    });
+
+    test('control: the loading toast shows a moving bar, hidden from assistive tech', async ({
+      page,
+    }) => {
+      await page.route('https://tiles.openfreemap.org/**', () => {});
+      await page.goto(`${HARNESS_URL}?fixture=reference`);
+      const bar = page.locator('[role=status] [aria-hidden=true]');
+      await expect(bar).toBeVisible();
+      const moving = await bar.evaluate((el) => getComputedStyle(el, '::before').animationName);
+      expect(moving).not.toBe('none');
     });
   });
 });

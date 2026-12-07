@@ -210,7 +210,10 @@ export function HeatmapHarness() {
       {status.kind !== 'ready' && (
         <div className={styles.status} role={status.kind === 'error' ? 'alert' : 'status'}>
           {status.kind === 'loading' ? (
-            'Loading the map and the fixture heatmap…'
+            <>
+              <span>Loading the map and the fixture heatmap…</span>
+              <span className={styles.progress} aria-hidden="true" />
+            </>
           ) : (
             <>
               <span>{status.message}</span>

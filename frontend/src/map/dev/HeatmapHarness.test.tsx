@@ -55,7 +55,8 @@ beforeEach(() => {
 
 test('shows a loading status with the controls disabled until the heatmap is ready', async () => {
   render(<HeatmapHarness />);
-  expect(screen.getByText(/^Loading the map/)).toHaveAttribute('role', 'status');
+  // The message sits beside the progress bar, inside the status box.
+  expect(screen.getByText(/^Loading the map/).parentElement).toHaveAttribute('role', 'status');
   expect(screen.getByRole('slider', { name: 'Forecast hour' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Play' })).toBeDisabled();
   expect(screen.getByRole('checkbox', { name: 'Show heatmap' })).toBeDisabled();

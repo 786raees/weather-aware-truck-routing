@@ -39,11 +39,14 @@
   outline-offset: calc(var(--space-1) / -2);
 }
 
+/* The loading toast and the error banner: one width at every size, centred over the map. */
 .status {
   position: absolute;
   inset-block-start: var(--space-4);
-  inset-inline: var(--space-4);
-  justify-self: center;
+  inset-inline: 0;
+  margin-inline: auto;
+  box-sizing: border-box;
+  width: min(100% - 2 * var(--space-4), 20 * var(--space-8)); /* 640 px at most */
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -53,6 +56,42 @@
   background: var(--color-surface);
   box-shadow: var(--shadow-panel);
   z-index: var(--z-overlay);
+}
+
+/* An indeterminate bar under the loading message, on its own line. Under reduced motion a
+   still bar would say nothing, so it is not drawn. */
+.progress {
+  flex-basis: 100%;
+  block-size: var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--color-border);
+  overflow: hidden;
+}
+
+.progress::before {
+  content: '';
+  display: block;
+  inline-size: 40%;
+  block-size: 100%;
+  border-radius: inherit;
+  background: var(--color-accent);
+  animation: progress calc(8 * var(--duration-base)) var(--easing-standard) infinite;
+}
+
+@keyframes progress {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(250%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress {
+    display: none;
+  }
 }
 
 .panel {
@@ -73,12 +112,6 @@
   .mapArea {
     position: absolute;
     inset: 0;
-  }
-
-  .status {
-    inset-inline: auto;
-    left: 50%;
-    transform: translateX(-50%);
   }
 
   .panel {
@@ -118,6 +151,15 @@
   margin: 0;
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
+  min-height: 1lh; /* empty in the error state; the panel keeps one height in every state */
+}
+
+/* On a phone the summary often takes two lines (a long trip, a partial heatmap, a wider
+   fallback font), so two are kept in every state. */
+@media (max-width: 479.98px) {
+  .meta {
+    min-height: 2lh;
+  }
 }
 
 .field {
