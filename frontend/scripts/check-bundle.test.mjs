@@ -81,7 +81,8 @@ describe('check-bundle', () => {
     } finally {
       rmSync(dist, { recursive: true, force: true });
     }
-  });
+    // Spawns Node: on a loaded machine the start-up alone can pass the default 5 s.
+  }, 20_000);
 
   test('the CLI exits 1 when --lazy names a package in the initial load', () => {
     const dist = mkdtempSync(join(tmpdir(), 'check-bundle-'));
@@ -104,7 +105,8 @@ describe('check-bundle', () => {
     } finally {
       rmSync(dist, { recursive: true, force: true });
     }
-  });
+    // Spawns Node: on a loaded machine the start-up alone can pass the default 5 s.
+  }, 20_000);
 });
 
 const MAPLIBRE = 'node_modules/maplibre-gl/dist/maplibre-gl.mjs';
