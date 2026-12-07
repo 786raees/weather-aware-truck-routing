@@ -7,6 +7,7 @@ import json
 import math
 import random
 import statistics
+import threading
 import time
 from array import array
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -563,6 +564,38 @@ def test_two_heatmaps_at_once_fetch_each_node_once(respx_mock: respx.MockRouter)
 
     assert len(asked(forecast)) == len(set(asked(forecast))) == len(results[0].nodes) == 236
     assert all(result.unknown_nodes == 0 and not result.partial for result in results)
+
+
+def test_a_reservation_during_planning_waits_for_the_planning_snapshot(
+    respx_mock: respx.MockRouter, clock: type[_Clock], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Another heatmap of the same nodes reserves while this one plans. Its 236 calls must
+    # land before the snapshot (nodes in flight: free) or after it (counted as missing,
+    # not spent), never between the two reads, or the nodes count as both and the 0.5°
+    # step no longer fits the 420 calls.
+    respx_mock.post(FORECAST_URL).mock(side_effect=respond)
+    fine = [node_position(i, j) for i, j in corridor_nodes(corridor_area(DENVER_CHICAGO), 0.5)]
+    started, other_done = threading.Event(), threading.Event()
+    real_room = quota.room
+
+    def other_heatmap() -> None:
+        get_series(fine, deadline(), weather.Priority.HEATMAP)
+        other_done.set()
+
+    def room_while_another_reserves(threshold: float, held_back: int = 0) -> dict[str, float]:
+        if not started.is_set():  # the first step's planning snapshot
+            started.set()
+            threading.Thread(target=other_heatmap, daemon=True).start()
+            other_done.wait(timeout=1.0)  # at head it waits on the lock this snapshot holds
+        return real_room(threshold, held_back)
+
+    monkeypatch.setattr(quota, "room", room_while_another_reserves)
+
+    result = build(DENVER_CHICAGO, DEPARTURE, LOAD, deadline())
+
+    assert other_done.wait(10)
+    assert result.step_deg == 0.5  # the answer when the other heatmap goes first or after
+    assert not result.partial and result.unknown_nodes == 0
 
 
 # --- AC 2, 3 and 8: classification and missing data, at the service level.
