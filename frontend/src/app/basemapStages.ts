@@ -4,7 +4,7 @@ import type { LayerSpecification, StyleSpecification } from 'maplibre-gl';
 export interface StagedMap {
   getLayer(id: string): unknown;
   setPaintProperty(layerId: string, name: string, value: unknown): unknown;
-  once(type: 'render', listener: () => void): unknown;
+  once(type: 'render' | 'idle', listener: () => void): unknown;
   triggerRepaint(): void;
 }
 
@@ -63,4 +63,23 @@ export function stageBasemap(style: StyleSpecification): {
   };
 
   return { style: hidden, reveal: (map, done = () => undefined) => reveal(map, 0, done) };
+}
+
+/** Longest wait for the map to go idle after the reveal before the loading cover fades anyway. */
+export const READY_FALLBACK_MS = 1500;
+
+/**
+ * Calls `ready` once: on the map's next `idle`, or after `READY_FALLBACK_MS`, whichever is
+ * first. A drag during load or a tile that never arrives delays `idle` indefinitely.
+ */
+export function whenIdle(map: Pick<StagedMap, 'once'>, ready: () => void): void {
+  let called = false;
+  const once = () => {
+    if (called) return;
+    called = true;
+    clearTimeout(timer);
+    ready();
+  };
+  const timer = setTimeout(once, READY_FALLBACK_MS);
+  map.once('idle', once);
 }

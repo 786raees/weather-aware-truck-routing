@@ -1,6 +1,6 @@
 import type { LayerSpecification, StyleSpecification } from 'maplibre-gl';
-import { expect, test, vi } from 'vitest';
-import { stageBasemap, type StagedMap } from './basemapStages';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { READY_FALLBACK_MS, stageBasemap, whenIdle, type StagedMap } from './basemapStages';
 
 const layer = (spec: object): LayerSpecification => spec as LayerSpecification;
 
@@ -93,4 +93,44 @@ test('skips layers that are no longer in the map (blank fallback style)', () => 
   // Nothing changed, so each stage asks for the frame it waits on, and done still runs.
   expect(repaint).toHaveBeenCalledTimes(3);
   expect(done).toHaveBeenCalledOnce();
+});
+
+describe('whenIdle', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** A map whose `idle` the test fires by hand. */
+  function idleMap() {
+    let onIdle: (() => void) | undefined;
+    const map = { once: (_type: string, listener: () => void) => (onIdle = listener) };
+    return { map, idle: () => onIdle?.() };
+  }
+
+  test('without an idle event the cover fades at the fallback, and a late idle does nothing', () => {
+    vi.useFakeTimers();
+    const { map, idle } = idleMap();
+    const ready = vi.fn();
+    whenIdle(map, ready);
+
+    vi.advanceTimersByTime(READY_FALLBACK_MS - 1);
+    expect(ready).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(ready).toHaveBeenCalledOnce();
+
+    idle(); // the map settles after all
+    expect(ready).toHaveBeenCalledOnce();
+  });
+
+  test('an idle before the fallback fades the cover at once, and the timer then does nothing', () => {
+    vi.useFakeTimers();
+    const { map, idle } = idleMap();
+    const ready = vi.fn();
+    whenIdle(map, ready);
+
+    idle();
+    expect(ready).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(READY_FALLBACK_MS);
+    expect(ready).toHaveBeenCalledOnce();
+  });
 });

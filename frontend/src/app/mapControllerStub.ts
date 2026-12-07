@@ -5,7 +5,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { blankStyle, muteBasemap, US_BOUNDS } from '../design/basemap';
 import { tokens } from '../design/tokens';
 import type { MapInset } from './mapInset';
-import { stageBasemap, type StagedMap } from './basemapStages';
+import { stageBasemap, whenIdle, type StagedMap } from './basemapStages';
 
 setWorkerUrl(workerUrl);
 
@@ -85,11 +85,11 @@ export class MapController {
       options.onBasemapRestored();
     });
     // Ready once the staged reveal has drawn and the map has gone idle, so the loading cover
-    // fades on light frames instead of popping inside the heavy ones that follow. The blank
-    // fallback has nothing to reveal. 'idle' fires in the same render once nothing is pending.
+    // fades on light frames instead of popping inside the heavy ones that follow; never later
+    // than READY_FALLBACK_MS after the reveal. The blank fallback has nothing to reveal.
     this.map.once('load', () => {
       if (this.revealBasemap) {
-        this.revealBasemap(this.map, () => this.map.once('idle', () => options.onReady()));
+        this.revealBasemap(this.map, () => whenIdle(this.map, options.onReady));
       } else options.onReady();
     });
     // With a listener attached MapLibre does not log errors itself. Only a failed style is
