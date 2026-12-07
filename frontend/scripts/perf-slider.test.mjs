@@ -2,13 +2,29 @@ import { expect, test } from 'vitest';
 import { decodeHeatmap } from '../src/map/heatmap/pack.ts';
 import { namedLongTasks, syntheticHeatmap } from './perf-slider.mjs';
 
-test('the perf fixture is a valid 450-node heatmap with every level and UNKNOWN', () => {
+test('the perf fixture is a corridor-shaped 450-node heatmap with every level and UNKNOWN', () => {
   const fixture = syntheticHeatmap();
   const decoded = decodeHeatmap(fixture.heatmap);
   expect(decoded.nodeCount).toBe(450);
   expect(decoded.hourCount).toBe(49);
   expect(new Set(decoded.levels)).toEqual(new Set([0, 1, 2, 3, 4, 5]));
-  expect(decoded.indices.length).toBe(3 * (2 + 8)); // one rectangle, then a fringe on each edge
+  const ring = fixture.heatmap.corridor.coordinates[0][0];
+  const corners = ring.length - 1;
+  expect(corners).toBeGreaterThan(200); // a corridor's outline, not a rectangle
+  expect(decoded.indices.length).toBe(3 * (corners - 2 + 2 * corners)); // fill, then the fringe
+  // Every node sits inside the outline (even-odd ray test).
+  const { lat0, lon0, step_deg: step, i_min: iMin, j_min: jMin, cols } = fixture.heatmap.lattice;
+  const inside = (lon, lat) =>
+    ring.slice(1).reduce((odd, [x1, y1], k) => {
+      const [x0, y0] = ring[k];
+      return y0 > lat !== y1 > lat && lon < x0 + ((lat - y0) / (y1 - y0)) * (x1 - x0) ? !odd : odd;
+    }, false);
+  const nodes = Buffer.from(fixture.heatmap.nodes, 'base64');
+  for (let k = 0; k < nodes.length; k += 2) {
+    const cell = nodes.readUInt16LE(k);
+    const [i, j] = [Math.floor(cell / cols) + iMin, (cell % cols) + jMin];
+    expect(inside(lon0 + j * step, lat0 + i * step), `node ${k / 2}`).toBe(true);
+  }
 });
 
 test('names a long main-thread task by the longest events inside it', () => {

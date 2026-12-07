@@ -5,11 +5,14 @@
 //
 // STORY-11 AC 6 and 7 (ARCHITECTURE §6, rule.md §10): on headed Chrome with the GPU, against
 // the harness build under `vite preview`, records a Chrome trace while it
-//   A. drags the hour slider 0 → 48 → 0, plays at 2 h/s, pans and zooms (reference fixture);
-//   B. lets a 450-node heatmap arrive (decode in the worker, upload, first frame);
+//   A. drags the hour slider 0 → 48 → 0, plays at 2 h/s, pans and zooms (reference fixture),
+//      then repeats that from the same camera with the heatmap hidden: a control, reported
+//      beside A and not gating, that shows the long tasks the map has without the layer;
+//   B. lets a corridor-shaped 450-node heatmap arrive (worker decode, upload, first frame);
 //   C. in 9 fresh browsers, zooms in from the cold first load (the shaders, tiles and symbol
 //      placement the first zoom needs), splitting each long task into MapLibre's render phases.
-// A PerformanceObserver counts long tasks (> 50 ms) in each phase; any one fails the run.
+// A PerformanceObserver counts long tasks (> 50 ms) in each phase; any one outside the
+// control fails the run.
 // Run it on the reference laptop: CI's software GL is not representative.
 import { chromium } from '@playwright/test';
 import { spawn, spawnSync } from 'node:child_process';
@@ -76,17 +79,29 @@ export function namedLongTasks(traceEvents, top = 4) {
     }));
 }
 
-/** A 15 × 30 lattice (450 nodes) heatmap with weather that moves every hour. */
-export function syntheticHeatmap(rows = 15, cols = 30, hours = 49) {
-  const n = rows * cols;
+/**
+ * A 450-node heatmap shaped like a route's corridor: a band 15 nodes tall that wanders over
+ * 30 lattice columns, outlined by about 240 points as a real corridor is (not a rectangle,
+ * so the worker's triangulation does real work), with weather that moves every hour.
+ */
+export function syntheticHeatmap(cols = 30, half = 7, hours = 49) {
+  const [lat0, lon0, step, iMin, jMin] = [24, -125, 0.5, 15, 39];
+  const swing = 3; // rows the corridor's centre line wanders to either side
+  const centre = (x) => half + swing + swing * Math.sin((2 * Math.PI * x) / cols);
+  const rows = 2 * (half + swing) + 1;
+  const cells = [];
+  for (let j = 0; j < cols; j++) {
+    const middle = Math.round(centre(j));
+    for (let i = middle - half; i <= middle + half; i++) cells.push([i, j]);
+  }
+  const n = cells.length;
   const levels = Buffer.alloc(4 * hours * n);
   const values = Buffer.alloc(4 * hours * n * 2);
   const nodes = Buffer.alloc(n * 2);
-  for (let k = 0; k < n; k++) nodes.writeUInt16LE(k, 2 * k);
+  for (const [k, [i, j]] of cells.entries()) nodes.writeUInt16LE(i * cols + j, 2 * k);
   for (let layer = 0; layer < 4; layer++) {
     for (let h = 0; h < hours; h++) {
-      for (let k = 0; k < n; k++) {
-        const [i, j] = [Math.floor(k / cols), k % cols];
+      for (const [k, [i, j]] of cells.entries()) {
         const wave = Math.sin(i * 0.5 + h * 0.3 + layer) + Math.cos(j * 0.35 - h * 0.2);
         const level =
           (i * 7 + j * 3 + h) % 61 === 0 ? 5 : Math.max(0, Math.min(4, Math.round(wave + 2)));
@@ -98,29 +113,16 @@ export function syntheticHeatmap(rows = 15, cols = 30, hours = 49) {
       }
     }
   }
-  const [lat0, lon0, step, iMin, jMin] = [24, -125, 0.5, 17, 39];
-  const [south, west] = [lat0 + iMin * step - step / 2, lon0 + jMin * step - step / 2];
-  const [north, east] = [south + rows * step, west + cols * step];
+  // The band's edges half a cell beyond its outer nodes, sampled four times a column.
+  const xs = Array.from({ length: 4 * cols + 1 }, (_, k) => k / 4 - 0.5);
+  const at = (x, row) => [lon0 + (jMin + x) * step, lat0 + (iMin + row) * step];
   const ring = [
-    [west, south],
-    [east, south],
-    [east, north],
-    [west, north],
-    [west, south],
+    ...xs.map((x) => at(x, centre(x) - half - 0.5)),
+    ...xs.toReversed().map((x) => at(x, centre(x) + half + 0.5)),
   ];
-  const midLat = (south + north) / 2;
+  ring.push(ring[0]);
   return {
-    routes: {
-      routes: [
-        {
-          id: 'A',
-          coordinates: [
-            [west + step, midLat],
-            [east - step, midLat],
-          ],
-        },
-      ],
-    },
+    routes: { routes: [{ id: 'A', coordinates: xs.map((x) => at(x, centre(x))) }] },
     heatmap: {
       lattice: { lat0, lon0, step_deg: step, i_min: iMin, j_min: jMin, rows, cols },
       nodes: nodes.toString('base64'),
@@ -445,19 +447,37 @@ async function main() {
     });
 
     const tracePath = join(OUT, 'slider-trace.json');
+    const camera = await page.evaluate(() => {
+      const map = window.__heatmapHarness.controller.map;
+      return { center: map.getCenter().toArray(), zoom: map.getZoom() };
+    });
+    const scrubAndMove = async () => {
+      await dragSlider(page);
+      await play(page, 6_000);
+      await panAndZoom(page);
+    };
     await browser.startTracing(page, { path: tracePath, screenshots: true });
     const phases = [];
-    phases.push(
-      await phase(page, 'slider drag 0→48→0, play at 2 h/s, pan and zoom', async () => {
-        await dragSlider(page);
-        await play(page, 6_000);
-        await panAndZoom(page);
-      }),
+    phases.push(await phase(page, 'slider drag 0→48→0, play at 2 h/s, pan and zoom', scrubAndMove));
+    // The control runs second, with the tiles already cached: it errs toward fewer long tasks,
+    // so a heatmap phase that matches it is not hiding a cost the layer adds.
+    const toggle = page.getByLabel('Show heatmap');
+    await toggle.uncheck();
+    await page.evaluate(
+      (view) =>
+        new Promise((resolve) => {
+          const map = window.__heatmapHarness.controller.map;
+          map.jumpTo(view);
+          map.once('idle', () => resolve());
+        }),
+      camera,
     );
+    const control = await phase(page, 'control: the same with the heatmap hidden', scrubAndMove);
+    await toggle.check();
     phases.push(
       await phase(
         page,
-        '450-node heatmap arrives (worker decode, upload, first frame)',
+        'corridor-shaped 450-node heatmap arrives (worker decode, upload, first frame)',
         async () => {
           await page.evaluate((src) => window.__heatmapHarness.load(src), `/${SYNTHETIC}`);
           await page.evaluate(
@@ -480,6 +500,7 @@ async function main() {
       userAgent,
       idlePageFrameGapMs: baseline,
       phases,
+      control,
       coldZoom: cold,
       trace: tracePath,
     };
@@ -491,14 +512,18 @@ async function main() {
     console.log(
       `GPU: ${gpu}; empty-page frame gap ${baseline.toFixed(1)} ms (${Math.round(1000 / baseline)} fps)`,
     );
-    for (const p of phases) {
+    const report = (verdict, p) => {
       console.log(
-        `${p.longTasks.length === 0 ? 'PASS' : 'FAIL'}  ${p.name}: ${p.longTasks.length} long tasks` +
+        `${verdict}  ${p.name}: ${p.longTasks.length} long tasks` +
           ` | ${p.frames} frames, median ${p.fpsMedian} fps, gap p95 ${p.frameGapMs.p95.toFixed(1)} ms,` +
           ` max ${p.frameGapMs.max.toFixed(1)} ms`,
       );
       for (const t of p.longTasks)
         console.log(`      long task at ${t.start.toFixed(0)} ms: ${t.duration.toFixed(0)} ms`);
+    };
+    for (const [k, p] of phases.entries()) {
+      report(p.longTasks.length === 0 ? 'PASS' : 'FAIL', p);
+      if (k === 0) report('BASE', control); // the first phase again, heatmap hidden
     }
     const coldFailures = cold.filter((r) => r.longTasks.length > 0);
     console.log(
