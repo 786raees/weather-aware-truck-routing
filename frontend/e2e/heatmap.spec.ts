@@ -391,6 +391,12 @@ test.describe('heatmap harness', () => {
     expect(toggle.shadow).toBe('none');
   });
 
+  test('the panel is 416 px wide, padding included', async ({ page }) => {
+    await openHarness(page);
+    const panel = await page.getByRole('region', { name: /Heatmap harness/ }).boundingBox();
+    expect(panel?.width).toBe(416);
+  });
+
   test('the Show heatmap checkbox takes clicks across a 44 px square around it', async ({
     page,
   }) => {

@@ -81,6 +81,7 @@
     position: absolute;
     inset-inline-start: var(--space-4);
     inset-block-end: var(--space-8);
+    box-sizing: border-box;
     width: min(100% - 2 * var(--space-4), 13 * var(--space-8)); /* 416 px at most */
     border-radius: var(--radius-lg);
   }
