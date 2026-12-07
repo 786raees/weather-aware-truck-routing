@@ -1,0 +1,79 @@
+import AxeBuilder from '@axe-core/playwright';
+import { test as base, expect, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+
+const BASEMAP_STYLE = readFileSync(new URL('./fixtures/basemap-style.json', import.meta.url));
+
+// Chrome logs this GL driver note when Playwright reads the GPU frame back for a
+// screenshot; it comes from the test harness, not the app.
+const HARNESS_NOISE = /GPU stall due to ReadPixels/;
+
+export interface ConsoleWatch {
+  /** Console errors and warnings, and uncaught page errors, seen so far. */
+  readonly problems: string[];
+  /** Ignore messages matching `pattern` for the rest of this test. */
+  allow(pattern: RegExp): void;
+}
+
+/** Serves the basemap style from a fixture; `status` other than 200 simulates an outage. */
+export async function stubBasemap(page: Page, status = 200): Promise<void> {
+  await page.route('https://tiles.openfreemap.org/**', (route) =>
+    status === 200 && route.request().url().includes('/styles/')
+      ? route.fulfill({ status, contentType: 'application/json', body: BASEMAP_STYLE })
+      : route.fulfill({ status: status === 200 ? 404 : status, body: '' }),
+  );
+}
+
+/**
+ * Every test gets the fixture basemap (no network, rule.md section 12) and fails on any
+ * console error or warning (rule.md section 9, STORY-12 AC 10).
+ */
+export const test = base.extend<{ consoleWatch: ConsoleWatch; basemapStatus: number }>({
+  basemapStatus: [200, { option: true }],
+  consoleWatch: [
+    async ({ page, basemapStatus }, use) => {
+      await stubBasemap(page, basemapStatus);
+      const allowed: RegExp[] = [HARNESS_NOISE];
+      const problems: string[] = [];
+      const record = (text: string) => {
+        if (!allowed.some((pattern) => pattern.test(text))) problems.push(text);
+      };
+      page.on('console', (message) => {
+        if (message.type() === 'error' || message.type() === 'warning') record(message.text());
+      });
+      page.on('pageerror', (error) => record(`pageerror: ${error.message}`));
+      await use({ problems, allow: (pattern) => allowed.push(pattern) });
+      expect(problems, 'console errors or warnings').toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+
+export { expect };
+
+/** Opens the app and waits until the map (or its fallback notice) has settled. */
+export async function openApp(page: Page): Promise<void> {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Weather-Aware Truck Routing');
+  await expect(page.getByText('Loading map')).toHaveCount(0);
+}
+
+/** axe-core scan for WCAG 2.1 A/AA (plus 2.2 target size) and best practices. */
+export async function axeViolations(page: Page) {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
+    .analyze();
+  return violations.map(({ id, impact, nodes }) => ({
+    id,
+    impact,
+    targets: nodes.map((node) => node.target.join(' ')),
+  }));
+}
+
+/** True when the page can scroll sideways (STORY-12 AC 4, 8). */
+export const hasHorizontalScroll = (page: Page) =>
+  page.evaluate(
+    () =>
+      document.documentElement.scrollWidth > document.documentElement.clientWidth ||
+      document.body.scrollWidth > document.body.clientWidth,
+  );

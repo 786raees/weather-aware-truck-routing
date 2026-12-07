@@ -1,0 +1,8 @@
+{
+  "version": 8,
+  "name": "Test basemap (served instead of OpenFreeMap so e2e never touches the network)",
+  "sources": {},
+  "layers": [
+    { "id": "background", "type": "background", "paint": { "background-color": "#f2f3f0" } }
+  ]
+}

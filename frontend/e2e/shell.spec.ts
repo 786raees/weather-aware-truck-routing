@@ -1,0 +1,264 @@
+import type { Page, TestInfo } from '@playwright/test';
+import { tokens } from '../src/design/tokens.ts';
+import { axeViolations, expect, hasHorizontalScroll, openApp, test } from './helpers.ts';
+
+const VIEWPORTS = [
+  { name: 'desktop', width: 1440, height: 900 },
+  { name: 'tablet', width: 1024, height: 768 },
+  { name: 'mobile', width: 360, height: 800 },
+] as const;
+
+const hexToRgb = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return `rgb(${r}, ${g}, ${b})`;
+};
+const FOCUS_COLOUR = hexToRgb(tokens.color.focus);
+
+async function box(page: Page, selector: string) {
+  const found = await page.locator(selector).first().boundingBox();
+  if (!found) throw new Error(`${selector} is not visible`);
+  return { ...found, right: found.x + found.width, bottom: found.y + found.height };
+}
+
+async function shot(page: Page, testInfo: TestInfo, name: string) {
+  const path = testInfo.outputPath(`${name}.png`);
+  await page.screenshot({ path });
+  await testInfo.attach(name, { path, contentType: 'image/png' });
+}
+
+const MAP = 'section[aria-label="Route map"]';
+const TIMELINE = 'section[aria-label="Forecast timeline"]';
+
+for (const viewport of VIEWPORTS) {
+  test.describe(`${viewport.name} ${viewport.width}×${viewport.height}`, () => {
+    test.use({ viewport: { width: viewport.width, height: viewport.height } });
+
+    test('AC 4: layout fills the viewport with no horizontal scroll', async ({
+      page,
+    }, testInfo) => {
+      await openApp(page);
+      await expect(page.locator('[data-layout]')).toHaveAttribute('data-layout', viewport.name);
+      expect(await hasHorizontalScroll(page)).toBe(false);
+
+      const map = await box(page, MAP);
+      const timeline = await box(page, TIMELINE);
+      // The map runs from the top edge to the timeline, to the right edge of the viewport.
+      expect(map.y).toBe(0);
+      expect(map.right).toBe(viewport.width);
+      expect(map.bottom).toBe(timeline.y);
+      expect(timeline.right).toBe(viewport.width);
+      // The map canvas fills its region.
+      const canvas = await box(page, '.maplibregl-canvas');
+      expect([canvas.x, canvas.y, canvas.width, canvas.height]).toEqual([
+        map.x,
+        map.y,
+        map.width,
+        map.height,
+      ]);
+
+      const panel = await box(page, '#panel');
+      if (viewport.name === 'desktop') {
+        // Side panel: full height on the left; map and timeline share the rest.
+        expect([panel.x, panel.y, panel.height]).toEqual([0, 0, viewport.height]);
+        expect(map.x).toBe(panel.right + 1); // the panel's hairline border
+        expect(timeline.bottom).toBe(viewport.height);
+      } else if (viewport.name === 'tablet') {
+        // Overlay panel floats over the full-width map.
+        expect(map.x).toBe(0);
+        expect(panel.x).toBeGreaterThan(map.x);
+        expect(panel.bottom).toBeLessThan(map.bottom);
+        expect(timeline.bottom).toBe(viewport.height);
+      } else {
+        // Map on top, timeline pinned above the sheet's peek.
+        expect(map.x).toBe(0);
+        expect(panel.y).toBe(timeline.bottom);
+        expect(panel.width).toBe(viewport.width);
+        await expect(page.getByRole('button', { name: /Try Dallas, TX/ })).toBeInViewport();
+      }
+      await shot(page, testInfo, `s1-${viewport.name}`);
+    });
+
+    test('AC 7: tab order is skip link, panel, map, timeline, with the token focus ring', async ({
+      page,
+    }) => {
+      await openApp(page);
+      const order = ['skip', 'panel', 'map', 'timeline'];
+      const visited: string[] = [];
+      for (let i = 0; i < 40 && visited.at(-1) !== 'timeline'; i++) {
+        await page.keyboard.press('Tab');
+        const focus = await page.evaluate(() => {
+          const el = document.activeElement as HTMLElement;
+          const style = getComputedStyle(el);
+          return {
+            region: el.closest<HTMLElement>('[data-region]')?.dataset.region ?? 'skip',
+            name: el.getAttribute('aria-label') ?? el.textContent?.trim() ?? el.tagName,
+            outline: `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}`,
+          };
+        });
+        expect(focus.outline, `focus ring on ${focus.name}`).toBe(
+          `solid ${tokens.focusRing.width} ${FOCUS_COLOUR}`,
+        );
+        visited.push(focus.region);
+      }
+      expect(visited[0]).toBe('skip');
+      const regions = [...new Set(visited)];
+      expect(regions).toEqual(order);
+      // Never back to an earlier region once past it.
+      visited.forEach((region, i) =>
+        expect(order.indexOf(region)).toBeGreaterThanOrEqual(
+          order.indexOf(visited[i - 1] ?? 'skip'),
+        ),
+      );
+    });
+
+    test('AC 7: axe-core finds no violations on S1', async ({ page }) => {
+      await openApp(page);
+      expect(await axeViolations(page)).toEqual([]);
+    });
+  });
+}
+
+test.describe('tablet panel and mobile sheet', () => {
+  test('the tablet panel collapses to a tab and comes back', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await openApp(page);
+    const toggle = page.getByRole('button', { name: 'Trip panel' });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByRole('heading', { level: 2 })).not.toBeInViewport();
+    await expect(toggle).toBeInViewport();
+    await page.waitForTimeout(400); // let the slide-out finish before the screenshot
+    await shot(page, testInfo, 'tablet-collapsed');
+    expect(await axeViolations(page)).toEqual([]);
+
+    await toggle.click();
+    await expect(page.getByRole('heading', { level: 2 })).toBeInViewport();
+  });
+
+  test('the mobile sheet expands from its peek and back', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await openApp(page);
+    const handle = page.getByRole('button', { name: 'Trip panel' });
+    const footer = page.getByRole('contentinfo');
+    await expect(footer).not.toBeInViewport();
+
+    await handle.click();
+    await expect(handle).toHaveAttribute('aria-expanded', 'true');
+    await expect(footer).toBeInViewport();
+    await shot(page, testInfo, 'mobile-expanded');
+
+    await handle.click();
+    await expect(handle).toHaveAttribute('aria-expanded', 'false');
+    await expect(footer).not.toBeInViewport();
+  });
+});
+
+test.describe('AC 8: 200% zoom at 1280 px', () => {
+  // Browser zoom at 200% halves the CSS viewport and doubles the device pixel ratio.
+  test.use({ viewport: { width: 640, height: 450 }, deviceScaleFactor: 2 });
+
+  test('no content is lost or overlapped', async ({ page }, testInfo) => {
+    await openApp(page);
+    expect(await hasHorizontalScroll(page)).toBe(false);
+
+    const map = await box(page, MAP);
+    const timeline = await box(page, TIMELINE);
+    const sheet = await box(page, '#panel');
+    expect(map.bottom).toBeLessThanOrEqual(timeline.y);
+    expect(timeline.bottom).toBeLessThanOrEqual(sheet.y);
+    await shot(page, testInfo, 'zoom-200-peek');
+
+    // Nothing is cut off sideways: no text box wider than its element.
+    const clipped = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('h1, h2, p, a, button, li, span')]
+        .filter((el) => el.offsetParent && !el.closest('.visually-hidden'))
+        .filter((el) => el.scrollWidth > el.clientWidth + 1)
+        .filter((el) => getComputedStyle(el).display !== 'inline')
+        .map((el) => el.textContent),
+    );
+    expect(clipped).toEqual([]);
+
+    // The timeline labels keep clear of each other.
+    const labels = await page
+      .locator(`${TIMELINE} li`)
+      .evaluateAll((items) =>
+        items.map((li) => li.getBoundingClientRect()).map((r) => [r.left, r.right]),
+      );
+    labels.slice(1).forEach(([left], i) => expect(left).toBeGreaterThan(labels[i]?.[1] ?? 0));
+
+    // Every panel item can be reached by expanding the sheet.
+    await page.getByRole('button', { name: 'Trip panel' }).click();
+    for (const target of [
+      page.getByRole('heading', { level: 2 }),
+      page.getByRole('button', { name: /Try Dallas, TX/ }),
+      page.getByRole('link', { name: /OpenStreetMap contributors/ }),
+    ]) {
+      await target.scrollIntoViewIfNeeded();
+      await expect(target).toBeInViewport();
+    }
+    await shot(page, testInfo, 'zoom-200-expanded');
+  });
+});
+
+test.describe('AC 9: reduced motion', () => {
+  test.use({ reducedMotion: 'reduce' });
+
+  const durations = (page: Page, selector: string) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((el) => getComputedStyle(el).transitionDuration.split(', '));
+
+  test('the tablet panel slides with no transition', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await openApp(page);
+    expect(new Set(await durations(page, '[data-region="panel"]'))).toEqual(new Set(['0s']));
+    await page.getByRole('button', { name: 'Trip panel' }).click();
+    // Instantly hidden: no frame where the card is half way out.
+    await expect(page.locator('#panel')).toHaveCSS('visibility', 'hidden');
+  });
+
+  test('the mobile sheet jumps instead of scrolling smoothly', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await openApp(page);
+    const scroller = page.locator('[data-region="panel"]');
+    await expect(scroller).toHaveCSS('scroll-behavior', 'auto');
+    expect(await durations(page, '[aria-expanded] > span')).toEqual(['0s']);
+  });
+});
+
+test('without reduced motion the panel transition uses the 180 ms token', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await openApp(page);
+  await expect(page.locator('[data-region="panel"]')).toHaveCSS(
+    'transition-duration',
+    `${Number.parseFloat(tokens.duration.base) / 1000}s`,
+  );
+  const scroller = page.locator('[data-region="panel"]');
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect(scroller).toHaveCSS('scroll-behavior', 'smooth');
+});
+
+test.describe('AC 6: basemap style returns 500', () => {
+  test.use({ basemapStatus: 500 });
+
+  test('shows the basemap-unavailable notice and keeps working', async ({
+    page,
+    consoleWatch,
+  }, testInfo) => {
+    // The browser itself logs the failed request; the app must not add anything.
+    consoleWatch.allow(/Failed to load resource: the server responded with a status of 500/);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openApp(page);
+    await expect(page.getByText('Basemap unavailable', { exact: true })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Basemap unavailable' })).toHaveCount(
+      1,
+    );
+    // The map still runs on a plain background, and the panel still works.
+    await expect(page.locator('.maplibregl-canvas')).toBeVisible();
+    await page.getByRole('button', { name: /Try Dallas, TX/ }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await shot(page, testInfo, 'basemap-unavailable');
+    expect(await axeViolations(page)).toEqual([]);
+  });
+});
