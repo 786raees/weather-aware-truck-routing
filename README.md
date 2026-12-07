@@ -1004,16 +1004,26 @@ form; its state is one zustand store (`useTripForm`), and the search itself is S
   after the last keystroke, starts at 3 characters, shows at most 5 suggestions and parses
   every answer with Zod. A field is resolved only when a suggestion is chosen (↑/↓, Enter,
   Esc); changing a character un-resolves it. The list shows "Searching…" and "No US places
-  match"; if place search fails, "Place search is unavailable. Try again." appears under the
-  field with a Retry, and the typed text stays. Places under 1 mi apart (haversine with the
+  match."; below 3 characters it shows no old suggestions, and a search the text has moved
+  past is aborted. If place search fails, "Place search is unavailable. Try again." appears
+  under the field with a Retry, and the typed text stays; a retry that answers opens the
+  list, even when nothing matched. Places under 1 mi apart (haversine with the
   backend's radius) are "the same place". Swap exchanges the two fields.
 - **Departure and time zones.** The date and time are a wall clock read in the **origin's
-  IANA zone** (from `/places`), or the browser's zone before an origin is chosen; the field
-  shows the abbreviation in force on that date (CST or CDT) and the zone's name ("Central
-  Time, the origin's time zone."). Choosing an origin in another zone keeps the wall clock
-  (08:00 stays 08:00) and says so in one line ("Time zone changed to Central Time. Departure
-  kept at 8:00 AM."). The default is now rounded up to the next 15 minutes; "Now" resets to
-  it. The window is now − 15 min to now + 48 h, stated in the error. `@internationalized/date`
+  IANA zone** (from `/places`), or the browser's zone before an origin is chosen. Editing a
+  chosen origin keeps its zone; only emptying the field drops it. The field shows the
+  abbreviation in force on that date (CST or CDT), the zone's name and the day ("Central
+  Time, the origin's time zone · Today.").
+  - Until the user sets the date or time, the departure is the default: now rounded up to
+    the next 15 minutes **in the trip's zone**. It is recomputed on every zone change
+    (choosing, swapping, emptying the origin, the example chip) and rolls forward with the
+    clock, so the example trip is valid from any browser zone.
+  - Once the user has set it, a zone change keeps the wall clock (08:00 stays 08:00) and says
+    so in one line ("Time zone changed to Central Time. Departure kept at 8:00 AM."); the
+    next date or time edit clears the note, and "Now" returns to the default.
+  - The window is now − 15 min to now + 48 h. Its error names quarter hours inside it
+    ("Departure must be between Dec 8, 7:45 AM and Dec 10, 7:45 AM CST (up to 48 h
+    ahead).") and is announced once, not each time the clock moves the times. `@internationalized/date`
   resolves the wall clock: a time in the spring-forward gap is rejected ("This time does not
   exist in Central Time on that date."), and a fall-back time takes its first occurrence
   (01:30 on 2026-11-01 in Chicago is `-05:00`). The API gets one ISO 8601 instant with the
@@ -1024,11 +1034,16 @@ form; its state is one zustand store (`useTripForm`), and the search itself is S
 - **Errors and submit.** Each error sits under its field, is linked with `aria-describedby`
   and is spoken through the `LiveRegion`. "Find routes" stays focusable while the trip is
   incomplete (`aria-disabled`) with the reason under it, in field order ("Choose an origin
-  from the list"); Enter in any field submits a valid form, and a blocked submit is spoken
-  assertively.
-- **Performance.** Typing never re-renders the map (a render-count test guards it). The
-  form mounts in a React transition, so its React Aria fields do not add one long task to
-  the first paint. The initial bundle is 210 KB gzip of the 250 KB budget.
+  from the list."); it stays in view at the bottom of the panel. Enter in any field submits a
+  valid form. A blocked submit is spoken assertively, marks every unfinished field (an
+  unchosen place too) and moves focus to the first. An empty load shows its error only after
+  a submit is tried.
+- **Performance.** The form selects only its error messages from the store and each field is
+  memoised, so a keystroke re-renders only its own field, never the map (render-count tests
+  guard both). The form is a lazy chunk (React Aria, the date library, Zod and place search,
+  120 KB gzip), mounted after first paint behind a placeholder of its height, with a Retry
+  if the download fails. The initial bundle is 90.8 KB gzip of the 250 KB budget.
+  `limits.json` is a typed import checked by a unit test, so Zod stays out of it.
 
 ## Decisions
 
