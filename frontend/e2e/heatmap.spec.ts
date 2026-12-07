@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { tokens } from '../src/design/tokens.ts';
 import { mapTokens } from '../src/map/mapTokens.ts';
 import {
   BACKGROUND,
@@ -282,6 +283,32 @@ test.describe('heatmap harness', () => {
     expect(bottomLeft.y).toBeLessThan(panel.y); // the whole corridor is above the panel
     expect(topRight.y).toBeGreaterThan(0);
     expect(topRight.x - bottomLeft.x).toBeGreaterThan(768 / 2); // not squeezed into a column
+  });
+
+  test('Tab reaches the controls before the map, whose canvas shows the focus ring', async ({
+    page,
+  }) => {
+    await openHarness(page);
+    const order: string[] = [];
+    for (let k = 0; k < 6; k++) {
+      await page.keyboard.press('Tab');
+      order.push(
+        await page.evaluate(() => {
+          const el = document.activeElement;
+          return (
+            el?.getAttribute('aria-label') ?? el?.closest('label')?.textContent ?? el?.id ?? ''
+          );
+        }),
+      );
+    }
+    expect(order[0]).toMatch(/^Fixture/);
+    expect(order[5]).toBe('Map'); // MapLibre's canvas label, after the five controls
+    const outline = await page
+      .locator('.maplibregl-canvas')
+      .evaluate((el) => getComputedStyle(el).outline);
+    const [r, g, b] = [1, 3, 5].map((k) => parseInt(tokens.color.focus.slice(k, k + 2), 16));
+    expect(outline).toContain(`rgb(${r}, ${g}, ${b})`);
+    expect(outline).toContain('solid');
   });
 
   test('renders the 2.0° lattice of a long trip', async ({ page }) => {

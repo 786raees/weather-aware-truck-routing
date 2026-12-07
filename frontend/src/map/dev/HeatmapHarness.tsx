@@ -82,25 +82,8 @@ export function HeatmapHarness() {
 
   return (
     <div className={styles.root}>
-      <div className={styles.mapArea}>
-        {/* MapLibre styles its container (position: relative), so it fills a wrapper. Its
-            canvas is a labelled, keyboard-pannable region, so the map is not aria-hidden. */}
-        <div ref={mapRef} className={styles.map} />
-      </div>
-      {status.kind !== 'ready' && (
-        <div className={styles.status} role={status.kind === 'error' ? 'alert' : 'status'}>
-          {status.kind === 'loading' ? (
-            'Loading the map and the fixture heatmap…'
-          ) : (
-            <>
-              <span>Could not show the heatmap: {status.message}</span>
-              <button type="button" className={styles.button} onClick={() => location.reload()}>
-                Retry
-              </button>
-            </>
-          )}
-        </div>
-      )}
+      {/* The panel comes first so Tab reaches the controls before the map and its links;
+          CSS places it over the map (≥ 768 px) or under it. */}
       <section ref={panelRef} className={styles.panel} aria-labelledby="harness-title">
         <header className={styles.header}>
           <h1 id="harness-title" className={styles.title}>
@@ -198,6 +181,25 @@ export function HeatmapHarness() {
           Point at the corridor to read the nearest node.
         </output>
       </section>
+      {status.kind !== 'ready' && (
+        <div className={styles.status} role={status.kind === 'error' ? 'alert' : 'status'}>
+          {status.kind === 'loading' ? (
+            'Loading the map and the fixture heatmap…'
+          ) : (
+            <>
+              <span>Could not show the heatmap: {status.message}</span>
+              <button type="button" className={styles.button} onClick={() => location.reload()}>
+                Retry
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      <div className={styles.mapArea}>
+        {/* MapLibre styles its container (position: relative), so it fills a wrapper. Its
+            canvas is a labelled, keyboard-pannable region, so the map is not aria-hidden. */}
+        <div ref={mapRef} className={styles.map} />
+      </div>
     </div>
   );
 }

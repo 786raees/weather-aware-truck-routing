@@ -17,12 +17,20 @@
 }
 
 .mapArea {
+  grid-row: 1;
   position: relative;
   min-height: 0;
 }
 
 .map {
   height: 100%;
+}
+
+/* MapLibre's canvas takes focus to pan with the keys; the ring is inset because the canvas
+   fills the viewport. */
+.map :global(.maplibregl-canvas):focus-visible {
+  outline: calc(var(--space-1) / 2) solid var(--color-focus);
+  outline-offset: calc(var(--space-1) / -2);
 }
 
 .status {
@@ -42,6 +50,7 @@
 }
 
 .panel {
+  grid-row: 2;
   display: grid;
   gap: var(--space-3);
   padding: var(--space-4);
