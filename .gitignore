@@ -30,6 +30,8 @@ media/
 # --- Node / frontend ---
 node_modules/
 dist/
+# Dev harness build (vite build --mode harness)
+dist-harness/
 build/
 coverage/
 .vite/

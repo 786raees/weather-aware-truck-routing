@@ -1,0 +1,245 @@
+import type { GeoJSONSource, GeoJSONSourceSpecification, LngLat } from 'maplibre-gl';
+import { tokens } from '../../design/tokens';
+import { cellCenter, sampleHeatmap } from '../heatmap/lattice';
+import type { DecodedHeatmap, HeatVariable } from '../heatmap/types';
+import { MapController } from '../MapController';
+import { mapTokens } from '../mapTokens';
+import { parseFixture, type HarnessHeatmap } from './fixture';
+
+export const LEVEL_NAMES = ['Low', 'Moderate', 'High', 'Severe', 'No Travel', 'Unknown'] as const;
+const PLAY_MS_PER_HOUR = 500; // 2 h/s (STORY-11 AC 6)
+const ROUTES_SOURCE = 'harness-routes';
+const FIT_PADDING_PX = 48;
+
+export interface HarnessSummary {
+  readonly step: number;
+  readonly nodes: number;
+  readonly unknownNodes: number;
+  readonly partial: boolean;
+  readonly hours: number;
+}
+
+/** The DOM nodes the session writes to directly, so a slider tick renders no React. */
+export interface HarnessView {
+  readonly slider: HTMLInputElement;
+  readonly time: HTMLOutputElement;
+  readonly hover: HTMLOutputElement;
+  readonly play: HTMLButtonElement;
+  /** The control panel; the camera fit keeps the corridor clear of it where it floats. */
+  readonly panel: HTMLElement;
+}
+
+const fixed = (v: number | null, digits: number, unit: string): string =>
+  v === null ? 'no data' : `${v.toFixed(digits)} ${unit}`;
+
+/** `+6 h · 12-08 14:00`: the forecast slot shown at an offset, in the trip's offset. */
+export function hourLabel(hours: HarnessHeatmap['hours'], hour: number): string {
+  const slot = hours[hour]?.slot_start ?? '';
+  return `+${hour} h · ${slot.slice(5, 10)} ${slot.slice(11, 16)} (UTC${slot.slice(19)})`;
+}
+
+/**
+ * Drives the dev heatmap harness outside React: one map, one heatmap layer and one route
+ * source created once; the slider, play loop and hover read and write plain fields.
+ */
+export class HarnessSession {
+  controller: MapController | null = null;
+  private decoded: DecodedHeatmap | null = null;
+  private hours: HarnessHeatmap['hours'] = [];
+  private hour = 0;
+  private pendingHour = 0;
+  private hourFrame = 0;
+  private variable: HeatVariable = 'overall';
+  private playFrame = 0;
+  private playOrigin = 0;
+  private pointer: LngLat | null = null;
+  private hoverFrame = 0;
+  private readonly abort = new AbortController();
+  private readonly view: HarnessView;
+
+  constructor(view: HarnessView) {
+    this.view = view;
+  }
+
+  /** Creates the map; rejects with an AbortError when destroyed first. */
+  async start(container: HTMLElement): Promise<MapController> {
+    const controller = await MapController.create({ container, signal: this.abort.signal });
+    this.controller = controller;
+    const { map } = controller;
+    map.addSource(ROUTES_SOURCE, { type: 'geojson', data: lines([]) });
+    const line = { 'line-join': 'round', 'line-cap': 'round' } as const;
+    map.addLayer({
+      id: 'harness-route-casing',
+      type: 'line',
+      source: ROUTES_SOURCE,
+      layout: line,
+      paint: { 'line-color': tokens.color.surface, 'line-width': mapTokens.routeCasingWidthPx },
+    });
+    map.addLayer({
+      id: 'harness-route-line',
+      type: 'line',
+      source: ROUTES_SOURCE,
+      layout: line,
+      paint: { 'line-color': tokens.color.text, 'line-width': mapTokens.routeWidthPx },
+    });
+    map.on('mousemove', (e) => this.hoverAt(e.lngLat));
+    map.on('mouseout', () => this.hoverAt(null));
+    return controller;
+  }
+
+  /** Fetches a fixture, decodes its heatmap in the worker and shows it. */
+  async load(src: string): Promise<HarnessSummary> {
+    const controller = this.controller;
+    if (!controller) throw new Error('harness map is not ready');
+    performance.mark('heatmap:fetch');
+    const response = await fetch(src);
+    if (!response.ok) throw new Error(`fixture ${src}: HTTP ${response.status}`);
+    // A preview server answers unknown paths with index.html, not a 404.
+    const type = response.headers.get('content-type') ?? '';
+    if (!type.includes('json'))
+      throw new Error(`fixture ${src} is not JSON (${type || 'no type'})`);
+    const fixture = parseFixture(await response.json());
+    const decoded = await controller.setHeatmap(fixture.heatmap);
+    if (!decoded) throw new Error('a newer fixture replaced this one');
+    this.decoded = decoded;
+    this.hours = fixture.heatmap.hours;
+    const source = controller.map.getSource<GeoJSONSource>(ROUTES_SOURCE);
+    source?.setData(lines(fixture.routeLines));
+    const bounds = corridorBounds(fixture.heatmap);
+    if (bounds) controller.map.fitBounds(bounds, { padding: this.fitPadding(), duration: 0 });
+    this.view.slider.max = String(decoded.hourCount - 1);
+    this.showHour(Math.min(this.hour, decoded.hourCount - 1));
+    // The mark lands after the first frame that draws the new data.
+    controller.map.once('render', () => performance.mark('heatmap:applied'));
+    const { coverage, lattice } = fixture.heatmap;
+    return {
+      step: lattice.step_deg,
+      nodes: decoded.nodeCount,
+      unknownNodes: coverage.unknown_nodes,
+      partial: coverage.partial,
+      hours: decoded.hourCount,
+    };
+  }
+
+  /** Slider input: at most one hour change per animation frame (rule.md §10). */
+  requestHour(hour: number): void {
+    this.pendingHour = hour;
+    this.hourFrame ||= requestAnimationFrame(() => {
+      this.hourFrame = 0;
+      this.showHour(this.pendingHour);
+    });
+  }
+
+  setVariable(variable: HeatVariable): void {
+    this.variable = variable;
+    this.controller?.heat.setVariable(variable);
+    this.writeHover();
+  }
+
+  setVisible(visible: boolean): void {
+    this.controller?.heat.setVisible(visible);
+  }
+
+  togglePlay(): void {
+    if (this.playFrame) {
+      cancelAnimationFrame(this.playFrame);
+      this.playFrame = 0;
+    } else {
+      this.playOrigin = performance.now() - this.hour * PLAY_MS_PER_HOUR;
+      this.playFrame = requestAnimationFrame(this.playTick);
+    }
+    this.view.play.setAttribute('aria-pressed', String(this.playFrame !== 0));
+    this.view.play.textContent = this.playFrame ? 'Pause' : 'Play';
+  }
+
+  destroy(): void {
+    this.abort.abort();
+    cancelAnimationFrame(this.hourFrame);
+    cancelAnimationFrame(this.playFrame);
+    cancelAnimationFrame(this.hoverFrame);
+    this.controller?.destroy();
+    this.controller = null;
+  }
+
+  private readonly playTick = (now: number): void => {
+    const count = this.decoded?.hourCount ?? 1;
+    const hour = Math.floor((now - this.playOrigin) / PLAY_MS_PER_HOUR) % count;
+    if (hour !== this.hour) this.showHour(hour);
+    this.playFrame = requestAnimationFrame(this.playTick);
+  };
+
+  private showHour(hour: number): void {
+    this.hour = hour;
+    this.controller?.heat.setHour(hour);
+    const label = hourLabel(this.hours, hour);
+    const { slider, time } = this.view;
+    if (slider.valueAsNumber !== hour) slider.valueAsNumber = hour;
+    slider.setAttribute('aria-valuetext', label);
+    time.textContent = label;
+    this.writeHover();
+  }
+
+  private fitPadding(): { top: number; right: number; bottom: number; left: number } {
+    const map = this.controller?.map.getContainer().getBoundingClientRect();
+    const panel = this.view.panel.getBoundingClientRect();
+    const floats = map !== undefined && panel.top < map.bottom && panel.right < map.right;
+    const left = floats ? panel.right - map.left + FIT_PADDING_PX : FIT_PADDING_PX;
+    return { top: FIT_PADDING_PX, right: FIT_PADDING_PX, bottom: FIT_PADDING_PX, left };
+  }
+
+  private hoverAt(lngLat: LngLat | null): void {
+    this.pointer = lngLat;
+    this.hoverFrame ||= requestAnimationFrame(() => {
+      this.hoverFrame = 0;
+      this.writeHover();
+    });
+  }
+
+  private writeHover(): void {
+    const { decoded, pointer } = this;
+    const sample =
+      decoded &&
+      pointer &&
+      sampleHeatmap(decoded, pointer.lat, pointer.lng, this.hour, this.variable);
+    if (!sample || !decoded) {
+      this.view.hover.textContent = 'Point at the corridor to read the nearest node.';
+      return;
+    }
+    const { lat, lon } = cellCenter(sample, decoded.lattice);
+    const node = `${lat.toFixed(1)}°N ${Math.abs(lon).toFixed(1)}°W`;
+    this.view.hover.textContent =
+      `${node} · ${LEVEL_NAMES[sample.level] ?? 'Unknown'} · wind ${fixed(sample.windMph, 1, 'mph')}` +
+      ` (gust ${fixed(sample.gustMph, 1, 'mph')}) · rain ${fixed(sample.rainInHr, 2, 'in/hr')}` +
+      ` · snow ${fixed(sample.snowInHr, 2, 'in/hr')}`;
+  }
+}
+
+function lines(
+  coordinates: readonly (readonly [number, number])[][],
+): GeoJSONSourceSpecification['data'] {
+  return {
+    type: 'FeatureCollection',
+    features: coordinates.map((line) => ({
+      type: 'Feature',
+      properties: {},
+      geometry: { type: 'LineString', coordinates: line.map(([lon, lat]) => [lon, lat]) },
+    })),
+  };
+}
+
+function corridorBounds(heatmap: HarnessHeatmap): [[number, number], [number, number]] | null {
+  let [west, south, east, north] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const polygon of heatmap.corridor.coordinates) {
+    for (const point of polygon[0] ?? []) {
+      const [lon = NaN, lat = NaN] = point;
+      [west, east] = [Math.min(west, lon), Math.max(east, lon)];
+      [south, north] = [Math.min(south, lat), Math.max(north, lat)];
+    }
+  }
+  return Number.isFinite(west + south + east + north)
+    ? [
+        [west, south],
+        [east, north],
+      ]
+    : null;
+}

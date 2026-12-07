@@ -1,0 +1,116 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { StrictMode } from 'react';
+import { userEvent } from '@testing-library/user-event';
+import { beforeEach, expect, test, vi } from 'vitest';
+import { HeatmapHarness } from './HeatmapHarness';
+import type { HarnessSummary } from './HarnessSession';
+
+// The real session needs WebGL; the e2e specs drive it. Here each test settles `start` and
+// `load` by hand to walk the page through its states.
+const session = vi.hoisted(() => ({
+  starts: [] as { resolve: (value: unknown) => void; reject: (error: unknown) => void }[],
+  get start() {
+    return this.starts.at(-1)?.resolve;
+  },
+  load: vi.fn<(src: string) => Promise<unknown>>(),
+  requestHour: vi.fn<(hour: number) => void>(),
+  setVariable: vi.fn<(variable: string) => void>(),
+  setVisible: vi.fn<(visible: boolean) => void>(),
+  destroy: vi.fn<() => void>(),
+}));
+
+vi.mock('./HarnessSession', () => ({
+  HarnessSession: class {
+    start = () =>
+      new Promise((resolve, reject) => {
+        session.starts.push({ resolve, reject });
+      });
+    load = session.load;
+    requestHour = session.requestHour;
+    setVariable = session.setVariable;
+    setVisible = session.setVisible;
+    togglePlay = vi.fn();
+    destroy = session.destroy;
+  },
+}));
+
+const summary: HarnessSummary = {
+  step: 0.5,
+  nodes: 165,
+  unknownNodes: 1,
+  partial: false,
+  hours: 49,
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  session.starts = [];
+  session.load.mockResolvedValue(summary);
+});
+
+test('shows a loading status with the controls disabled until the heatmap is ready', async () => {
+  render(<HeatmapHarness />);
+  expect(screen.getByText(/^Loading the map/)).toHaveAttribute('role', 'status');
+  expect(screen.getByRole('slider', { name: 'Forecast hour' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Play' })).toBeDisabled();
+  expect(screen.getByRole('checkbox', { name: 'Show heatmap' })).toBeDisabled();
+
+  session.start?.({});
+  expect(await screen.findByText('0.5° lattice · 165 nodes · 1 with UNKNOWN hours')).toBeVisible();
+  expect(session.load).toHaveBeenCalledWith(expect.stringContaining('reference'));
+  expect(screen.queryByText(/^Loading the map/)).not.toBeInTheDocument();
+  expect(screen.getByRole('slider', { name: 'Forecast hour' })).toBeEnabled();
+  expect(window.__heatmapHarness?.load).toBeTypeOf('function');
+});
+
+test('says when the heatmap is partial', async () => {
+  session.load.mockResolvedValue({ ...summary, step: 2, partial: true });
+  render(<HeatmapHarness />);
+  session.start?.({});
+  expect(
+    await screen.findByText('2° lattice · 165 nodes · 1 with UNKNOWN hours · partial (quota)'),
+  ).toBeVisible();
+});
+
+test('shows the error with a retry when the fixture cannot load', async () => {
+  session.load.mockRejectedValue(new Error('fixture /missing.json is not JSON (text/html)'));
+  render(<HeatmapHarness />);
+  session.start?.({});
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Could not show the heatmap: fixture /missing.json is not JSON (text/html)',
+  );
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
+  expect(screen.getByRole('slider', { name: 'Forecast hour' })).toBeDisabled();
+});
+
+test('ignores the start that StrictMode aborts and shows the one that stays', async () => {
+  render(
+    <StrictMode>
+      <HeatmapHarness />
+    </StrictMode>,
+  );
+  expect(session.starts).toHaveLength(2);
+  expect(session.destroy).toHaveBeenCalledOnce();
+  await act(async () => {
+    session.starts[0]?.reject(new DOMException('map start aborted', 'AbortError'));
+  });
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  session.starts[1]?.resolve({});
+  expect(await screen.findByText(/^0\.5° lattice/)).toBeVisible();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+test('forwards the controls to the session', async () => {
+  const user = userEvent.setup();
+  render(<HeatmapHarness />);
+  session.start?.({});
+  const slider = await screen.findByRole('slider', { name: 'Forecast hour' });
+  await vi.waitFor(() => expect(slider).toBeEnabled());
+
+  fireEvent.input(slider, { target: { value: '2' } }); // jsdom does not step a range on keys
+  expect(session.requestHour).toHaveBeenLastCalledWith(2);
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Variable' }), 'Snow');
+  expect(session.setVariable).toHaveBeenCalledWith('snow');
+  await user.click(screen.getByRole('checkbox', { name: 'Show heatmap' }));
+  expect(session.setVisible).toHaveBeenCalledWith(false);
+});
