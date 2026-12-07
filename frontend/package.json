@@ -19,6 +19,8 @@
     "lhci": "node -e \"console.log('lhci: not yet implemented (STORY-12)')\""
   },
   "dependencies": {
+    "earcut": "3.2.4",
+    "maplibre-gl": "6.21.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
