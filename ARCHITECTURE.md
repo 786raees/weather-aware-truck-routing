@@ -969,7 +969,8 @@ App
   - adjacent levels still separate under simulated protan, deutan and tritan vision
     (Brettel/Viénot matrices, ΔE threshold).
 
-  No Travel also gets a pattern and icon. UNKNOWN is a neutral hatch with "?".
+  No Travel also gets a pattern and icon. UNKNOWN is a neutral hatch with "?". Every risk
+  display pairs colour with the No Travel hatch/icon and a text label.
 - Typography: one variable sans (Inter, self-hosted, subset, `font-display: swap`) with
   `font-variant-numeric: tabular-nums`, and at most 4 sizes in the panel.
 
