@@ -792,7 +792,9 @@ readout ("Snow: Low · wind 4.1 mph, gusts 6.0 mph · rain 0.00 in/h · snow 0.0
 `?fixture=<name>` picks one of `src/test/fixtures/api/*.json`, or `moving`: the reference
 fixture with a storm band moving east 0.2° an hour from 106°W (No Travel wind over Raton
 at +7 h, over Oklahoma City at +42 h), made in the page so the slider and the cross-fade
-have weather to show. The panel comes before the map in the tab order.
+have weather to show. The panel comes before the map in the tab order. `/__dev/heatmap`
+without the slash redirects there (dev server and harness preview). If the basemap style
+does not load (an HTTP error, offline), the page says so and offers Retry.
 
 ```bash
 cd frontend
@@ -802,11 +804,13 @@ npm run build:harness         # dist-harness/, served by `npm run preview -- --m
 
 The Playwright specs in `e2e/heatmap.spec.ts` run against it: corridor clipping, layer
 order, the hatch over UNKNOWN nodes (screenshot pixel readback), the centre half of a High
-node's cell within ΔE 5 of High, the 2.0° step, no request or layer change while
-scrubbing, the moving storm, the camera fit at 768 × 1024, the tab order and the canvas
-focus ring, and reduced motion. Headless Chrome renders with
-SwiftShader there, and the specs ignore only its "GPU stall due to ReadPixels" driver
-notice.
+node's cell within ΔE 5 of High, the blend band between a No Travel and a Low node (a mix
+of their colours, never an averaged level), the 2.0° step, no request or layer change
+while scrubbing, each variable's own layer at the snow node at +6 h, the moving storm, the
+camera fit at 768 × 1024, the tab order, the canvas focus ring and the checkbox's 44 px
+target, a basemap style that answers 500 or is unreachable (the alert, then Retry), the
+path without its slash, and reduced motion. Headless Chrome renders with SwiftShader
+there, and the specs ignore only its "GPU stall due to ReadPixels" driver notice.
 
 ### `npm run perf:slider`
 
@@ -822,8 +826,13 @@ PERF_CHANNEL=msedge npm run perf:slider     # another installed browser (default
 It serves the harness, opens it in headed Chrome at 1440 × 900 and records every
 main-thread task over 50 ms (`PerformanceObserver`) and the frame gaps while it:
 
-1. drags the hour 0 → 48 → 0, plays at 2 h/s for 6 s, then pans and zooms;
-2. loads a synthetic 450-node heatmap (worker decode, upload, first frame);
+1. drags the hour 0 → 48 → 0, plays at 2 h/s for 6 s, then pans and zooms; then does it
+   all again from the same camera with the heatmap hidden. That control (`BASE` in the
+   output, `control` in the summary) shows the long tasks the map has without the layer,
+   for example from a busy GPU; it is printed beside phase 1 and does not gate;
+2. loads a synthetic 450-node heatmap shaped like a corridor, a band that wanders over 30
+   lattice columns with a 242-point outline (worker decode and triangulation, upload,
+   first frame);
 3. drags the hour 0 → 48 → 0 over that heatmap;
 4. in 9 fresh browsers (no shader, tile or glyph left from a run before), zooms in from the
    first load past zoom 8. Each run lists the shader programs MapLibre links during the zoom
@@ -831,9 +840,9 @@ main-thread task over 50 ms (`PerformanceObserver`) and the frame gaps while it:
    trace recorded without the CPU sampler (`perf-results/cold-zoom-trace-<run>.json`).
 
 It writes a Chrome trace (`perf-results/slider-trace.json`, open it in DevTools →
-Performance) and `perf-results/summary.json`, and exits 1 on any long task. `--uncapped`
-measures what a frame costs rather than the display's cadence; it saturates the main
-thread, so its long-task counts are not the gate.
+Performance) and `perf-results/summary.json`, and exits 1 on any long task outside the
+control. `--uncapped` measures what a frame costs rather than the display's cadence; it
+saturates the main thread, so its long-task counts are not the gate.
 Results on the reference laptop (Intel iGPU, Chrome 158, 2026-12-07), where other work
 keeps about 55% of the CPU busy: every phase runs at a median 56–57 fps (p95 frame gap
 17.9–18.8 ms), the rate an idle page gets on this display. In 4 runs, phases 2 and 3 had
