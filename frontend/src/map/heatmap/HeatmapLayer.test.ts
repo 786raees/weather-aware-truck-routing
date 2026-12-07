@@ -1,0 +1,167 @@
+import type { CustomRenderMethodInput, Map as MapLibreMap } from 'maplibre-gl';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { mapTokens } from '../mapTokens';
+import { HeatmapLayer } from './HeatmapLayer';
+import { decodeHeatmap } from './pack';
+import { fixtures } from './testing';
+
+const data = decodeHeatmap(fixtures.reference);
+
+/** A WebGL2 stand-in that records calls; uniform locations carry their names. */
+function fakeGl() {
+  const calls: { name: string; args: unknown[] }[] = [];
+  const results: Record<string, (...args: unknown[]) => unknown> = {
+    getShaderParameter: () => true,
+    getProgramParameter: () => true,
+    getAttribLocation: () => 0,
+    getUniformLocation: (_program, name) => ({ name }),
+    isContextLost: () => false,
+  };
+  const gl = new Proxy(
+    {},
+    {
+      get: (_, prop: string) =>
+        /^[A-Z0-9_]+$/.test(prop)
+          ? prop
+          : (...args: unknown[]) => {
+              calls.push({ name: prop, args });
+              return results[prop]?.(...args) ?? {};
+            },
+    },
+  ) as WebGL2RenderingContext;
+  const uniformArgs = (name: string) =>
+    calls
+      .filter((c) => (c.args[0] as { name?: string } | null)?.name === name)
+      .map((c) => c.args.slice(1));
+  const uniform = (name: string) => uniformArgs(name).map((a) => a[0]);
+  const count = (name: string) => calls.filter((c) => c.name === name).length;
+  return { gl, uniform, uniformArgs, count };
+}
+
+const args = {
+  defaultProjectionData: { mainMatrix: new Float64Array(16) },
+} as unknown as CustomRenderMethodInput;
+
+let clock = 0;
+let reduced = false;
+let map: { triggerRepaint: ReturnType<typeof vi.fn> } & Record<string, unknown>;
+
+function setup() {
+  const layer = new HeatmapLayer({ fadeMs: 150, now: () => clock, reducedMotion: () => reduced });
+  map = { triggerRepaint: vi.fn(), getPixelRatio: () => 2, on: vi.fn(), off: vi.fn() };
+  const fake = fakeGl();
+  layer.onAdd(map as unknown as MapLibreMap, fake.gl);
+  layer.setData(data);
+  return { layer, ...fake };
+}
+
+beforeEach(() => {
+  clock = 1000;
+  reduced = false;
+});
+
+describe('hour changes', () => {
+  test('cross-fade uMix from 0 to 1 over the fade and repaint until done', () => {
+    const { layer, gl, uniform } = setup();
+    layer.render(gl, args);
+    map.triggerRepaint.mockClear();
+
+    layer.setHour(6);
+    expect(map.triggerRepaint).toHaveBeenCalledTimes(1);
+    for (const t of [0, 75, 150, 300]) {
+      clock = 1000 + t;
+      layer.render(gl, args);
+    }
+    expect(uniform('uMix').slice(-4)).toEqual([0, 0.5, 1, 1]);
+    expect(uniform('uHour').slice(-1)).toEqual([6]);
+    expect(uniform('uHourPrev').slice(-1)).toEqual([0]);
+    // one repaint per frame still fading (t = 0 and 75), none once it is done
+    expect(map.triggerRepaint).toHaveBeenCalledTimes(3);
+  });
+
+  test('under reduced motion are instant: no intermediate uMix frame', () => {
+    reduced = true;
+    const { layer, gl, uniform } = setup();
+    layer.setHour(10);
+    layer.render(gl, args);
+    clock += 16;
+    layer.render(gl, args);
+    expect(uniform('uMix')).toEqual([1, 1]);
+    expect(uniform('uHour')).toEqual([10, 10]);
+  });
+
+  test('clamp to the data, round, and skip a repeat', () => {
+    const { layer, gl, uniform } = setup();
+    map.triggerRepaint.mockClear();
+    layer.setHour(0); // already shown
+    expect(map.triggerRepaint).not.toHaveBeenCalled();
+    layer.setHour(99);
+    layer.render(gl, args);
+    layer.setHour(-5);
+    layer.render(gl, args);
+    layer.setHour(2.6);
+    layer.render(gl, args);
+    expect(uniform('uHour')).toEqual([48, 0, 3]);
+  });
+});
+
+describe('other setters', () => {
+  test('variable and opacity are uniforms', () => {
+    const { layer, gl, uniform } = setup();
+    layer.setVariable('snow');
+    layer.setOpacity(1.7);
+    layer.render(gl, args);
+    layer.setVariable('overall');
+    layer.setOpacity(0.4);
+    layer.render(gl, args);
+    expect(uniform('uChannel')).toEqual([3, 0]);
+    expect(uniform('uOpacity')).toEqual([1, 0.4]);
+  });
+
+  test('a hidden layer draws nothing until shown again', () => {
+    const { layer, gl, count } = setup();
+    layer.setVisible(false);
+    layer.render(gl, args);
+    expect(count('drawElements')).toBe(0);
+    layer.setVisible(true);
+    layer.render(gl, args);
+    expect(count('drawElements')).toBe(1);
+  });
+
+  test('hatch size follows the device pixel ratio', () => {
+    const { layer, gl, uniformArgs } = setup();
+    layer.render(gl, args);
+    const { hatchPeriodPx, hatchWidthPx, hatchGapAlpha } = mapTokens;
+    expect(uniformArgs('uHatch')).toEqual([[hatchPeriodPx * 2, hatchWidthPx * 2, hatchGapAlpha]]);
+  });
+});
+
+describe('uploads', () => {
+  test('the shader links when the layer is added, before any data', () => {
+    const { count } = setup();
+    expect(count('linkProgram')).toBe(1);
+    expect(count('texImage3D')).toBe(0);
+  });
+
+  test('happen once per setData, not per frame', () => {
+    const { layer, gl, count } = setup();
+    layer.render(gl, args);
+    layer.setHour(5);
+    layer.render(gl, args);
+    layer.render(gl, args);
+    expect(count('texImage3D')).toBe(1);
+    expect(count('compileShader')).toBe(2);
+    layer.setData(data);
+    layer.render(gl, args);
+    expect(count('texImage3D')).toBe(2);
+    expect(count('compileShader')).toBe(2);
+  });
+
+  test('nothing is drawn before data arrives', () => {
+    const layer = new HeatmapLayer({ now: () => clock, reducedMotion: () => false });
+    const { gl, count } = fakeGl();
+    layer.render(gl, args);
+    expect(count('drawElements')).toBe(0);
+    expect(count('createProgram')).toBe(0);
+  });
+});

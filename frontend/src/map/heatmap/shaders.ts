@@ -1,0 +1,86 @@
+// GLSL ES 3.00 for the heatmap layer (ARCHITECTURE §4.4 step 3).
+
+export const VERTEX_SHADER = `#version 300 es
+uniform mat4 uMatrix;
+in vec2 aPosition; // Web Mercator, 0…1 world units
+out vec2 vMercator;
+void main() {
+  vMercator = aPosition;
+  gl_Position = uMatrix * vec4(aPosition, 0.0, 1.0);
+}
+`;
+
+export const FRAGMENT_SHADER = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp usampler2DArray;
+
+uniform usampler2DArray uLevels; // [hour] layers of rows × cols texels, RGBA = overall/wind/rain/snow
+uniform sampler2D uPalette;      // 6 × 1: levels 0…4, then UNKNOWN
+uniform vec3 uGrid;              // lon and lat of texel (0, 0), lattice step in degrees
+uniform ivec2 uSize;             // cols, rows
+uniform int uHour;
+uniform int uHourPrev;
+uniform float uMix;              // cross-fade from uHourPrev (0) to uHour (1)
+uniform int uChannel;
+uniform float uOpacity;
+uniform vec3 uHatch;             // period and stripe width in device pixels, gap alpha
+
+in vec2 vMercator;
+out vec4 fragColor;
+
+const float PI = 3.141592653589793;
+const uint UNKNOWN = 5u;
+const uint NO_NODE = 255u;
+
+uint levelAt(ivec2 cell, int hour) {
+  if (any(lessThan(cell, ivec2(0))) || any(greaterThanEqual(cell, uSize))) return NO_NODE;
+  return texelFetch(uLevels, ivec3(cell, hour), 0)[uChannel];
+}
+
+// Palette colour, premultiplied as MapLibre's blending expects.
+vec4 paletteColour(uint level) {
+  vec4 c = texelFetch(uPalette, ivec2(int(level), 0), 0);
+  return vec4(c.rgb * c.a, c.a);
+}
+
+// Adds one node's premultiplied colour; weight collects the weight of the nodes that exist.
+void addNode(inout vec4 sum, inout float weight, ivec2 cell, int hour, float w, vec4 hatch) {
+  uint level = levelAt(cell, hour);
+  if (level == NO_NODE) return;
+  sum += w * (level >= UNKNOWN ? hatch : paletteColour(level));
+  weight += w;
+}
+
+// Blends the colours (never the levels) of the four nearest nodes, so no in-between class
+// is invented. Smoothstep weights keep the blend free of creases along the lattice lines.
+// Nodes outside the corridor's lattice do not count: the field ends at the corridor edge
+// with the colours of the nodes inside it.
+vec4 colourAt(vec2 grid, int hour, vec4 hatch) {
+  vec2 base = floor(grid);
+  vec2 f = smoothstep(0.0, 1.0, grid - base);
+  ivec2 c = ivec2(base);
+  vec4 sum = vec4(0.0);
+  float weight = 0.0;
+  addNode(sum, weight, c, hour, (1.0 - f.x) * (1.0 - f.y), hatch);
+  addNode(sum, weight, c + ivec2(1, 0), hour, f.x * (1.0 - f.y), hatch);
+  addNode(sum, weight, c + ivec2(0, 1), hour, (1.0 - f.x) * f.y, hatch);
+  addNode(sum, weight, c + ivec2(1, 1), hour, f.x * f.y, hatch);
+  return weight > 0.0 ? sum / weight : hatch;
+}
+
+void main() {
+  float lon = vMercator.x * 360.0 - 180.0;
+  float lat = degrees(atan(sinh(PI * (1.0 - 2.0 * vMercator.y))));
+  vec2 grid = (vec2(lon, lat) - uGrid.xy) / uGrid.z;
+
+  // UNKNOWN / no data: diagonal stripes fixed to the screen, never a risk colour.
+  float d = abs(mod(gl_FragCoord.x + gl_FragCoord.y, uHatch.x) - 0.5 * uHatch.x);
+  float stripe = 1.0 - smoothstep(0.5 * uHatch.y - 0.5, 0.5 * uHatch.y + 0.5, d);
+  vec4 hatch = paletteColour(UNKNOWN) * mix(uHatch.z, 1.0, stripe);
+
+  vec4 colour = colourAt(grid, uHour, hatch);
+  if (uMix < 1.0) colour = mix(colourAt(grid, uHourPrev, hatch), colour, uMix);
+  fragColor = colour * uOpacity;
+}
+`;
