@@ -1,4 +1,13 @@
-import { memo, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import {
+  memo,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   Button,
   ComboBox,
@@ -36,22 +45,36 @@ function parts(place: Place): { primary: string; secondary: string } {
     : { primary: text, secondary: '' };
 }
 
-/** Opens the list once a retried search has answered (it closed while search was down), so
- *  its suggestions, or "No US places match.", show. */
-function OpenWhenReady({
-  ready,
-  onOpened,
+/**
+ * Opens the list once a search answers, when it stayed shut meanwhile: while the first search
+ * for a text ran (the field said "Searching…" instead), or after a retry (it closed while
+ * search was down). So the suggestions, or "No US places match.", show.
+ */
+function OpenOnAnswer({
+  searching,
+  answered,
+  retried,
+  onRetryAnswered,
 }: {
-  readonly ready: boolean;
-  readonly onOpened: () => void;
+  readonly searching: boolean;
+  readonly answered: boolean;
+  readonly retried: boolean;
+  readonly onRetryAnswered: () => void;
 }) {
   const state = useContext(ComboBoxStateContext);
+  const waiting = useRef(false);
   useEffect(() => {
-    if (ready && state) {
-      state.open();
-      onOpened();
+    if (!state) return;
+    if (searching) {
+      if (!state.isOpen && state.isFocused) waiting.current = true;
+      return;
     }
-  }, [ready, state, onOpened]);
+    if (!answered) return;
+    const open = (waiting.current || retried) && state.isFocused && !state.isOpen;
+    waiting.current = false;
+    if (retried) onRetryAnswered();
+    if (open) state.open();
+  }, [searching, answered, retried, state, onRetryAnswered]);
   return null;
 }
 
@@ -77,7 +100,11 @@ export const PlaceCombobox = memo(function PlaceCombobox({
   const { text, place } = useTripForm((state) => state[field]);
   const { results, status, retry } = usePlaces(text, place === null);
   // A chosen place stays the only item, so the collection always holds the selected key.
-  const items = place ? [place] : results;
+  const items = useMemo(() => (place ? [place] : results), [place, results]);
+  // The first search for a text has nothing to list yet: unless the list is already open, it
+  // stays shut and a helper under the field says "Searching…".
+  const searching = status === 'loading' && items.length === 0;
+  const [open, setOpen] = useState(false);
   const message = status === 'error' && !place ? GEOCODER_DOWN : error;
   const setText = useTripForm((state) => state.setText);
   const choose = useTripForm((state) => state.choose);
@@ -103,8 +130,13 @@ export const PlaceCombobox = memo(function PlaceCombobox({
         selectedKey={place?.id ?? null}
         onSelectionChange={onSelectionChange}
         allowsCustomValue
-        // While search is down the list closes; the error and Retry show under the field.
-        allowsEmptyCollection={status !== 'error'}
+        // The list opens empty only to say "Type 3 or more letters." or "No US places match."
+        // (an open list stays open while a search runs); while search is down it closes, and
+        // the error and Retry show under the field.
+        allowsEmptyCollection={
+          status === 'short' || status === 'success' || (open && status === 'loading')
+        }
+        onOpenChange={setOpen}
         menuTrigger="input"
         isInvalid={message !== null}
         aria-describedby={message ? errorId : undefined}
@@ -121,7 +153,12 @@ export const PlaceCombobox = memo(function PlaceCombobox({
           />
           {place && !message && <Check className={styles.resolvedIcon} />}
         </div>
-        <OpenWhenReady ready={reopen && status === 'success'} onOpened={() => setReopen(false)} />
+        <OpenOnAnswer
+          searching={searching}
+          answered={status === 'success' && !place}
+          retried={reopen}
+          onRetryAnswered={() => setReopen(false)}
+        />
         <Popover className={styles.popover} offset={4}>
           <ListBox<Place>
             className={styles.listbox}
@@ -148,6 +185,7 @@ export const PlaceCombobox = memo(function PlaceCombobox({
           </ListBox>
         </Popover>
       </ComboBox>
+      {searching && !open && !message && <p className={styles.searching}>{EMPTY.loading}</p>}
       {message && (
         <div className={styles.messageRow}>
           <FieldMessage id={errorId} message={message} />

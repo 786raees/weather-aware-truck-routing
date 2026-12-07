@@ -132,7 +132,7 @@ describe('place comboboxes', () => {
     expect(within(dallas).getByText('TX')).toBeInTheDocument();
   });
 
-  test('loading and no-match states are shown in the list', async () => {
+  test('a first search keeps the list shut with "Searching…" under the field', async () => {
     let released = false;
     const pending: (() => void)[] = [];
     const release = () => {
@@ -146,9 +146,33 @@ describe('place comboboxes', () => {
       }),
     );
     const { user } = await setup();
-    await user.type(origin(), 'zzzz');
-    expect(await screen.findByText('Searching…')).toBeInTheDocument();
-    act(() => release());
+    await user.click(origin());
+    await user.paste('zzzz'); // no earlier list: it stays shut while the search runs
+    expect(await form().findByText('Searching…')).toBeInTheDocument();
+    expect(origin()).toHaveAttribute('aria-expanded', 'false');
+    await act(async () => release());
+    // The answer opens it, so "nothing found" is said in the list.
+    expect(await screen.findByText('No US places match.')).toBeInTheDocument();
+    expect(origin()).toHaveAttribute('aria-expanded', 'true');
+    expect(form().queryByText('Searching…')).not.toBeInTheDocument();
+  });
+
+  test('an open list stays open, saying "Searching…", while a search runs', async () => {
+    let released = false;
+    const pending: (() => void)[] = [];
+    server.use(
+      http.get(PLACES_URL, async () => {
+        if (!released) await new Promise<void>((resolve) => pending.push(resolve));
+        return HttpResponse.json({ results: [] });
+      }),
+    );
+    const { user } = await setup();
+    await user.type(origin(), 'zzzz'); // opened at "z" on "Type 3 or more letters."
+    expect(await screen.findByRole('listbox')).toHaveTextContent('Searching…');
+    await act(async () => {
+      released = true;
+      pending.forEach((resolve) => resolve());
+    });
     expect(await screen.findByText('No US places match.')).toBeInTheDocument();
   });
 
@@ -236,6 +260,10 @@ describe('place comboboxes', () => {
     expect(await screen.findByRole('option', { name: 'Dallas, TX' })).toBeInTheDocument();
     expect(form().queryByText(message)).not.toBeInTheDocument();
     expect(origin()).toHaveValue('dall');
+    // Choosing after the retry closes the list for good.
+    await user.keyboard('{ArrowDown}{Enter}');
+    expect(origin()).toHaveValue('Dallas, TX');
+    expect(origin()).toHaveAttribute('aria-expanded', 'false');
   });
 
   test('a retry that finds nothing opens the list on "No US places match."', async () => {

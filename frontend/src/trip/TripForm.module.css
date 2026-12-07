@@ -203,6 +203,16 @@
   white-space: nowrap;
 }
 
+/* Under the field, in the gap before the next one, so it shows without moving the form. */
+.searching {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-base);
+}
+
 .empty {
   padding: var(--space-3);
   color: var(--color-text-muted);
