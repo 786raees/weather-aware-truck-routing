@@ -89,7 +89,7 @@ export const tokens = {
     panelTablet: '380px',
     timeline: '64px',
     // The mobile sheet's resting height; capped so short screens keep most of the map.
-    sheetPeek: 'min(240px, 42dvh)',
+    sheetPeek: 'min(240px, 34dvh)',
     sheetTopGap: '48px',
     header: '56px',
     // Reading width of a map notice: a blocking card, and the smaller corner banner.

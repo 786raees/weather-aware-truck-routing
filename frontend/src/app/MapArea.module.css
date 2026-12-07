@@ -44,3 +44,8 @@
 .area :global(.maplibregl-ctrl-group button + button) {
   border-top-color: var(--color-border);
 }
+
+/* A phone zooms by pinching, and the buttons would sit in its small map strip. */
+[data-layout='mobile'] .area :global(.maplibregl-ctrl-bottom-right) {
+  display: none;
+}
