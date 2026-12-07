@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { Layers, MapOff } from './icons';
 import { Notice } from './Notice';
 import styles from './Notice.module.css';
@@ -32,10 +33,22 @@ export const MapLoadErrorNotice = ({ onRetry }: { readonly onRetry: () => void }
   </Notice>
 );
 
-/** Shown while the map code and basemap style load. */
-export const MapLoading = () => (
-  <div className={styles.loading} role="status">
-    <span className={styles.loadingBar} aria-hidden="true" />
-    Loading map
-  </div>
-);
+/**
+ * Covers the map while its code and basemap style load, then fades out once `done`. While it
+ * shows, the map region is `aria-busy` instead of announcing a status on every page load.
+ */
+export function MapLoading({ done = false }: { readonly done?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (done) return;
+    const region = ref.current?.closest('[data-region]');
+    region?.setAttribute('aria-busy', 'true');
+    return () => region?.removeAttribute('aria-busy');
+  }, [done]);
+  return (
+    <div ref={ref} className={styles.loading} data-done={done || undefined}>
+      <span className={styles.loadingBar} aria-hidden="true" />
+      Loading map
+    </div>
+  );
+}

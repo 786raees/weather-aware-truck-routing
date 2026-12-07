@@ -21,7 +21,7 @@ test('without WebGL the S11 notice shows and the map chunk is never downloaded',
 test('with WebGL it shows a loading state, then the lazily loaded map', async () => {
   vi.spyOn(mapChunk, 'load').mockImplementation(fakeMapArea);
   render(<MapSlot webgl={() => true} />);
-  expect(screen.getByRole('status')).toHaveTextContent('Loading map');
+  expect(screen.getByText('Loading map')).toBeInTheDocument();
   expect(await screen.findByText('Map ready')).toBeInTheDocument();
   expect(screen.queryByText('Loading map')).not.toBeInTheDocument();
 });

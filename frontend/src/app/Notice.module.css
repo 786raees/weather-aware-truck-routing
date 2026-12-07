@@ -84,6 +84,7 @@
 .loading {
   position: absolute;
   inset: 0 0 0 var(--map-inset-left, 0);
+  z-index: var(--z-map-loading);
   display: grid;
   place-content: center;
   justify-items: center;
@@ -94,6 +95,15 @@
   font-weight: var(--font-weight-medium);
   letter-spacing: var(--letter-spacing-caps);
   text-transform: uppercase;
+  /* Fades out, then hides; reduced motion zeroes the duration, so it goes at once. */
+  transition:
+    opacity var(--duration-base) var(--easing-standard),
+    visibility 0s linear var(--duration-base);
+}
+
+.loading[data-done] {
+  visibility: hidden;
+  opacity: 0;
 }
 
 .loadingBar {
@@ -113,6 +123,11 @@
   border-radius: inherit;
   background: var(--color-text-muted);
   animation: slide var(--loop-indeterminate) var(--easing-standard) infinite;
+}
+
+/* Once the cover has faded, its loop stops instead of running unseen. */
+.loading[data-done] .loadingBar::after {
+  animation: none;
 }
 
 @keyframes slide {

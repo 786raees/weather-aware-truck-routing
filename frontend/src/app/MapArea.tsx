@@ -56,7 +56,7 @@ export default function MapArea() {
   return (
     <div className={styles.area} data-status={status}>
       <div ref={mountMap} className={styles.canvas} />
-      {status === 'loading' && <MapLoading />}
+      <MapLoading done={status !== 'loading'} />
       {status === 'no-webgl' && <NoWebGLNotice />}
       {basemapUnavailable && <BasemapNotice />}
     </div>

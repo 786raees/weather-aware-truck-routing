@@ -39,12 +39,22 @@ const renderArea = (inset = 0) =>
     </LiveRegion>,
   );
 
-test('shows loading until the map reports ready', () => {
-  renderArea();
-  expect(screen.getAllByRole('status')[0]).toHaveTextContent('Loading map');
+test('shows loading, with the map region busy, until the map reports ready', () => {
+  render(
+    <section data-region="map">
+      <LiveRegion>
+        <MapArea />
+      </LiveRegion>
+    </section>,
+  );
+  const loading = screen.getByText('Loading map');
+  expect(loading.closest('section')).toHaveAttribute('aria-busy', 'true');
+  expect(loading).not.toHaveAttribute('data-done');
   expect(controller.options?.styleUrl).toMatch(/^https:\/\/tiles\.openfreemap\.org\//);
   act(() => controller.options?.onReady());
-  expect(screen.queryByText('Loading map')).not.toBeInTheDocument();
+  // Kept for its fade-out; the stylesheet hides it once data-done is set.
+  expect(loading).toHaveAttribute('data-done');
+  expect(loading.closest('section')).not.toHaveAttribute('aria-busy');
 });
 
 test('a failed basemap shows the notice and is announced', () => {
@@ -59,7 +69,7 @@ test('MapLibre failing to start WebGL shows the S11 notice', () => {
   controller.throws = true;
   renderArea();
   expect(screen.getByText('The map needs WebGL')).toBeInTheDocument();
-  expect(screen.queryByText('Loading map')).not.toBeInTheDocument();
+  expect(screen.getByText('Loading map')).toHaveAttribute('data-done');
 });
 
 test('passes the overlay inset at creation and when it changes; destroys on unmount', () => {

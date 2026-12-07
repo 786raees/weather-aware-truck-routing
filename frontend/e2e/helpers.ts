@@ -55,7 +55,7 @@ export { expect };
 export async function openApp(page: Page): Promise<void> {
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Weather-Aware Truck Routing');
-  await expect(page.getByText('Loading map')).toHaveCount(0);
+  await expect(page.getByText('Loading map')).toBeHidden();
 }
 
 /** axe-core scan for WCAG 2.1 A/AA (plus 2.2 target size) and best practices. */

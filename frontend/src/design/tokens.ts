@@ -70,7 +70,8 @@ export const tokens = {
     sheet: '0 -1px 0 rgb(22 27 34 / 0.06), 0 -8px 24px rgb(22 27 34 / 0.12)',
     raised: '0 1px 2px rgb(22 27 34 / 0.08), 0 2px 8px rgb(22 27 34 / 0.08)',
   },
-  z: { map: 0, timeline: 10, panel: 20, sheet: 30, notice: 40, skipLink: 50 },
+  // mapLoading is inside the map region, just above MapLibre's own controls (z-index 2).
+  z: { map: 0, mapLoading: 3, timeline: 10, panel: 20, sheet: 30, notice: 40, skipLink: 50 },
   // Motion stays under 200 ms; tokens-plugin sets every duration to 0s under
   // prefers-reduced-motion, so transitions built from these tokens switch off with it.
   duration: { fast: '120ms', base: '180ms' },
