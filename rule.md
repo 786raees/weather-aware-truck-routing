@@ -235,7 +235,13 @@ README.md         setup, env vars, architecture summary, decisions
 - Budgets (checked in a production build):
   - slider drag and map pan/zoom: no long task > 50 ms in a Chrome Performance trace;
   - initial JS (excluding the lazily loaded map library chunk) ≤ 250 KB gzip;
-  - Lighthouse (desktop) Performance ≥ 90, Accessibility ≥ 95.
+  - Lighthouse (desktop preset, median of 3 runs):
+    - Accessibility ≥ 95, a hard gate everywhere, CI included.
+    - Performance ≥ 90 is the binding check, run with `npm run lhci` on an idle laptop with
+      a GPU and nothing else running, and recorded in the story file; STORY-18 records it
+      against production.
+    - Performance ≥ 80 in CI is a regression guard only: the runner has no GPU, so it
+      measures software WebGL that no user has.
 
 ## 11. Accessibility and UX
 
