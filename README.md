@@ -706,8 +706,9 @@ request (FR-19, FR-20, ARCHITECTURE §3.5 and §4).
     `retry_after_s` (the minute's rollover).
   - `503 upstream_quota_exhausted` with `retry_after_s` and `Retry-After` remains only when
     the hour or day window cannot hold the chosen step (whatever the minute's room), when
-    the minute has no room for a single node, or when every chunk is refused (another
-    search took the room, or an Open-Meteo 429). Every `retry_after_s`, partial or 503, is
+    the minute has no room for a single node and no node is cached or being fetched, or
+    when every node is refused (another search took the room, or an Open-Meteo 429). A
+    repeat in a spent minute, such as a load change, serves its cached nodes as a partial. Every `retry_after_s`, partial or 503, is
     capped at an hour (`RETRY_AFTER_CAP_S`).
   - A point another request is already fetching is waited for, not fetched again (one
     process serves every request, ADR-09): two cold heatmaps at once fetch each node once.
