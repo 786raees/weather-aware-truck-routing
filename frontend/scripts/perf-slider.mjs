@@ -3,12 +3,14 @@
 // STORY-11 AC 6 and 7 (ARCHITECTURE §6, rule.md §10): on headed Chrome with the GPU, against
 // the harness build under `vite preview`, records a Chrome trace while it
 //   A. drags the hour slider 0 → 48 → 0, plays at 2 h/s, pans and zooms (reference fixture);
-//   B. lets a 450-node heatmap arrive (decode in the worker, upload, first frame).
+//   B. lets a 450-node heatmap arrive (decode in the worker, upload, first frame);
+//   C. in 9 fresh browsers, zooms in from the cold first load (the shaders, tiles and symbol
+//      placement the first zoom needs), splitting each long task into MapLibre's render phases.
 // A PerformanceObserver counts long tasks (> 50 ms) in each phase; any one fails the run.
 // Run it on the reference laptop: CI's software GL is not representative.
 import { chromium } from '@playwright/test';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -18,6 +20,58 @@ const PORT = 4175;
 const HARNESS = `http://localhost:${PORT}/__dev/heatmap/`;
 const SYNTHETIC = 'perf-450-nodes.json';
 const FRAME_MS = 16;
+const COLD_RUNS = 9;
+// Chrome trace categories without the CPU sampler, which stretches the tasks it measures.
+const TRACE_CATEGORIES = [
+  'devtools.timeline',
+  'disabled-by-default-devtools.timeline',
+  'toplevel',
+  'v8',
+  'blink',
+];
+const WRAPPERS = new Set(['RunTask', 'ThreadControllerImpl::RunTask']);
+
+/**
+ * The renderer main thread's tasks over 50 ms in a Chrome trace, each named by the longest
+ * events inside it (`Commit`, `FunctionCall maplibre-gl.js`, `MajorGC`…).
+ */
+export function namedLongTasks(traceEvents, top = 4) {
+  const threads = new Map();
+  for (const e of traceEvents)
+    if (e.ph === 'M' && e.name === 'thread_name') threads.set(`${e.pid}:${e.tid}`, e.args?.name);
+  const sameThread = (a, b) => a.pid === b.pid && a.tid === b.tid;
+  return traceEvents
+    .filter(
+      (e) =>
+        e.ph === 'X' &&
+        e.name === 'RunTask' &&
+        e.dur > 50_000 &&
+        threads.get(`${e.pid}:${e.tid}`) === 'CrRendererMain',
+    )
+    .map((task) => ({
+      durationMs: Math.round(task.dur / 1000),
+      inside: traceEvents
+        .filter(
+          (e) =>
+            e.ph === 'X' &&
+            !WRAPPERS.has(e.name) &&
+            sameThread(e, task) &&
+            e.ts >= task.ts &&
+            e.ts + e.dur <= task.ts + task.dur,
+        )
+        .sort((a, b) => b.dur - a.dur)
+        .slice(0, top)
+        .map((e) => {
+          const data = e.args?.data ?? {};
+          const where = data.url
+            ? ` ${data.url.split('/').pop()}`
+            : data.type
+              ? ` ${data.type}`
+              : '';
+          return `${e.name}${where} ${Math.round(e.dur / 1000)} ms`;
+        }),
+    }));
+}
 
 /** A 15 × 30 lattice (450 nodes) heatmap with weather that moves every hour. */
 export function syntheticHeatmap(rows = 15, cols = 30, hours = 49) {
@@ -211,18 +265,155 @@ async function phase(page, name, body) {
   };
 }
 
-async function main() {
-  const args = new Set(process.argv.slice(2));
-  if (!args.has('--no-build')) build();
-  mkdirSync(OUT, { recursive: true });
-  const server = await startPreview();
-  const browser = await chromium
+/**
+ * In the page: records the shader programs MapLibre links and times its render phases, so a
+ * long task splits into render-loop work and the rest (worker replies, events, GC).
+ * `draw` includes `heatmapLayer`; the other phases run one after another.
+ */
+function instrumentRender() {
+  const w = /** @type {any} */ (window);
+  const { map, heat } = w.__heatmapHarness.controller;
+  w.__renders = [];
+  w.__programs = [];
+  let phases = null;
+  const time = (obj, key, label) => {
+    const original = obj[key].bind(obj);
+    obj[key] = (...a) => {
+      const t = performance.now();
+      try {
+        return original(...a);
+      } finally {
+        if (phases) phases[label] = (phases[label] ?? 0) + performance.now() - t;
+      }
+    };
+  };
+  time(map._renderTaskQueue, 'run', 'taskQueue');
+  time(map.style, 'update', 'styleUpdate');
+  time(map.style, '_updateSources', 'tileCover');
+  time(map.style, '_updatePlacement', 'symbolPlacement');
+  time(map.painter, 'render', 'draw');
+  time(heat, 'render', 'heatmapLayer');
+  const cache = map.painter.programCache;
+  const getProgram = cache.getProgram.bind(cache);
+  cache.getProgram = (variant) => {
+    const before = cache.compiled.length;
+    const program = getProgram(variant);
+    if (cache.compiled.length > before) w.__programs.push(variant.name);
+    return program;
+  };
+  const render = map._render.bind(map);
+  map._render = (stamp) => {
+    phases = {};
+    const t = performance.now();
+    try {
+      return render(stamp);
+    } finally {
+      w.__renders.push({ start: t, duration: performance.now() - t, phases });
+      phases = null;
+    }
+  };
+}
+
+/** In the page: the long tasks since `since`, each split into the render phases inside it. */
+function attributeLongTasks(since) {
+  const w = /** @type {any} */ (window);
+  const round = (entries) => Object.fromEntries(entries.map(([k, v]) => [k, Math.round(v)]));
+  return {
+    programsLinked: w.__programs,
+    longTasks: w.__longTasks
+      .filter((t) => t.start >= since)
+      .map((t) => {
+        const renders = w.__renders.filter(
+          (r) => r.start >= t.start && r.start < t.start + t.duration,
+        );
+        const ms = {};
+        for (const r of renders)
+          for (const [k, v] of Object.entries(r.phases)) ms[k] = (ms[k] ?? 0) + v;
+        const inRender = renders.reduce((sum, r) => sum + r.duration, 0);
+        ms.outsideRender = Math.max(0, t.duration - inRender);
+        return {
+          start: Math.round(t.start),
+          duration: Math.round(t.duration),
+          ms: round(Object.entries(ms)),
+        };
+      }),
+  };
+}
+
+function launch() {
+  return chromium
     .launch({
       headless: false,
       channel: process.env.PERF_CHANNEL ?? 'chrome',
       args: ['--ignore-gpu-blocklist'],
     })
     .catch(() => chromium.launch({ headless: false, args: ['--ignore-gpu-blocklist'] }));
+}
+
+/** Loads the harness in `page`, observed from its first script, and waits for its first frame. */
+async function openHarness(page, args) {
+  await page.addInitScript(observe);
+  if (args.has('--blank-basemap')) {
+    await page.route('https://tiles.openfreemap.org/**', (route) =>
+      route.fulfill({ json: { version: 8, sources: {}, layers: [] } }),
+    );
+  }
+  await page.goto(HARNESS);
+  await page.waitForFunction(() => window.__heatmapHarness !== undefined, null, {
+    timeout: 60_000,
+  });
+  await page.evaluate(
+    () => new Promise((r) => window.__heatmapHarness.controller.map.once('idle', () => r())),
+  );
+}
+
+/**
+ * C: a fresh browser per run, so no shader program, tile or glyph is left from an earlier run,
+ * then 20 wheel steps in at the map's centre (zoom ≈ 5 → 10, past the zoom 8 where positron's
+ * dashed county boundaries start).
+ */
+async function coldZoom(args) {
+  const runs = [];
+  for (let run = 1; run <= COLD_RUNS; run++) {
+    const browser = await launch();
+    try {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const page = await context.newPage();
+      await openHarness(page, args);
+      await pause(page, 1_000); // the load's own trailing work is not the zoom's
+      await page.evaluate(instrumentRender);
+      const since = await page.evaluate(() => performance.now());
+      const box = await page.locator('.maplibregl-canvas').boundingBox();
+      if (!box) throw new Error('no map canvas');
+      const tracePath = join(OUT, `cold-zoom-trace-${run}.json`);
+      await browser.startTracing(page, { path: tracePath, categories: TRACE_CATEGORIES });
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      for (let k = 0; k < 20; k++) {
+        await page.mouse.wheel(0, -120);
+        await pause(page, 40);
+      }
+      await pause(page, 1_500);
+      await browser.stopTracing();
+      const zoom = await page.evaluate(() => window.__heatmapHarness.controller.map.getZoom());
+      runs.push({
+        run,
+        zoom: Number(zoom.toFixed(1)),
+        ...(await page.evaluate(attributeLongTasks, since)),
+        traceLongTasks: namedLongTasks(JSON.parse(readFileSync(tracePath, 'utf8')).traceEvents),
+      });
+    } finally {
+      await browser.close();
+    }
+  }
+  return runs;
+}
+
+async function main() {
+  const args = new Set(process.argv.slice(2));
+  if (!args.has('--no-build')) build();
+  mkdirSync(OUT, { recursive: true });
+  const server = await startPreview();
+  const browser = await launch();
   try {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
@@ -241,23 +432,11 @@ async function main() {
           requestAnimationFrame(tick);
         }),
     );
-    await page.addInitScript(observe);
-    if (args.has('--blank-basemap')) {
-      await page.route('https://tiles.openfreemap.org/**', (route) =>
-        route.fulfill({ json: { version: 8, sources: {}, layers: [] } }),
-      );
-    }
     const synthetic = JSON.stringify(syntheticHeatmap());
     await page.route(`**/${SYNTHETIC}`, (route) =>
       route.fulfill({ body: synthetic, contentType: 'application/json' }),
     );
-    await page.goto(HARNESS);
-    await page.waitForFunction(() => window.__heatmapHarness !== undefined, null, {
-      timeout: 60_000,
-    });
-    await page.evaluate(
-      () => new Promise((r) => window.__heatmapHarness.controller.map.once('idle', () => r())),
-    );
+    await openHarness(page, args);
     const gpu = await page.evaluate(() => {
       const gl = window.__heatmapHarness.controller.map.painter.context.gl;
       const info = gl.getExtension('WEBGL_debug_renderer_info');
@@ -290,16 +469,24 @@ async function main() {
       await phase(page, 'slider drag 0→48→0 on the 450-node heatmap', () => dragSlider(page)),
     );
     await browser.stopTracing();
+    const userAgent = await page.evaluate(() => navigator.userAgent);
+    await context.close(); // nothing left drawing while the cold runs measure
+    const cold = await coldZoom(args);
 
     const summary = {
       date: new Date().toISOString(),
       gpu,
-      userAgent: await page.evaluate(() => navigator.userAgent),
+      userAgent,
       idlePageFrameGapMs: baseline,
       phases,
+      coldZoom: cold,
       trace: tracePath,
     };
-    writeFileSync(join(OUT, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
+    writeFileSync(
+      join(OUT, 'summary.json'),
+      `${JSON.stringify(summary, null, 2)}
+`,
+    );
     console.log(
       `GPU: ${gpu}; empty-page frame gap ${baseline.toFixed(1)} ms (${Math.round(1000 / baseline)} fps)`,
     );
@@ -312,8 +499,28 @@ async function main() {
       for (const t of p.longTasks)
         console.log(`      long task at ${t.start.toFixed(0)} ms: ${t.duration.toFixed(0)} ms`);
     }
+    const coldFailures = cold.filter((r) => r.longTasks.length > 0);
+    console.log(
+      `${coldFailures.length === 0 ? 'PASS' : 'FAIL'}  first zoom-in after a cold load, ${COLD_RUNS} fresh browsers:` +
+        ` long tasks in ${coldFailures.length} runs | programs linked during the zooms: ` +
+        `${cold.reduce((n, r) => n + r.programsLinked.length, 0)}`,
+    );
+    for (const r of cold) {
+      for (const t of r.longTasks) {
+        const split = Object.entries(t.ms)
+          .filter(([, v]) => v > 0)
+          .map(([k, v]) => `${k} ${v}`)
+          .join(', ');
+        console.log(`      run ${r.run} (zoom ${r.zoom}): ${t.duration} ms (${split})`);
+      }
+      for (const t of r.traceLongTasks)
+        console.log(`      run ${r.run} trace: ${t.durationMs} ms task: ${t.inside.join(' | ')}`);
+      if (r.programsLinked.length)
+        console.log(`      run ${r.run} linked: ${r.programsLinked.join(', ')}`);
+    }
     console.log(`Trace: ${tracePath} (open in Chrome DevTools > Performance)`);
-    process.exitCode = phases.every((p) => p.longTasks.length === 0) ? 0 : 1;
+    process.exitCode =
+      phases.every((p) => p.longTasks.length === 0) && coldFailures.length === 0 ? 0 : 1;
   } finally {
     await browser.close();
     server.kill();
