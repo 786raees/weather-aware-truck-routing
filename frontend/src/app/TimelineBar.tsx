@@ -36,7 +36,11 @@ export function TimelineBar() {
         </div>
         <ol className={`${styles.ticks} num`} aria-hidden="true">
           {LABELS.map((hour) => (
-            <li key={hour} style={{ '--at': hour / HOURS } as CSSProperties}>
+            <li
+              key={hour}
+              className={hour % 24 === 0 ? undefined : styles.minor}
+              style={{ '--at': hour / HOURS } as CSSProperties}
+            >
               {hour === 0 ? 'Departure' : `+${hour} h`}
             </li>
           ))}

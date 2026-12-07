@@ -53,24 +53,25 @@
   cursor: not-allowed;
   /* Axis line, a major tick every 12 h and a minor one every 6 h. */
   background:
-    linear-gradient(var(--color-border-control), var(--color-border-control)) left center / 100%
+    linear-gradient(var(--color-border), var(--color-border)) left center / 100%
       var(--border-width-strong) no-repeat,
     repeating-linear-gradient(
         to right,
-        var(--color-border-control) 0 var(--border-width-hairline),
+        var(--color-border) 0 var(--border-width-hairline),
         transparent var(--border-width-hairline) calc(100% / 4)
       )
       left center / calc(100% + var(--border-width-hairline)) var(--space-3) no-repeat,
     repeating-linear-gradient(
         to right,
-        var(--color-border-control) 0 var(--border-width-hairline),
+        var(--color-border) 0 var(--border-width-hairline),
         transparent var(--border-width-hairline) calc(100% / 8)
       )
       left center / calc(100% + var(--border-width-hairline)) var(--space-2) no-repeat;
 }
 
+/* Clear of the thumb, which overhangs the track's ends by half its width. */
 .track:focus-visible {
-  outline-offset: var(--space-1);
+  outline-offset: calc(var(--space-2) + var(--border-width-strong));
 }
 
 .thumb {
@@ -79,9 +80,9 @@
   left: 0;
   width: var(--space-4);
   height: var(--space-4);
-  border: var(--border-width-strong) solid var(--color-border-control);
+  border: var(--border-width-strong) solid var(--color-border);
   border-radius: 50%;
-  background: var(--color-surface);
+  background: var(--color-surface-muted);
   transform: translate(-50%, -50%);
 }
 
@@ -109,4 +110,9 @@
 
 .ticks li:last-child {
   transform: translateX(-100%);
+}
+
+/* A phone has room for departure, +24 h and +48 h only. */
+[data-layout='mobile'] .ticks .minor {
+  display: none;
 }

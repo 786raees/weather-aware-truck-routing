@@ -30,7 +30,7 @@ const MAP = 'section[aria-label="Route map"]';
 const TIMELINE = 'section[aria-label="Forecast timeline"]';
 
 for (const viewport of VIEWPORTS) {
-  test.describe(`${viewport.name} ${viewport.width}×${viewport.height}`, () => {
+  test.describe(`${viewport.name} ${viewport.width}Ã—${viewport.height}`, () => {
     test.use({ viewport: { width: viewport.width, height: viewport.height } });
 
     test('AC 4: layout fills the viewport with no horizontal scroll', async ({
@@ -178,9 +178,9 @@ test.describe('AC 8: 200% zoom at 1280 px', () => {
     );
     expect(clipped).toEqual([]);
 
-    // The timeline labels keep clear of each other.
+    // The timeline labels shown at this width keep clear of each other.
     const labels = await page
-      .locator(`${TIMELINE} li`)
+      .locator(`${TIMELINE} li:visible`)
       .evaluateAll((items) =>
         items.map((li) => li.getBoundingClientRect()).map((r) => [r.left, r.right]),
       );
