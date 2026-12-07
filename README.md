@@ -969,7 +969,7 @@ One `LiveRegion` (polite and assertive) announces changes. Without WebGL2 the ma
 never downloaded and the map area explains why (S11); a failed map download shows a retry.
 
 **Map chunk.** MapLibre is loaded with `React.lazy`, so it stays out of the 250 KB initial
-budget (77.3 KB gzip at STORY-12). Until STORY-11's `MapController` lands, a local stub with
+budget (77.4 KB gzip at STORY-12). Until STORY-11's `MapController` lands, a local stub with
 the same shape (`src/app/mapControllerStub.ts`) owns the map.
 
 ## Decisions
