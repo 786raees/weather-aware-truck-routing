@@ -392,11 +392,15 @@ cell is used. Lattice nodes are already at 0.5° steps.
    its points become `Failure("quota")`.
    - **The heatmap leaves its own search's checkpoints their room** (ADR-07, §4.1).
      `/heatmap` checks the guard at a stricter 70% and also holds back the calls the same
-     search's checkpoints still need: those not cached and not in flight (a chunk marks
-     its points while its call runs). Each heatmap chunk must leave that many calls free
-     under the checkpoints' 90%, so whichever request reserves first, the heatmap cannot
-     make those checkpoints UNKNOWN and the recommendation keeps priority over the visual
-     layer.
+     search's checkpoints still need: those not cached and not in flight. The count is
+     taken at each chunk's reservation, under the quota lock every reservation takes, so
+     checkpoint calls reserved a moment earlier count once, as spent. Each heatmap chunk
+     must leave that many calls free under the checkpoints' 90%, so whichever request
+     reserves first, even both at once, the heatmap cannot make those checkpoints UNKNOWN
+     and the recommendation keeps priority over the visual layer. A heatmap chunk is cut
+     to the calls that fit, keeping its first (nearest) nodes.
+   - **One fetch per point.** A point another request is fetching is waited for, not
+     fetched again (one process, ADR-09); planning counts it as free.
 4. A failed chunk (timeout, 5xx, 429 after the one retry) marks only its points as
    `Failure`. The checkpoints become UNKNOWN (FR-11, NFR-R3), and the request still
    succeeds.
@@ -726,22 +730,27 @@ and the free tier allows 600 calls per minute and 10,000 per day per IP.
     checkpoint calls)` per window. The checkpoint calls come from the request's routes and
     `interval_mi`, minus points already cached or in flight (§2.4).
   - `/heatmap` serves the finest of 0.5° → 1.0° → 2.0° whose node count fits the cap and
-    whose uncached nodes fit the room.
-  - If even 2.0° does not fit the minute, it fetches the uncached nodes nearest the routes
-    that fit, leaves the rest UNKNOWN (the missing-weather encoding) and answers `200` with
-    `coverage.partial: true` and `retry_after_s` (the minute's rollover) for one refresh.
+    whose uncached nodes fit the room, read after that step's geometry.
+  - Nodes are fetched nearest the routes first, and each heatmap chunk is cut to the room
+    left when it is reserved (§2.4). If the minute cannot hold the step, at planning or
+    because a reservation landed meanwhile, the farthest nodes are left UNKNOWN (the
+    missing-weather encoding) and the answer is `200` with `coverage.partial: true` and
+    `retry_after_s` (the minute's rollover) for one refresh.
   - `503 upstream_quota_exhausted` remains only when the hour or day window cannot hold the
-    2.0° step, when the minute has no room for one node, or when every chunk is refused
-    (another search took the room between planning and fetching, or an Open-Meteo 429).
+    chosen step (whatever the minute's room), when the minute has no room for one node, or
+    when every chunk is refused (another search took the room, or an Open-Meteo 429).
+    Every `retry_after_s` is capped at an hour, a partial's as a 503's.
   - **The recommendation always goes first**, now by construction: every heatmap chunk must
-    leave the held-back checkpoint calls free, so whichever request reserves first, the
-    same search's checkpoints still fit their 90%. Another search can still use the shared
-    per-IP minute (R1).
+    leave the held-back checkpoint calls free, counted when it is reserved, so whichever
+    request reserves first, or both at once, the same search's checkpoints still fit their
+    90% and the heatmap gets what is left. Another search can still use the shared per-IP
+    minute (R1).
   - Examples, one cold minute: Dallas → Denver at 10 mi (196 checkpoints, 165 nodes) is
     whole at 0.5° in either order. Seattle → Miami at 25 mi (349 checkpoints; 817, 277 and
     109 nodes at 0.5°, 1.0° and 2.0°) is whole at 2.0° when the heatmap reserves first
-    (349 + 109 ≤ 540); after the checkpoints it has 420 − 349 = 71 calls, so it is
-    partial at 2.0° (71 of 109 nodes) with a refresh after the minute.
+    (349 + 109 ≤ 540); after the checkpoints, or with both sent at once, it has
+    420 − 349 = 71 calls, so it is partial at 2.0° (the 71 nearest of 109 nodes) with a
+    refresh after the minute.
 - **Warm searches cost 0 calls.** Cached lattice nodes are shared by every search through
   the same area for 30 min, and the reference trips overlap a lot.
 - The free tier therefore supports **about 25 fully cold reference searches a day**.
@@ -1250,6 +1259,11 @@ load change only re-scores.
   is replaced by a quota-adaptive step (0.5°, 1.0°, 2.0°; at most 400 nodes) and, past
   2.0°, a partial `200` whose nearest nodes are filled first (§4.1). The heatmap holds back
   the calls its own search's checkpoints still need, so it can no longer make them UNKNOWN.
+- *Amended (STORY-10 review round 2):* the held-back count is taken at each reservation,
+  under the quota lock, not once at planning, so requests sent at once no longer count
+  checkpoint calls twice; nodes go out nearest first and a chunk is cut to the room left;
+  a point in flight is shared, not fetched twice; the hour and day windows are checked at
+  the chosen step, and every wait is capped at an hour.
 
 **ADR-08 Conservative slot weather** (§2.2 `forecast.py`). Wind is the max of the instants
 at the slot's two ends. Precipitation is the preceding-hour sum stamped at the slot end. A
