@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Button } from 'react-aria-components';
+import { Button, I18nProvider } from 'react-aria-components';
 import { useAnnounce } from '../app/announce';
 import { DepartureField } from './DepartureField';
 import { IntervalSegmented } from './IntervalSegmented';
@@ -77,18 +77,21 @@ export function TripForm({ onSubmit }: TripFormProps) {
   );
 
   return (
-    <form ref={form} className={styles.form} aria-label="Trip" noValidate onSubmit={submit}>
-      <PlaceCombobox field="origin" label="Origin" error={originError} />
-      <PlaceCombobox
-        field="destination"
-        label="Destination"
-        error={destinationError}
-        action={swapButton}
-      />
-      <DepartureField error={departureError} problem={departureProblem} nowMs={nowMs} />
-      <LoadWeightField error={loadError} showError={attempted} />
-      <IntervalSegmented />
-      <SubmitButton reason={reason} />
-    </form>
+    // US English throughout: dates, times and numbers read the same for every visitor.
+    <I18nProvider locale="en-US">
+      <form ref={form} className={styles.form} aria-label="Trip" noValidate onSubmit={submit}>
+        <PlaceCombobox field="origin" label="Origin" error={originError} />
+        <PlaceCombobox
+          field="destination"
+          label="Destination"
+          error={destinationError}
+          action={swapButton}
+        />
+        <DepartureField error={departureError} problem={departureProblem} nowMs={nowMs} />
+        <LoadWeightField error={loadError} showError={attempted} />
+        <IntervalSegmented />
+        <SubmitButton reason={reason} />
+      </form>
+    </I18nProvider>
   );
 }

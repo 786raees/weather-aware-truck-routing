@@ -3,13 +3,13 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { act, configure, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { I18nProvider } from 'react-aria-components';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { AnnounceContext } from '../app/announce';
 import { LiveRegion } from '../app/LiveRegion';
 import { placesHandler, PLACES_URL } from '../test/places';
 import { testQueryClient } from '../test/query';
 import { server } from '../test/server';
+import { formChunk } from './formChunk';
 import { initialTripForm, useTripForm } from './store';
 import { TripPanel } from './TripPanel';
 import type { Trip } from './validate';
@@ -21,6 +21,9 @@ configure({ asyncUtilTimeout: 5_000 });
 // The injected clock: 2026-12-08 07:52 in Chicago, the browser's zone. Only Date is faked;
 // timers stay real, so the 250 ms debounce runs and findBy* waits for it.
 const NOW = Date.parse('2026-12-08T07:52:00-06:00');
+
+// The lazy form's module graph is transformed once, here, not inside the first test's wait.
+beforeAll(() => formChunk.load(), 60_000);
 
 let seen: string[];
 beforeEach(() => {
@@ -35,18 +38,18 @@ afterEach(() => {
   resetLocalTimeZone();
 });
 
-function setup() {
+/** Renders the panel and waits for its lazy form. */
+async function setup() {
   const onSubmit = vi.fn<(trip: Trip) => void>();
   const user = userEvent.setup();
   render(
-    <I18nProvider locale="en-US">
-      <QueryClientProvider client={testQueryClient()}>
-        <LiveRegion>
-          <TripPanel onSubmit={onSubmit} />
-        </LiveRegion>
-      </QueryClientProvider>
-    </I18nProvider>,
+    <QueryClientProvider client={testQueryClient()}>
+      <LiveRegion>
+        <TripPanel onSubmit={onSubmit} />
+      </LiveRegion>
+    </QueryClientProvider>,
   );
+  await screen.findByRole('form', { name: 'Trip' });
   return { user, onSubmit };
 }
 
@@ -92,7 +95,7 @@ async function pick(
 
 describe('place comboboxes', () => {
   test('AC 2: arrows move the highlight, Enter resolves, Esc closes', async () => {
-    const { user } = setup();
+    const { user } = await setup();
     const input = origin();
     expect(input).toHaveAttribute('aria-expanded', 'false');
 
@@ -123,7 +126,7 @@ describe('place comboboxes', () => {
   });
 
   test('suggestions show the name with the region as secondary text', async () => {
-    const { user } = setup();
+    const { user } = await setup();
     await user.type(origin(), 'dall');
     const dallas = await screen.findByRole('option', { name: 'Dallas, TX' });
     expect(within(dallas).getByText('TX')).toBeInTheDocument();
@@ -142,7 +145,7 @@ describe('place comboboxes', () => {
         return HttpResponse.json({ results: [] });
       }),
     );
-    const { user } = setup();
+    const { user } = await setup();
     await user.type(origin(), 'zzzz');
     expect(await screen.findByText('Searching…')).toBeInTheDocument();
     act(() => release());
@@ -150,7 +153,7 @@ describe('place comboboxes', () => {
   });
 
   test('AC 3: editing one character after choosing un-resolves the field', async () => {
-    const { user } = setup();
+    const { user } = await setup();
     await user.click(screen.getByRole('button', { name: /Try Dallas, TX/ }));
     expect(reason()).toBeNull();
 
@@ -190,7 +193,7 @@ describe('place comboboxes', () => {
         }),
       ),
     );
-    const { user } = setup();
+    const { user } = await setup();
     await pick(user, origin(), 'dall', 'Dallas, TX');
     await pick(user, destination(), 'reunion', 'Reunion Tower, Dallas, TX');
 
@@ -218,7 +221,7 @@ describe('place comboboxes', () => {
           : HttpResponse.json({ results: [] }),
       ),
     );
-    const { user } = setup();
+    const { user } = await setup();
     await user.type(origin(), 'dall');
     const message = 'Place search is unavailable. Try again.';
     expect(await form().findByText(message)).toBeInTheDocument();
@@ -247,7 +250,7 @@ describe('place comboboxes', () => {
           : HttpResponse.json({ results: [] }),
       ),
     );
-    const { user } = setup();
+    const { user } = await setup();
     await user.type(origin(), 'zzzz');
     expect(await form().findByText('Place search is unavailable. Try again.')).toBeInTheDocument();
     down = false;
@@ -270,7 +273,7 @@ describe('place comboboxes', () => {
           : HttpResponse.json({ results: [] });
       }),
     );
-    const { user } = setup();
+    const { user } = await setup();
     await user.type(origin(), 'zzzz');
     const message = 'Place search is unavailable. Try again.';
     expect(await form().findByText(message)).toBeInTheDocument();
@@ -284,7 +287,7 @@ describe('place comboboxes', () => {
   });
 
   test('swap exchanges origin and destination', async () => {
-    const { user } = setup();
+    const { user } = await setup();
     await user.click(screen.getByRole('button', { name: /Try Dallas, TX/ }));
     await user.click(screen.getByRole('button', { name: 'Swap origin and destination' }));
     expect(origin()).toHaveValue('Denver, CO');
@@ -293,7 +296,7 @@ describe('place comboboxes', () => {
   });
 
   test('a chosen place is never searched again', async () => {
-    const { user } = setup();
+    const { user } = await setup();
     await pick(user, origin(), 'dall', 'Dallas, TX');
     await act(() => new Promise((resolve) => setTimeout(resolve, 400))); // past the debounce
     expect(seen).toEqual(['dall']);
@@ -302,7 +305,7 @@ describe('place comboboxes', () => {
 
 describe('departure', () => {
   test('AC 6: 07:52 CST defaults to 08:00 CST; "Now" resets to it', async () => {
-    const { user } = setup();
+    const { user } = await setup();
     expect(timeText()).toBe('08:00 AM CST');
     expect(screen.getByRole('group', { name: 'Departure date' })).toHaveTextContent('12/08/2026');
     expect(
@@ -317,7 +320,7 @@ describe('departure', () => {
   });
 
   test('AC 7: Denver sends -07:00; switching to Chicago keeps 08:00 and notes the zone', async () => {
-    const { user, onSubmit } = setup();
+    const { user, onSubmit } = await setup();
     await pick(user, origin(), 'denver', 'Denver, CO');
     await pick(user, destination(), 'dall', 'Dallas, TX');
     await user.type(load(), '42000');
@@ -351,7 +354,7 @@ describe('departure', () => {
   test('an untouched default follows the zone; un-resolving keeps it, emptying drops it', async () => {
     setLocalTimeZone('America/Los_Angeles');
     useTripForm.setState(initialTripForm(NOW));
-    const { user } = setup();
+    const { user } = await setup();
     expect(timeText()).toBe('06:00 AM PST'); // 05:52 in Los Angeles, rounded up
     await pick(user, origin(), 'dall', 'Dallas, TX');
     expect(timeText()).toBe('08:00 AM CST'); // the next quarter hour in the origin's zone
@@ -366,7 +369,7 @@ describe('departure', () => {
   });
 
   test('a departure the user set keeps its wall clock across a zone change, with a note', async () => {
-    const { user } = setup();
+    const { user } = await setup();
     await user.click(screen.getByRole('button', { name: /Try Dallas, TX/ }));
     act(() => useTripForm.getState().setTime(new Time(9, 0)));
     await user.click(screen.getByRole('button', { name: 'Swap origin and destination' }));
@@ -384,9 +387,9 @@ describe('departure', () => {
     expect(form().queryByText(/^Time zone changed/)).not.toBeInTheDocument();
   });
 
-  test('an untouched default rolls forward: 31 idle minutes later it is still valid', () => {
+  test('an untouched default rolls forward: 31 idle minutes later it is still valid', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NOW });
-    setup();
+    await setup();
     expect(timeText()).toBe('08:00 AM CST');
     act(() => vi.advanceTimersByTime(31 * 60_000)); // 08:23
     expect(timeText()).toBe('08:30 AM CST');
@@ -398,7 +401,7 @@ describe('departure', () => {
     ['49 h ahead', new CalendarDate(2026, 12, 10), new Time(8, 52)],
     ['20 min in the past', new CalendarDate(2026, 12, 8), new Time(7, 32)],
   ])('AC 8: %s shows the allowed window inline', async (_, date, time) => {
-    const { user } = setup();
+    const { user } = await setup();
     await user.click(screen.getByRole('button', { name: /Try Dallas, TX/ }));
     act(() => {
       useTripForm.getState().setDate(date);
@@ -414,7 +417,7 @@ describe('departure', () => {
   });
 
   test('AC 8: typing an hour in the past by keyboard shows the window', async () => {
-    const { user } = setup();
+    const { user } = await setup();
     const hour = screen.getByRole('spinbutton', { name: /hour/i });
     await user.click(hour);
     await user.keyboard('{ArrowDown}'); // 08:00 → 07:00, 52 min ago
@@ -422,18 +425,17 @@ describe('departure', () => {
     expect(form().getByText(/^Departure must be between/)).toBeInTheDocument();
   });
 
-  test('the window error is announced once, not again as the clock moves its times', () => {
+  test('the window error is announced once, not again as the clock moves its times', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NOW });
     const spoken: string[] = [];
     render(
-      <I18nProvider locale="en-US">
-        <QueryClientProvider client={testQueryClient()}>
-          <AnnounceContext value={(message) => spoken.push(message)}>
-            <TripPanel />
-          </AnnounceContext>
-        </QueryClientProvider>
-      </I18nProvider>,
+      <QueryClientProvider client={testQueryClient()}>
+        <AnnounceContext value={(message) => spoken.push(message)}>
+          <TripPanel />
+        </AnnounceContext>
+      </QueryClientProvider>,
     );
+    await screen.findByRole('form', { name: 'Trip' });
     act(() => useTripForm.getState().setTime(new Time(7, 0))); // 52 min ago
     const windowSpoken = () => spoken.filter((m) => m.startsWith('Departure must be between'));
     expect(windowSpoken()).toEqual([
@@ -447,7 +449,7 @@ describe('departure', () => {
   test('AC 9: a time in the spring-forward gap is an error; fall-back takes the first 01:30', async () => {
     vi.setSystemTime(Date.parse('2027-03-13T12:00:00-06:00'));
     useTripForm.setState(initialTripForm(Date.now()));
-    const { user, onSubmit } = setup();
+    const { user, onSubmit } = await setup();
     await user.click(screen.getByRole('button', { name: /Try Dallas, TX/ }));
     act(() => {
       useTripForm.getState().setDate(new CalendarDate(2027, 3, 14));
@@ -471,7 +473,7 @@ describe('departure', () => {
 
 describe('load weight', () => {
   test.each(['42,000', '42000'])('AC 10: "%s" submits 42000', async (text) => {
-    const { user, onSubmit } = setup();
+    const { user, onSubmit } = await setup();
     await user.click(screen.getByRole('button', { name: /Try Dallas, TX/ }));
     await user.clear(load());
     await user.type(load(), `${text}{Enter}`);
@@ -481,7 +483,7 @@ describe('load weight', () => {
   test.each(['80001', '-1', '4.5'])(
     'AC 10: "%s" is a field error, linked and announced',
     async (text) => {
-      const { user } = setup();
+      const { user } = await setup();
       await user.click(load());
       await user.type(load(), text);
       await user.tab();
@@ -493,7 +495,7 @@ describe('load weight', () => {
   );
 
   test('AC 10: "" is a field error once a submit is tried, not on tabbing past', async () => {
-    const { user } = setup();
+    const { user } = await setup();
     await user.click(load());
     await user.tab();
     expect(load()).not.toHaveAttribute('aria-invalid');
@@ -506,7 +508,7 @@ describe('load weight', () => {
   });
 
   test('the field shows the helper, a numeric keyboard and formats on leaving', async () => {
-    const { user } = setup();
+    const { user } = await setup();
     expect(describedBy(load())).toContain('Cargo only, not gross vehicle weight.');
     expect(load()).toHaveAttribute('inputmode', 'numeric');
     await user.type(load(), '42000');
@@ -517,7 +519,7 @@ describe('load weight', () => {
 });
 
 test('AC 11: the interval is a radio group, 25 by default, moved by arrow keys', async () => {
-  const { user } = setup();
+  const { user } = await setup();
   const group = screen.getByRole('radiogroup', { name: 'Checkpoint every' });
   const radio = (mi: number) => within(group).getByRole('radio', { name: `${mi} mi` });
   expect(radio(25)).toBeChecked();
@@ -537,7 +539,7 @@ describe('example trip and submit', () => {
   ])('AC 12: in %s the example gives a valid trip from the origin', async (zone, local) => {
     setLocalTimeZone(zone);
     useTripForm.setState(initialTripForm(NOW));
-    const { user, onSubmit } = setup();
+    const { user, onSubmit } = await setup();
     expect(timeText()).toBe(local);
     await user.click(screen.getByRole('button', { name: /Try Dallas, TX/ }));
     expect(timeText()).toBe('08:00 AM CST');
@@ -550,7 +552,7 @@ describe('example trip and submit', () => {
   });
 
   test('AC 12: the chip fills both places, keeps the departure and sets 42,000 lb', async () => {
-    const { user, onSubmit } = setup();
+    const { user, onSubmit } = await setup();
     await user.click(screen.getByRole('button', { name: /Try Dallas, TX/ }));
     expect(origin()).toHaveValue('Dallas, TX');
     expect(destination()).toHaveValue('Denver, CO');
@@ -572,7 +574,7 @@ describe('example trip and submit', () => {
   });
 
   test('Enter in a field submits a valid form once; an invalid one announces why', async () => {
-    const { user, onSubmit } = setup();
+    const { user, onSubmit } = await setup();
     await user.type(load(), '{Enter}');
     expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.getByRole('alert', { hidden: true })).toHaveTextContent(
@@ -587,7 +589,7 @@ describe('example trip and submit', () => {
   });
 
   test('S2: a blocked submit marks every unfinished field and focuses the first', async () => {
-    const { user } = setup();
+    const { user } = await setup();
     expect(origin()).not.toHaveAttribute('aria-invalid'); // nothing is red before a submit
     await user.click(submit());
     expect(origin()).toHaveAttribute('aria-invalid', 'true');
@@ -604,7 +606,7 @@ describe('example trip and submit', () => {
   });
 
   test('S2: the disabled reason follows field order', async () => {
-    const { user } = setup();
+    const { user } = await setup();
     expect(submit()).toHaveAttribute('aria-disabled', 'true');
     expect(reason()).toBe('Choose an origin from the list.');
     await user.click(screen.getByRole('button', { name: /Try Dallas, TX/ }));

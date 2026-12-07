@@ -98,7 +98,7 @@ test('AC 13: every input has a visible <label>', async ({ page }) => {
   // React Aria adds a `hidden` input and an aria-hidden date input to its date fields, for
   // form values and autofill; neither is shown or reachable.
   const inputs = form.locator('input:not([hidden]):not([aria-hidden="true"] *)');
-  expect(await inputs.count()).toBe(6); // origin, destination, load, three radios
+  await expect(inputs).toHaveCount(6); // origin, destination, load, three radios (lazy form)
   for (const input of await inputs.all()) {
     const label = await input.evaluate((element) => {
       const found = (element as HTMLInputElement).labels?.[0];

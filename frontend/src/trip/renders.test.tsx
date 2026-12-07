@@ -3,14 +3,14 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { FunctionComponent } from 'react';
-import { I18nProvider } from 'react-aria-components';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { App } from '../App';
 import { mapChunk } from '../app/mapChunk';
 import { placesHandler } from '../test/places';
 import { testQueryClient } from '../test/query';
 import { server } from '../test/server';
 import { mockViewport } from '../test/viewport';
+import { formChunk } from './formChunk';
 import { initialTripForm, useTripForm } from './store';
 import { TripForm } from './TripForm';
 
@@ -40,6 +40,8 @@ vi.mock('./IntervalSegmented', (load) => counting(load, 'IntervalSegmented'));
 vi.mock('./SubmitButton', (load) => counting(load, 'SubmitButton'));
 
 vi.setConfig({ testTimeout: 30_000 });
+// The lazy form's module graph is transformed once, here, not inside a test's wait.
+beforeAll(() => formChunk.load(), 60_000);
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -64,7 +66,7 @@ test('typing in the form never re-renders the map', async () => {
   vi.spyOn(mapChunk, 'load').mockResolvedValue({ default: CountingMap });
 
   render(<App />);
-  await screen.findByText('Map ready');
+  await screen.findByText('Map ready', {}, { timeout: 10_000 });
   const before = renders;
 
   const user = userEvent.setup();
@@ -85,11 +87,9 @@ test('typing in one field re-renders only that field', async () => {
   useTripForm.setState(initialTripForm(Date.now()));
   server.use(placesHandler());
   render(
-    <I18nProvider locale="en-US">
-      <QueryClientProvider client={testQueryClient()}>
-        <TripForm />
-      </QueryClientProvider>
-    </I18nProvider>,
+    <QueryClientProvider client={testQueryClient()}>
+      <TripForm />
+    </QueryClientProvider>,
   );
   const user = userEvent.setup();
   const snapshot = () => Object.fromEntries(renders);
