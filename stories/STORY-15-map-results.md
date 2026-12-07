@@ -5,7 +5,7 @@
 | Branch | `story/STORY-15-map-results` |
 | Depends on | STORY-14 |
 | External prerequisites | None (fixtures) |
-| PRD | FR-08 (stretch colouring), FR-10 (detail text), FR-16, FR-17, FR-18 (map labels), NFR-P1, NFR-P2, §4.2 S4, §4.3 map hierarchy |
+| PRD | FR-08 (stretch colouring), FR-10 (detail text), FR-16, FR-17, FR-18 (map labels), NFR-P1, NFR-P2, §4.2 S4, §4.3 map hierarchy (hover highlight and table link: Won't, PRD §1.6) |
 | ARCHITECTURE | §5.2 (`MapController`, fixed layer set, `store.subscribe`), §5.3 (`MapView`, `CheckpointPopover`) |
 | rule.md | §9 (one risk token scale), §10 (layers once, `setData`/paint updates), §11 |
 
@@ -21,10 +21,10 @@ route risk-coloured on top, and make selection and hover instant.
   per level: colour + shape, hollow "?" for UNKNOWN), `route-labels`
   (`text-allow-overlap: false`), origin/destination markers.
 - Route lines drawn as soon as `/routes` resolves (neutral), risk segments after assessment.
-- Selection: click line, click marker of a route, or store change; selected route on top
-  (`moveLayer`), risk opacity 1, others neutral thinner; hover highlight via feature-state.
+- Selection: click a line or store change (the route cards in STORY-16 set it); selected route
+  on top (`moveLayer`), risk opacity 1, others neutral thinner.
 - Default selection = recommended route (or least-risk / A when withheld).
-- `CheckpointPopover` on hover/focus/click: mile, ETA (trip tz) + elapsed "+5 h 40 min", level
+- `CheckpointPopover` on hover/click (Esc closes): mile, ETA (trip tz) + elapsed "+5 h 40 min", level
   text + icon, `driver_text`, wind/gust/rain/snow with units, forecast hour used, UNKNOWN
   reason.
 - Route labels: letter, duration, worst level.
@@ -32,7 +32,9 @@ route risk-coloured on top, and make selection and hover instant.
 - Map ↔ store sync outside React (`store.subscribe`).
 
 **Out**
-- Panel cards, table (STORY-16), heatmap and truck (STORY-17), legend (STORY-17).
+- Panel cards (STORY-16), heatmap and legend (STORY-17).
+- Won't (PRD §1.6): hover highlight between cards and lines, the checkpoint table and its
+  focus link to markers, a truck marker.
 
 ## Acceptance criteria
 
@@ -48,12 +50,10 @@ Playwright against `vite preview` + MSW fixtures, plus Vitest for controller log
 4. Marker level equals the API level for all checkpoints; UNKNOWN shows the "?" icon.
 5. Popover for the load-escalated checkpoint shows "Wind 47 mph with 42,000 lb load → No Travel
    (load rule)" (fixture text), the forecast hour range and ETA with elapsed time.
-6. Keyboard: setting the store's focused checkpoint (the API the STORY-16 table will call)
-   opens the popover for that marker; Esc closes it and returns focus to the element that
-   was focused before.
+6. Esc closes an open popover and returns focus to the element focused before it opened.
 7. Route lines are visible while `/assessments` is still pending (MSW delay 3 s).
-8. Labels do not overlap at the fit-to-routes zoom for the reference and `fewer_routes`
-   fixtures (screenshot review + `queryRenderedFeatures` count equals route count).
+8. Labels do not overlap at the fit-to-routes zoom for the reference fixture
+   (`queryRenderedFeatures` count equals route count).
 9. Reduced motion: `fitBounds` called with `duration: 0`.
 10. Performance: with the `long_trip` fixture at 10 mi (~450+ markers), `npm run perf:slider`
     pan/zoom segment shows no long task > 50 ms; route selection change completes within one
@@ -63,13 +63,12 @@ Playwright against `vite preview` + MSW fixtures, plus Vitest for controller log
 
 ## Design acceptance
 
-- States: S4 results map, routes-only (pending weather), hover, selected, UNKNOWN markers,
+- States: S4 results map, routes-only (pending weather), selected, UNKNOWN markers,
   `fewer_routes` (1–2 routes).
-- Breakpoints: 1440, 1024, 360 (popover becomes a bottom card on < 768).
+- Breakpoints: 1440, 1024, 360 (the popover fits the viewport).
 - Accessibility: risk never colour-only (shape/glyph + text in popover); popover contrast;
   focus return.
-- Motion: camera fit ≤ 600 ms ease; hover/selection transitions ≤ 150 ms; none under reduced
-  motion.
+- Motion: camera fit ≤ 600 ms ease; none under reduced motion.
 - The design director judges: line weights and casing, risk colour legibility on the basemap,
   marker shapes at zoom 4–10, label typography and placement, popover layout and density,
   visual hierarchy per PRD §4.3. Score ≥ 97/100.
@@ -80,7 +79,7 @@ Playwright against `vite preview` + MSW fixtures, plus Vitest for controller log
 
 ## Tests the engineer must add
 
-- Vitest: GeoJSON builders (stretches, markers, labels), selection/hover controller logic.
+- Vitest: GeoJSON builders (stretches, markers, labels), selection controller logic.
 - Playwright: AC 1–9; perf run for AC 10.
 
 ## Dependencies
