@@ -7,12 +7,13 @@ site on one origin.
 
 Live: **https://truckwx.vercel.app** (health: `/api/v1/health`).
 
-Status: the deploy skeleton is live (STORY-02): the SPA shell and `/api/v1/health` run on
-Vercel, and the risk domain is built (STORY-03, STORY-04). The heatmap layer runs on a dev
-harness (STORY-11); the search page and its map are not built yet. The architecture
-summary, external APIs and the rest of the rules are added by the stories that build them.
-Design details: [ARCHITECTURE.md](ARCHITECTURE.md); requirements: [PRD.md](PRD.md); project
-rules: [rule.md](rule.md).
+Status: the deploy skeleton is live (STORY-02), the risk domain and the routing and
+assessment APIs are built (STORY-03 to STORY-09), the heatmap layer runs on a dev harness
+(STORY-11), and the frontend shell shows the S1 empty state over the map (STORY-12). The
+trip form and results are not built yet. The architecture summary, external APIs and the
+rest of the rules are added by the stories that build them. Design details:
+[ARCHITECTURE.md](ARCHITECTURE.md); requirements: [PRD.md](PRD.md); project rules:
+[rule.md](rule.md).
 
 ## Quick start
 
@@ -149,9 +150,15 @@ npm run format:check
 npm test
 npm run build && npm run check:bundle   # initial JS + CSS <= 250 KB gzip
 npm run check:bundle:harness  # builds the harness; fails unless maplibre-gl loads lazily
-npm run e2e                   # Playwright smoke + heatmap specs (`npx playwright install chromium`)
+npm run e2e                   # Playwright: shell (layouts, keyboard, axe, fallbacks) + heatmap
 npm run perf:slider           # heatmap long tasks in headed Chrome (see "Heatmap layer")
+npm run lhci                  # Lighthouse CI, desktop preset: Performance >= 90, Accessibility >= 95
 ```
+
+`npm run e2e` needs `npx playwright install chromium` once. It serves the basemap style from
+`frontend/e2e/fixtures/`, so it makes no network calls. `npm run lhci` builds the app and runs
+Lighthouse three times on Playwright's Chromium against `dist/`, with the real OpenFreeMap
+basemap; reports are written to `frontend/lhci-report/` (never uploaded).
 
 ## Risk rules
 
@@ -892,6 +899,49 @@ in the same renderer got 7.8 ms of CPU in a 289 ms garbage collection, so the re
 was descheduled. That run exits 1, as the gate says it must. Each trace's other long task
 (222 and 313 ms, nearly all CPU) is V8 starting the trace's CPU sampler, before phase 1
 starts measuring.
+
+## Frontend shell
+
+**Design tokens.** `frontend/src/design/tokens.ts` is the only place a colour, size, shadow,
+z-index, duration or easing is written (rule.md §9). A small Vite plugin turns it into
+`virtual:tokens.css` (`tokens.risk.noTravel` → `--risk-no-travel`) for the CSS Modules, and
+map code imports the module directly. Under `prefers-reduced-motion: reduce` the plugin sets
+every `--duration-*` to `0s`, so every transition built from the tokens switches off with it.
+
+- **Neutrals** are low-saturation cool greys, so risk is the only saturated colour on screen.
+- **Risk scale** (Low → No Travel, then UNKNOWN): `#b98315`, `#a84b07`, `#87121c`, `#4f041c`,
+  `#11002b`, and a neutral `#71777d`. The hue runs gold → plum and OKLCH lightness drops at
+  least 12 points per level, so the order survives greyscale. `tokens.a11y.test.ts` checks
+  that every risk colour is at least 3:1 on the panel and on the basemap land; that
+  neighbouring levels stay at least ΔE 10 apart (OKLab) for normal, protan, deutan and tritan
+  vision (Viénot/Brettel simulation); that UNKNOWN is neutral and never close to a level;
+  and that text is at least 4.5:1 and focus ring and control outlines at least 3:1. The
+  3:1 floor on near-white backgrounds is why Low is a dark gold rather than a pale yellow,
+  and the 12-point steps are why No Travel is a very dark plum. Water is left out of the
+  check: routes cross it only on bridges.
+- **Type:** Inter (variable, Latin subset, self-hosted from `@fontsource-variable/inter`)
+  with tabular numerals everywhere; four sizes (12, 14, 16, 20 px).
+- **Basemap:** OpenFreeMap Positron with its paints replaced from `tokens.map` on load
+  (`src/design/basemap.ts`). If the style cannot load, the map switches to a plain
+  land-coloured style and shows "Basemap unavailable" (risk R4).
+
+**Responsive layout** (`src/app/AppShell.tsx`). The layout is picked in JS from the token
+breakpoints and set as `data-layout`, so the CSS has no pixel media queries.
+
+| Width | Layout |
+|---|---|
+| ≥ 1280 px | Side panel (400 px), map beside it, forecast timeline under the map |
+| 768–1279 px | Floating panel over the map that hugs its content; a tab collapses it, and the map camera re-centres on the free area |
+| < 768 px | Map on top, timeline pinned above a bottom sheet; the sheet snaps between a peek and expanded with CSS scroll-snap, and its header is a button that toggles it |
+
+DOM order is the tab order: skip link → panel → map → timeline. The panel holds the
+`banner`, `main` and `contentinfo` landmarks; the map and timeline are labelled regions.
+One `LiveRegion` (polite and assertive) announces changes. Without WebGL2 the map chunk is
+never downloaded and the map area explains why (S11); a failed map download shows a retry.
+
+**Map chunk.** MapLibre is loaded with `React.lazy`, so it stays out of the 250 KB initial
+budget (76.6 KB gzip at STORY-12). Until STORY-11's `MapController` lands, a local stub with
+the same shape (`src/app/mapControllerStub.ts`) owns the map.
 
 ## Decisions
 
