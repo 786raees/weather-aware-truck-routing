@@ -81,7 +81,7 @@ test('shows the error with a retry when the fixture cannot load', async () => {
   render(<HeatmapHarness />);
   session.start?.({});
   expect(await screen.findByRole('alert')).toHaveTextContent(
-    'Could not show the heatmap: fixture /missing.json is not JSON (text/html)',
+    'Heatmap unavailable. Could not show it: fixture /missing.json is not JSON (text/html)',
   );
   expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
   expect(screen.getByRole('slider', { name: 'Forecast hour' })).toBeDisabled();
@@ -96,7 +96,7 @@ test('a basemap that fails says so in its own words, and the alert is the only m
     );
   });
   expect(screen.getByRole('alert')).toHaveTextContent(
-    /^The basemap did not load \(HTTP 500 from tiles\.openfreemap\.org\)\. Check the connection, then retry\.Retry$/,
+    /^Basemap unavailable\. The basemap did not load \(HTTP 500 from tiles\.openfreemap\.org\)\. Check the connection, then retry\.Retry$/,
   );
   expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
   expect(screen.queryByText(/Point at the corridor/)).not.toBeInTheDocument();
@@ -109,7 +109,7 @@ test('an unknown fixture name fails at once, without starting the map or offerin
   const { HeatmapHarness: Page } = await import('./HeatmapHarness');
   render(<Page />);
   expect(screen.getByRole('alert')).toHaveTextContent(
-    'There is no fixture named “nope”. Choose one from the list.',
+    'Unknown fixture. There is no fixture named “nope”. Choose one from the list.',
   );
   expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
   expect(session.starts).toHaveLength(0);

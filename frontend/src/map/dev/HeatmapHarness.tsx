@@ -49,7 +49,7 @@ export function HeatmapHarness() {
       ? { kind: 'loading' }
       : {
           kind: 'error',
-          message: `There is no fixture named “${fixtureName}”. Choose one from the list.`,
+          message: `Unknown fixture. There is no fixture named “${fixtureName}”. Choose one from the list.`,
           retry: false, // reloading would ask for the same name
         },
   );
@@ -69,10 +69,11 @@ export function HeatmapHarness() {
     sessionRef.current = session;
     const fail = (error: unknown) => {
       if (error instanceof DOMException && error.name === 'AbortError') return; // unmounted
+      // Each failure starts with a short lead, so the alert reads apart from the loading toast.
       const message =
         error instanceof BasemapError
-          ? error.message
-          : `Could not show the heatmap: ${error instanceof Error ? error.message : String(error)}`;
+          ? `Basemap unavailable. ${error.message}`
+          : `Heatmap unavailable. Could not show it: ${error instanceof Error ? error.message : String(error)}`;
       setStatus({ kind: 'error', message, retry: true });
     };
     session

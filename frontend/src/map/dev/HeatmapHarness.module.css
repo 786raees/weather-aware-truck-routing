@@ -58,6 +58,13 @@
   z-index: var(--z-overlay);
 }
 
+/* A failure reads apart from the loading toast by an edge and weight, not a risk colour:
+   risk stays the only saturated colour on screen. */
+.status[role='alert'] {
+  border-inline-start: var(--space-1) solid var(--color-text);
+  font-weight: 600;
+}
+
 /* An indeterminate bar under the loading message, on its own line. Under reduced motion a
    still bar would say nothing, so it is not drawn. */
 .progress {

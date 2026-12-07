@@ -707,7 +707,7 @@ test.describe('heatmap harness', () => {
     const started = Date.now();
     await page.goto(`${HARNESS_URL}?fixture=nope`);
     await expect(page.getByRole('alert')).toHaveText(
-      'There is no fixture named “nope”. Choose one from the list.',
+      'Unknown fixture. There is no fixture named “nope”. Choose one from the list.',
     );
     expect(Date.now() - started).toBeLessThan(3_000); // not after the map has loaded
     await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0);
@@ -715,6 +715,25 @@ test.describe('heatmap harness', () => {
     await expect(page.getByLabel('Fixture').locator('option:checked')).toHaveText(
       'Choose a fixture',
     );
+  });
+
+  test('an alert reads apart from the loading toast by its edge and weight, in no risk colour', async ({
+    page,
+  }) => {
+    // The attribute, not getByRole: the panel's outputs have the status role too.
+    const look = (role: 'status' | 'alert') =>
+      page.locator(`[role=${role}]`).evaluate((node) => {
+        const style = getComputedStyle(node);
+        return [style.borderInlineStartWidth, style.borderInlineStartColor, style.fontWeight];
+      });
+    await page.route('https://tiles.openfreemap.org/**', () => {}); // the map stays loading
+    await page.goto(`${HARNESS_URL}?fixture=reference`);
+    expect((await look('status'))[0]).toBe('0px');
+    expect((await look('status'))[2]).toBe('400');
+    await page.goto(`${HARNESS_URL}?fixture=nope`);
+    await expect(page.getByRole('alert')).toHaveText(/^Unknown fixture\. /);
+    const text = `rgb(${rgb(tokens.color.text).join(', ')})`;
+    expect(await look('alert')).toEqual([tokens.space[1], text, '600']);
   });
 
   test('the disabled Play, Variable and Show heatmap controls share one muted look', async ({
@@ -749,7 +768,7 @@ test.describe('heatmap harness', () => {
       await page.goto(`${HARNESS_URL}?fixture=reference`);
       const alert = page.getByRole('alert');
       await expect(alert).toContainText(
-        `The basemap did not load (${said} from tiles.openfreemap.org). Check the connection, then retry.`,
+        `Basemap unavailable. The basemap did not load (${said} from tiles.openfreemap.org). Check the connection, then retry.`,
       );
       await expect(page.getByText(/^Loading the map/)).toHaveCount(0);
 
