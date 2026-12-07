@@ -1,0 +1,84 @@
+import { Map as MapLibreMap, NavigationControl, setWorkerUrl } from 'maplibre-gl';
+// MapLibre looks for its worker next to its own module, which bundling moves; point it at
+// the self-contained worker file Vite emits as a hashed asset.
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
+import { blankStyle, muteBasemap, US_BOUNDS } from '../design/basemap';
+import { tokens } from '../design/tokens';
+
+setWorkerUrl(workerUrl);
+
+export interface MapControllerOptions {
+  readonly styleUrl: string;
+  /** Pixels of map covered by an overlay panel at the left edge. */
+  readonly insetLeft: number;
+  /** Called once the first style (the basemap, or the blank fallback) has rendered. */
+  readonly onReady: () => void;
+  /** Called when the basemap style cannot load; the map falls back to a blank style. */
+  readonly onBasemapUnavailable: () => void;
+}
+
+// Breathing room around the United States in the first view.
+const FIT_PADDING = Number.parseFloat(tokens.space[6]);
+const padding = (left: number) => ({ top: 0, right: 0, bottom: 0, left });
+
+/**
+ * Local stand-in for STORY-11's `MapController` (ARCHITECTURE 5.2): a plain class that owns
+ * the MapLibre map, held in a ref by `MapArea`. It throws when WebGL cannot start, which
+ * `MapArea` shows as the S11 notice. Replaced by the real controller when STORY-11 merges.
+ */
+export class MapController {
+  readonly map: MapLibreMap;
+  private styleLoaded = false;
+  private insetLeft: number;
+
+  constructor(container: HTMLElement, options: MapControllerOptions) {
+    this.map = new MapLibreMap({
+      container,
+      attributionControl: false, // credited in the panel footnote (PRD 4.3)
+      dragRotate: false,
+      pitchWithRotate: false,
+      touchPitch: false,
+      renderWorldCopies: false,
+      // Labels appear at once instead of fading in over many extra frames.
+      fadeDuration: 0,
+      locale: { 'Map.Title': 'Map. Arrow keys pan, plus and minus zoom.' },
+    });
+    // The camera centres on the part of the map an overlay panel leaves free.
+    this.insetLeft = options.insetLeft;
+    this.map.setPadding(padding(options.insetLeft));
+    this.map.fitBounds(US_BOUNDS, { padding: FIT_PADDING, duration: 0 });
+    // A dispatch map stays north-up: no rotation from touch or keyboard either.
+    this.map.touchZoomRotate.disableRotation();
+    this.map.keyboard.disableRotation();
+    this.map.addControl(new NavigationControl({ showCompass: false }), 'bottom-right');
+
+    this.map.on('style.load', () => {
+      this.styleLoaded = true;
+    });
+    this.map.once('load', options.onReady);
+    // With a listener attached MapLibre does not log errors itself. Only a failed style is
+    // reported: a single missing tile is not worth a notice.
+    this.map.on('error', () => {
+      if (this.styleLoaded) return;
+      this.styleLoaded = true;
+      options.onBasemapUnavailable();
+      this.map.setStyle(blankStyle(), { diff: false, transformStyle: undefined });
+    });
+    this.map.setStyle(options.styleUrl, { transformStyle: (_, next) => muteBasemap(next) });
+  }
+
+  /** Keeps the view centred in the free area when the overlay panel opens or closes. */
+  setInsetLeft(insetLeft: number): void {
+    if (insetLeft === this.insetLeft) return;
+    this.insetLeft = insetLeft;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.map.easeTo({
+      padding: padding(insetLeft),
+      duration: reduce ? 0 : Number.parseFloat(tokens.duration.base),
+    });
+  }
+
+  destroy(): void {
+    this.map.remove();
+  }
+}

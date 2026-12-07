@@ -1,0 +1,46 @@
+.area {
+  position: absolute;
+  inset: 0;
+  background: var(--map-land);
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+}
+
+/* MapLibre's own controls, restyled with the tokens: 44 px targets and the shared ring. */
+.area :global(.maplibregl-canvas:focus-visible) {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: calc(var(--focus-ring-width) * -1);
+}
+
+.area :global(.maplibregl-ctrl-group) {
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-raised);
+}
+
+.area :global(.maplibregl-ctrl-bottom-right .maplibregl-ctrl) {
+  margin: 0 var(--space-3) var(--space-3) 0;
+}
+
+.area :global(.maplibregl-ctrl-group button) {
+  width: var(--size-target);
+  height: var(--size-target);
+}
+
+.area :global(.maplibregl-ctrl-group button:focus-visible) {
+  box-shadow: none;
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: calc(var(--focus-ring-width) * -1);
+}
+
+.area :global(.maplibregl-ctrl-group button:not(:disabled):hover) {
+  background: var(--color-surface-muted);
+}
+
+.area :global(.maplibregl-ctrl-group button + button) {
+  border-top-color: var(--color-border);
+}

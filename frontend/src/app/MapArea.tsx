@@ -1,0 +1,64 @@
+import 'maplibre-gl/dist/maplibre-gl.css';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useAnnounce } from './announce';
+import { MapController } from './mapControllerStub';
+import { MapInsetContext } from './mapInset';
+import { BasemapNotice, MapLoading, NoWebGLNotice } from './MapNotices';
+import styles from './MapArea.module.css';
+
+const STYLE_URL =
+  import.meta.env.VITE_MAP_STYLE_URL || 'https://tiles.openfreemap.org/styles/positron';
+
+type Status = 'loading' | 'ready' | 'no-webgl';
+
+/** The lazily loaded map chunk: MapLibre, the muted basemap and the map-area notices. */
+export default function MapArea() {
+  const [status, setStatus] = useState<Status>('loading');
+  const [basemapUnavailable, setBasemapUnavailable] = useState(false);
+  const announce = useAnnounce();
+  const insetLeft = useContext(MapInsetContext);
+  const controllerRef = useRef<MapController>(null);
+  // Read when the map is created; later changes go through setInsetLeft below.
+  const initialInset = useRef(insetLeft);
+
+  useEffect(() => {
+    controllerRef.current?.setInsetLeft(insetLeft);
+  }, [insetLeft]);
+
+  // A ref callback with cleanup (React 19): the map lives exactly as long as its container.
+  const mountMap = useCallback(
+    (container: HTMLDivElement) => {
+      let controller: MapController;
+      try {
+        controller = new MapController(container, {
+          styleUrl: STYLE_URL,
+          insetLeft: initialInset.current,
+          onReady: () => setStatus('ready'),
+          onBasemapUnavailable: () => {
+            setBasemapUnavailable(true);
+            announce('Basemap unavailable. Routes and weather still draw on a plain map.');
+          },
+        });
+      } catch {
+        // WebGL2 was reported but MapLibre could not start it (blocklisted GPU, lost context).
+        setStatus('no-webgl');
+        return;
+      }
+      controllerRef.current = controller;
+      return () => {
+        controllerRef.current = null;
+        controller.destroy();
+      };
+    },
+    [announce],
+  );
+
+  return (
+    <div className={styles.area} data-status={status}>
+      <div ref={mountMap} className={styles.canvas} />
+      {status === 'loading' && <MapLoading />}
+      {status === 'no-webgl' && <NoWebGLNotice />}
+      {basemapUnavailable && <BasemapNotice />}
+    </div>
+  );
+}
