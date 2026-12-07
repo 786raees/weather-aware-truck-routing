@@ -48,21 +48,34 @@ It must already look like a commercial product.
    - **Binding:** `npm run lhci` run on a machine **with a GPU** passes Performance ≥ 90 and
      Accessibility ≥ 95. Outside CI the config asserts 0.90 and passes `--enable-gpu`.
      STORY-18 re-checks it against production.
-   - Recorded run, 2026-12-07 (UTC 00:50), Windows 11 laptop, Intel(R) Graphics (0x7DD1)
-     through ANGLE Direct3D11, Playwright Chromium 159.0.8154.6, Lighthouse benchmark index
-     810–922 (the CI runner's is 2092–2525):
+   - Recorded runs, 2026-12-07, Windows 11 laptop, Intel(R) Graphics (0x7DD1) through ANGLE
+     Direct3D11, Playwright Chromium 159.0.8154.6. The laptop was shared with other work:
+     Lighthouse benchmark index 648–922 (the CI runner's is 2092–2525).
 
-     | Run        | Performance | Accessibility | TBT    |
-     | ---------- | ----------- | ------------- | ------ |
-     | 1          | 0.69        | 1.00          | 960 ms |
-     | 2          | 0.68        | 1.00          | 997 ms |
-     | 3          | 0.69        | 1.00          | 891 ms |
-     | **Median** | **0.69**    | **1.00**      |        |
+     | `npm run lhci` (median of 3) | Performance | Accessibility | TBT    | LCP    |
+     | ---------------------------- | ----------- | ------------- | ------ | ------ |
+     | Before, b1c7b36, UTC 00:50   | 0.69        | 1.00          | 960 ms | 226 ms |
+     | After, run A, UTC 02:54      | 0.70        | 1.00          | 713 ms | 252 ms |
+     | After, run B, UTC 02:56      | 0.68        | 1.00          | 986 ms | 219 ms |
 
-     **Not met on this laptop.** It is CPU-bound, not GPU-bound: the shell's own JS also
-     shows 190–265 ms long tasks here, and an alternating A/B in the same session scored
-     0.69–0.74 with the GPU and 0.66–0.72 with SwiftShader. The desktop preset does not
-     scale for CPU speed, so the binding check needs a faster machine with a GPU.
+     **Not met on this laptop.** Every long task was attributed from traces (CPU samples
+     through sourcemaps, per-shader timing). Before, the blocking work after first paint
+     was MapLibre start-up, not the shell: the WebGL2 context (170–210 ms), style load
+     (60–210 ms), and one 460–600 ms frame compiling nine shader programs synchronously.
+     The shell itself only paints before FCP. Three changes cut what the app controls:
+     - the dashed `boundary_disputed` layer starts at zoom 5, so there is one shader fewer
+       at S1, which renders byte-identical without it;
+     - `validateStyle: false` removes about 40 ms;
+     - lines, label text and icons are revealed one frame apart, so the big frame becomes
+       tasks of 100–220 ms.
+
+     An alternating A/B (5 runs each) cut blocking time after first paint from 639 ms to
+     395 ms. Every remaining task over 50 ms is a single synchronous call inside MapLibre
+     or Chrome: context creation, style parse, one shader compile, or the browser's
+     compositor teardown. Lighthouse counts them all, so the median stays at 0.68–0.70
+     here. Two changes were tried and dropped as no gain: removing the WebGL2 probe, and
+     probing after first paint. The binding check still needs a faster machine with a GPU,
+     or STORY-18's production run.
 
 3. `tokens.a11y.test.ts` passes; the rule.md §9 grep
    `git grep -nE '#[0-9a-fA-F]{3,8}\b|rgba?\(' -- frontend/src ':!*tokens*'` returns nothing
