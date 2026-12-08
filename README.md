@@ -1003,17 +1003,19 @@ form; its state is one zustand store (`useTripForm`), and the search itself is S
 - **Places.** Two React Aria comboboxes over `GET /api/v1/places`. `usePlaces` waits 250 ms
   after the last keystroke, starts at 3 characters, shows at most 5 suggestions and parses
   every answer with Zod. A field is resolved only when a suggestion is chosen (↑/↓, Enter,
-  Esc); changing a character un-resolves it. The list shows "Searching…" and "No US places
-  match."; below 3 characters it shows no old suggestions, and a search the text has moved
-  past is aborted. If place search fails, "Place search is unavailable. Try again." appears
+  Esc); changing a character un-resolves it. The list opens only on suggestions or "No US
+  places match."; before that, a hint under the field says "Type 3 or more letters." or, while
+  the first search for a text runs, "Searching…" (an open list stays open and says it there).
+  Below 3 characters no old suggestions show, and a search the text has moved past is
+  aborted. If place search fails, "Place search is unavailable. Try again." appears
   under the field with a Retry, and the typed text stays; a retry that answers opens the
   list, even when nothing matched. Places under 1 mi apart (haversine with the
   backend's radius) are "the same place". Swap exchanges the two fields.
 - **Departure and time zones.** The date and time are a wall clock read in the **origin's
   IANA zone** (from `/places`), or the browser's zone before an origin is chosen. Editing a
   chosen origin keeps its zone; only emptying the field drops it. The field shows the
-  abbreviation in force on that date (CST or CDT), the zone's name and the day ("Central
-  Time, the origin's time zone · Today.").
+  abbreviation in force on that date (CST or CDT), then the day and the zone's name
+  ("Today · Central Time, the origin's time zone."), the day kept whole on its line.
   - Until the user sets the date or time, the departure is the default: now rounded up to
     the next 15 minutes **in the trip's zone**. It is recomputed on every zone change
     (choosing, swapping, emptying the origin, the example chip) and rolls forward with the
@@ -1023,27 +1025,51 @@ form; its state is one zustand store (`useTripForm`), and the search itself is S
     next date or time edit clears the note, and "Now" returns to the default.
   - The window is now − 15 min to now + 48 h. Its error names quarter hours inside it
     ("Departure must be between Dec 8, 7:45 AM and Dec 10, 7:45 AM CST (up to 48 h
-    ahead).") and is announced once, not each time the clock moves the times. `@internationalized/date`
-  resolves the wall clock: a time in the spring-forward gap is rejected ("This time does not
-  exist in Central Time on that date."), and a fall-back time takes its first occurrence
-  (01:30 on 2026-11-01 in Chicago is `-05:00`). The API gets one ISO 8601 instant with the
-  offset, e.g. `2026-12-08T08:00:00-07:00` for 08:00 in Denver.
+    ahead).") and is announced once, not each time the clock moves the times.
+  - `@internationalized/date` resolves the wall clock: a time in the spring-forward gap is
+    rejected ("This time does not exist in Central Time on that date."), and a fall-back
+    time takes its first occurrence (01:30 on 2026-11-01 in Chicago is `-05:00`). The API
+    gets one ISO 8601 instant with the offset, e.g. `2026-12-08T08:00:00-07:00` for 08:00
+    in Denver.
 - **Load and interval.** "Load weight (cargo)" takes whole pounds with or without commas,
   0–80,000, and opens the numeric keyboard on phones. The 10 / 25 / 50 mi interval is a radio
   group (arrow keys), 25 by default.
 - **Errors and submit.** Each error sits under its field, is linked with `aria-describedby`
   and is spoken through the `LiveRegion`. "Find routes" stays focusable while the trip is
   incomplete (`aria-disabled`) with the reason under it, in field order ("Choose an origin
-  from the list."); it stays in view at the bottom of the panel. Enter in any field submits a
-  valid form. A blocked submit is spoken assertively, marks every unfinished field (an
-  unchosen place too) and moves focus to the first. An empty load shows its error only after
-  a submit is tried.
+  from the list."); it stays in view at the bottom of the panel, and never covers the focused
+  control: the panel's scrollers keep `scroll-padding` for it, and a control focused under
+  it is scrolled clear (WCAG 2.4.11). Enter in any field submits a valid form. A blocked
+  submit is spoken assertively, marks every unfinished field (an unchosen place too) and
+  moves focus to the first, at the part at fault for the departure (its first empty segment,
+  or the time for a time that does not exist). An empty load shows its error only after a
+  submit is tried. Swap, Now and Retry are small chips with a full 44 px hit area over empty
+  space, never over a field.
 - **Performance.** The form selects only its error messages from the store and each field is
   memoised, so a keystroke re-renders only its own field, never the map (render-count tests
   guard both). The form is a lazy chunk (React Aria, the date library, Zod and place search,
-  120 KB gzip), mounted after first paint behind a placeholder of its height, with a Retry
-  if the download fails. The initial bundle is 90.8 KB gzip of the 250 KB budget.
-  `limits.json` is a typed import checked by a unit test, so Zod stays out of it.
+  120 KB gzip), with a Retry if the download fails; the initial bundle is 92.8 KB gzip of the
+  250 KB budget. `limits.json` is a typed import checked by a unit test, so Zod stays out of
+  it.
+  - Typing: the suggestions handed to the combobox are memoised, the departure is resolved
+    once per date, time, zone and minute (not per keystroke in another field), and while a
+    first search runs the list stays shut (a "Searching…" hint instead), so no popover mounts
+    and positions itself per key. Gates (production build, 1280×800, Event Timing, median of
+    3 interleaved runs): key handling p95 ≤ 16 ms at 1× and keydown-to-next-paint p75
+    ≤ 200 ms at 4× CPU; measured 12 ms and 64 ms.
+  - What is left per key is React Aria's, by CPU profile: `useComboBox` and
+    `useComboBoxState` (collection rebuild and filter), `useSelectableCollection`,
+    `useOverlayPosition`'s `updatePosition` while the list is open, and `mergeProps`. Our
+    components take under 2 % of it. A lighter combobox would be the next step.
+  - First load: the chunk is requested as `TripPanel` is evaluated, with the entry; the panel
+    shows a static skeleton of the form's exact size (no shimmer, CLS 0.0003); and the map,
+    with its WebGL2 check (about 150 ms creating a context), starts only once the form has
+    committed and the browser is idle (at most 1.5 s later). First paint to an interactive
+    form, cold: about 0.5 s at 1× and 1.6–1.9 s at 4× CPU on Fast 4G (was 0.5–0.65 s and
+    2.1–2.5 s). Mounting the form is most of that (about 0.4 s of CPU at 1×, 1 s at 4×:
+    React Aria, `@internationalized/date` and react-dom), so the 0.3 s and 1.5 s targets are
+    not met. A `modulepreload` for the chunk was measured and dropped: it starts the download
+    0.6 s earlier, but the form commits no sooner.
 
 ## Decisions
 
