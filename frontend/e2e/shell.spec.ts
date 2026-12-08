@@ -447,3 +447,41 @@ test.describe('the loading cover when tiles hang', () => {
     await expect(page.locator('[data-region="map"]')).not.toHaveAttribute('aria-busy');
   });
 });
+
+test.describe('the basemap banner beside the tablet panel', () => {
+  test.use({ basemapStatus: 500 });
+
+  for (const width of [768, 799]) {
+    test(`at ${width} px it starts clear of the panel toggle, open or closed`, async ({
+      page,
+      consoleWatch,
+    }, testInfo) => {
+      consoleWatch.allow(/Failed to load resource: the server responded with a status of 500/);
+      await page.setViewportSize({ width, height: 1024 });
+      await page.goto('/');
+      const box = page
+        .getByText('Basemap unavailable', { exact: true })
+        .locator('xpath=ancestor::div[contains(@class, "box")][1]');
+      const toggle = page.getByRole('button', { name: 'Trip panel' });
+      for (const open of [true, false]) {
+        await expect(toggle).toHaveAttribute('aria-expanded', String(open));
+        await expect(box).toBeVisible();
+        await page.waitForTimeout(400); // the panel's slide (duration.base) has settled
+        const [t, b] = await Promise.all([toggle.boundingBox(), box.boundingBox()]);
+        if (!t || !b) throw new Error('no toggle or banner');
+        const overlapsVertically = b.y < t.y + t.height && t.y < b.y + b.height;
+        if (overlapsVertically) {
+          expect(b.x, `${open ? 'open' : 'closed'}: banner vs toggle`).toBeGreaterThanOrEqual(
+            t.x + t.width + 8,
+          );
+        }
+        if (open) {
+          const path = testInfo.outputPath(`banner-${width}.png`);
+          await page.screenshot({ path, clip: { x: 300, y: 0, width: width - 300, height: 200 } });
+          await testInfo.attach(`banner-${width}`, { path, contentType: 'image/png' });
+          await toggle.click();
+        }
+      }
+    });
+  }
+});

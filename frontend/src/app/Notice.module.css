@@ -20,6 +20,12 @@
   pointer-events: none;
 }
 
+/* The tablet panel's toggle tab sticks out a target's width past the panel, level with the
+   banner's top: start the banner past it, a space-3 gap clear. */
+[data-layout='tablet'] .banner {
+  left: calc(var(--map-inset-left, 0%) + var(--space-3) + var(--size-target));
+}
+
 .box {
   display: flex;
   gap: var(--space-3);
