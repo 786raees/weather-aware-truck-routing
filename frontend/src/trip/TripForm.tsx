@@ -65,9 +65,15 @@ export function TripForm({ onSubmit }: TripFormProps) {
     }
   };
 
-  // A blocked submit moves focus to the first field in error, once the errors are shown.
+  // A blocked submit moves focus to the first field in error, once the errors are shown: in a
+  // date or time, to its first empty segment if it has one.
   useEffect(() => {
-    if (blocked > 0) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    if (blocked === 0) return;
+    const first = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    const empty = first
+      ?.closest('[data-field-control]')
+      ?.querySelector<HTMLElement>('[role="spinbutton"][data-placeholder]');
+    (empty ?? first)?.focus();
   }, [blocked]);
 
   // The panel scrollers keep room for the sticky Find routes bar (scroll-padding), but a

@@ -645,6 +645,20 @@ describe('example trip and submit', () => {
     expect(destination()).toHaveFocus();
   });
 
+  test('S2: a blocked submit with only the departure wrong focuses the part at fault', async () => {
+    const { user } = await setup();
+    await user.click(screen.getByRole('button', { name: /Try Dallas, TX/ }));
+    act(() => useTripForm.getState().setTime(null)); // the time is cleared
+    await user.click(submit());
+    expect(screen.getByRole('spinbutton', { name: /hour/i })).toHaveFocus();
+    expect(screen.getByRole('spinbutton', { name: /month/i })).not.toHaveAttribute('aria-invalid');
+
+    act(() => useTripForm.getState().setTime(new Time(8, 0)));
+    act(() => useTripForm.getState().setDate(null)); // now the date is
+    await user.click(submit());
+    expect(screen.getByRole('spinbutton', { name: /month/i })).toHaveFocus();
+  });
+
   test('S2: the disabled reason follows field order', async () => {
     const { user } = await setup();
     expect(submit()).toHaveAttribute('aria-disabled', 'true');

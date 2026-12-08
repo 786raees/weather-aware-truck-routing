@@ -71,7 +71,9 @@ export const DepartureField = memo(function DepartureField({
           value={departure.date}
           onChange={setDate}
           shouldForceLeadingZeros
-          isInvalid={error !== null}
+          // Each field is marked for its own problems, so a blocked submit focuses the one at
+          // fault; a departure out of the window is both.
+          isInvalid={problem === 'date' || problem === 'window'}
           aria-describedby={describedBy}
         >
           <Label className={styles.label} elementType="label">
@@ -86,7 +88,7 @@ export const DepartureField = memo(function DepartureField({
           value={departure.time}
           onChange={setTime}
           shouldForceLeadingZeros
-          isInvalid={error !== null}
+          isInvalid={problem === 'time' || problem === 'gap' || problem === 'window'}
           aria-describedby={describedBy}
         >
           <div className={styles.labelRow}>
