@@ -1,3 +1,4 @@
+import optimizeLocales from '@react-aria/optimize-locales-plugin';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 import { harnessRedirectPlugin } from './scripts/harness-redirect.ts';
@@ -7,6 +8,8 @@ import { tokensPlugin } from './scripts/tokens-plugin.ts';
 export default defineConfig(({ command, mode, isPreview }) => ({
   plugins: [
     react(),
+    // The app is English (US) only: React Aria's strings for its 33 other locales are dropped.
+    optimizeLocales.vite({ locales: ['en-US'] }),
     tokensPlugin(),
     mapPrefetchPlugin(),
     // The harness page exists in dev and in harness builds; production previews have none.
