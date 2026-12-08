@@ -985,8 +985,10 @@ breakpoints and set as `data-layout`, so the CSS has no pixel media queries.
 
 DOM order is the tab order: skip link → panel → map → timeline. The panel holds the
 `banner`, `main` and `contentinfo` landmarks; the map and timeline are labelled regions.
-One `LiveRegion` (polite and assertive) announces changes. Without WebGL2 the map chunk is
-never downloaded and the map area explains why (S11); a failed map download shows a retry.
+One `LiveRegion` (polite and assertive) announces changes. Without WebGL2 the map never runs
+and the map area explains why (S11); its files may already be prefetched (see "Trip form",
+Performance), since checking for WebGL2 is a long task left to when the map starts. A failed
+map download shows a retry.
 
 **Map chunk.** The map area is loaded with `React.lazy`, and MapLibre is fetched beside it
 (`loadMapLibre`), so both stay out of the 250 KB initial budget (78.0 KB gzip). One
@@ -1002,12 +1004,16 @@ form; its state is one zustand store (`useTripForm`), and the search itself is S
 
 - **Places.** Two React Aria comboboxes over `GET /api/v1/places`. `usePlaces` waits 250 ms
   after the last keystroke, starts at 3 characters, shows at most 5 suggestions and parses
-  every answer with Zod. A field is resolved only when a suggestion is chosen (↑/↓, Enter,
-  Esc); changing a character un-resolves it. The list opens only on suggestions or "No US
+  every answer with Zod (`zod/mini`), a place's time zone included: one the browser cannot
+  format is rejected like any malformed answer. A field is resolved only when a suggestion is
+  chosen (↑/↓, Enter, Esc; ↓ on a shut list opens it on the first option); changing a
+  character un-resolves it. The list opens only on suggestions or "No US
   places match."; before that, a hint under the field says "Type 3 or more letters." or, while
   the first search for a text runs, "Searching…" (an open list stays open and says it there).
   Below 3 characters no old suggestions show, and a search the text has moved past is
-  aborted. If place search fails, "Place search is unavailable. Try again." appears
+  aborted. While a search runs, the last answer stays only if the new text extends the old
+  one ("dall" → "dalla"); a replaced text ("denver" → "austin") shows "Searching…", with no
+  old option to see or pick. If place search fails, "Place search is unavailable. Try again." appears
   under the field with a Retry, and the typed text stays; a retry that answers opens the
   list, even when nothing matched. Places under 1 mi apart (haversine with the
   backend's radius) are "the same place". Swap exchanges the two fields.
@@ -1047,10 +1053,11 @@ form; its state is one zustand store (`useTripForm`), and the search itself is S
   space, never over a field.
 - **Performance.** The form selects only its error messages from the store and each field is
   memoised, so a keystroke re-renders only its own field, never the map (render-count tests
-  guard both). The form is a lazy chunk (React Aria, the date library, Zod and place search,
-  120 KB gzip), with a Retry if the download fails; the initial bundle is 92.8 KB gzip of the
-  250 KB budget. `limits.json` is a typed import checked by a unit test, so Zod stays out of
-  it.
+  guard both). The form is a lazy chunk (React Aria, the date library, `zod/mini` and place
+  search, 84.7 KB gzip; React Aria's strings are kept for en-US only by
+  `@react-aria/optimize-locales-plugin`), with a Retry if the download fails; the initial
+  bundle is 93.7 KB gzip of the 250 KB budget. `limits.json` is a typed import checked by a
+  unit test, so Zod stays out of it.
   - Typing: the suggestions handed to the combobox are memoised, the departure is resolved
     once per date, time, zone and minute (not per keystroke in another field), and while a
     first search runs the list stays shut (a "Searching…" hint instead), so no popover mounts
@@ -1061,15 +1068,23 @@ form; its state is one zustand store (`useTripForm`), and the search itself is S
     `useComboBoxState` (collection rebuild and filter), `useSelectableCollection`,
     `useOverlayPosition`'s `updatePosition` while the list is open, and `mergeProps`. Our
     components take under 2 % of it. A lighter combobox would be the next step.
-  - First load: the chunk is requested as `TripPanel` is evaluated, with the entry; the panel
-    shows a static skeleton of the form's exact size (no shimmer, CLS 0.0003); and the map,
-    with its WebGL2 check (about 150 ms creating a context), starts only once the form has
-    committed and the browser is idle (at most 1.5 s later). First paint to an interactive
-    form, cold: about 0.5 s at 1× and 1.6–1.9 s at 4× CPU on Fast 4G (was 0.5–0.65 s and
-    2.1–2.5 s). Mounting the form is most of that (about 0.4 s of CPU at 1×, 1 s at 4×:
-    React Aria, `@internationalized/date` and react-dom), so the 0.3 s and 1.5 s targets are
-    not met. A `modulepreload` for the chunk was measured and dropped: it starts the download
-    0.6 s earlier, but the form commits no sooner.
+  - First load: the chunk is requested as `TripPanel` is evaluated, with the entry, and the
+    panel shows a static skeleton of the form's exact size (no shimmer, CLS 0.0003). First
+    paint to a usable form, cold, median of 3 interleaved runs at 1280 and 360 px: 425–450 ms
+    at 1× and 1.83–2.0 s at 4× CPU on Fast 4G (gates 500 ms and 2.0 s; single 4× runs spread
+    1.6–2.2 s). Mounting the form is most of it (React Aria, `@internationalized/date` and
+    react-dom). A `modulepreload` for the chunk was measured and dropped: it starts the
+    download earlier, but the form commits no sooner.
+  - The map starts in the task after the form commits, with its WebGL2 check (a context
+    creation, up to about 0.2 s). Meanwhile the network is free: once the form's chunk has
+    arrived, `warmMap` (`src/app/warmMap.ts`) prefetches MapLibre and the map chunks (links the
+    build puts in a `<template>`, `scripts/prefetch-map.ts`), and the basemap style, TileJSON,
+    sprites, the labels' Latin glyphs and the first view's tiles (the US fit computed as
+    MapLibre does it, checked against its requests at 360, 1280 and 1920 px; left to the map
+    on a tablet, where the panel sets the view). Map shown, branch minus main, fresh browser
+    profile: −200 to −320 ms at 1× and +450 to +460 ms at 4× on Fast 4G (gates +300 ms and
+    +1.0 s; it was +0.67 s and +2.97 s). With the HTTP cache disabled, which no visitor has,
+    nothing prefetched is reused and 4× stays at +1.5 to +1.9 s.
 
 ## Decisions
 
