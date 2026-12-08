@@ -104,8 +104,8 @@ export async function warmDashedLines(map: MapLibreMap): Promise<void> {
   if (map.getSource(WARM_UP_ID)) map.removeSource(WARM_UP_ID);
 }
 
-/** The contiguous United States, `[west, south, east, north]`: the S1 view (PRD 4.1). */
-export const US_BOUNDS: [number, number, number, number] = [-124.8, 24.4, -66.9, 49.4];
+// In a module of its own, so the entry can warm the first view without loading the map.
+export { US_BOUNDS } from './usBounds';
 
 const colour = tokens.map;
 const STRONG_PLACES = /^label_(city|state|country|town)/;

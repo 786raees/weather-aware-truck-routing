@@ -1,12 +1,14 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 import { harnessRedirectPlugin } from './scripts/harness-redirect.ts';
+import { mapPrefetchPlugin } from './scripts/prefetch-map.ts';
 import { tokensPlugin } from './scripts/tokens-plugin.ts';
 
 export default defineConfig(({ command, mode, isPreview }) => ({
   plugins: [
     react(),
     tokensPlugin(),
+    mapPrefetchPlugin(),
     // The harness page exists in dev and in harness builds; production previews have none.
     ...((command === 'serve' && !isPreview) || mode === 'harness' ? [harnessRedirectPlugin()] : []),
   ],

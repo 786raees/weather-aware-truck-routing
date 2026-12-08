@@ -20,10 +20,10 @@ import { HeatmapDecoder } from './heatmap/decoder';
 import { HeatmapLayer } from './heatmap/HeatmapLayer';
 import type { DecodedHeatmap, HeatmapInput } from './heatmap/types';
 import { loadMapLibre } from './loadMapLibre';
+import { MAP_STYLE_URL } from './styleUrl';
 
-/** OpenFreeMap positron unless `VITE_MAP_STYLE_URL` names another style (risk R4). */
-export const MAP_STYLE_URL =
-  import.meta.env.VITE_MAP_STYLE_URL || 'https://tiles.openfreemap.org/styles/positron';
+// In a module of its own, so the entry can warm the style without loading the map.
+export { MAP_STYLE_URL };
 
 /** MapLibre's own credit, which a custom attribution would otherwise replace. */
 const MAPLIBRE_CREDIT = '<a href="https://maplibre.org/" target="_blank">MapLibre</a>';

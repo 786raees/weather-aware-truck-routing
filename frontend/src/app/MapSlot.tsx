@@ -28,40 +28,32 @@ class MapErrorBoundary extends Component<BoundaryProps, { failed: boolean }> {
 
 const loadMapArea = () => mapChunk.load();
 
-/** Runs `run` when the main thread is idle, within 1.5 s; Safari has no requestIdleCallback. */
-function whenIdle(run: () => void): () => void {
-  if ('requestIdleCallback' in window) {
-    const id = requestIdleCallback(run, { timeout: 1500 });
-    return () => cancelIdleCallback(id);
-  }
-  const id = setTimeout(run, 0);
-  return () => clearTimeout(id);
-}
-
 interface MapSlotProps {
   readonly webgl?: () => boolean;
-  /** The map starts once this settles and the main thread is idle (by default, the form). */
+  /** The map starts in the task after this settles (by default, the form's commit). */
   readonly after?: Promise<void>;
 }
 
 /**
  * The map region's content: the lazy map chunk (kept out of the initial bundle, rule.md
- * section 10), or the S11 notice when the browser has no WebGL2. The chunk is requested only
- * after the trip form has mounted, so the form is usable first.
+ * section 10), or the S11 notice when the browser has no WebGL2. The map runs only after the
+ * trip form has mounted, so the form is usable first; its files are prefetched from first paint
+ * (scripts/prefetch-map.ts), so it does not wait on the network as well.
  */
 export function MapSlot({ webgl = hasWebGL2, after = formReady }: MapSlotProps) {
   // Creating a WebGL context to check for it takes a long task on some machines, so it is
   // done when the map starts, not during the first render.
   const [start, setStart] = useState<'waiting' | 'map' | 'no-webgl'>('waiting');
   useEffect(() => {
-    let cancel = () => {};
+    let timer: ReturnType<typeof setTimeout> | undefined;
     let live = true;
     void after.then(() => {
-      if (live) cancel = whenIdle(() => setStart(webgl() ? 'map' : 'no-webgl'));
+      // A task of its own, so the form's commit paints before the map's work starts.
+      if (live) timer = setTimeout(() => setStart(webgl() ? 'map' : 'no-webgl'), 0);
     });
     return () => {
       live = false;
-      cancel();
+      clearTimeout(timer);
     };
   }, [after, webgl]);
   // A rejected lazy() import is cached, so each retry needs a new lazy component.
