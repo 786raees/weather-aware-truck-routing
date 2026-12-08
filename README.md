@@ -975,7 +975,7 @@ One `LiveRegion` (polite and assertive) announces changes. Without WebGL2 the ma
 never downloaded and the map area explains why (S11); a failed map download shows a retry.
 
 **Map chunk.** The map area is loaded with `React.lazy`, and MapLibre is fetched beside it
-(`loadMapLibre`), so both stay out of the 250 KB initial budget (77.6 KB gzip). One
+(`loadMapLibre`), so both stay out of the 250 KB initial budget (78.0 KB gzip). One
 `MapController` (`src/map/MapController.ts`, from STORY-11) owns the map: `open` builds the
 shell's map (muted basemap, loading cover, fallback, panel inset), `create` the dev
 harness's. The shell credits the basemap in the panel footnote, so its map has no
