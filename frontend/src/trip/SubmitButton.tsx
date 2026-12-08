@@ -22,12 +22,15 @@ export const SubmitButton = memo(function SubmitButton({
       >
         Find routes
       </button>
-      {reason && (
-        <p id={reasonId} className={styles.reason}>
-          <Info className={styles.messageIcon} />
-          <span>{reason}</span>
-        </p>
-      )}
+      {/* Kept when empty: its line stays, so the bar does not shrink under the field being typed in. */}
+      <p id={reasonId} className={styles.reason}>
+        {reason && (
+          <>
+            <Info className={styles.messageIcon} />
+            <span>{reason}</span>
+          </>
+        )}
+      </p>
     </div>
   );
 });

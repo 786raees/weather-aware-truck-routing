@@ -64,6 +64,12 @@ for (const viewport of [
     await openApp(page);
     await origin(page).fill('dall');
     await expect(page.getByRole('option', { name: 'Dallas, TX' })).toBeVisible();
+    // The list's edges are the field's border edges (DD r3 #3).
+    const list = page.locator('[data-trigger="ComboBox"]');
+    const field = page.locator('[data-field-control]').filter({ has: origin(page) });
+    const [listBox, fieldBox] = [await list.boundingBox(), await field.boundingBox()];
+    expect(listBox?.x).toBeCloseTo(fieldBox?.x ?? Number.NaN, 1);
+    expect(listBox?.width).toBeCloseTo(fieldBox?.width ?? Number.NaN, 1);
     // While its list is open, React Aria hides the page outside the combobox from screen
     // readers (aria-hidden), so they stay in the field and its list. axe then reports three
     // consequences, none a WCAG failure: the page's controls are still focusable under
@@ -71,12 +77,12 @@ for (const viewport of [
     // and the list, portalled to <body>, is outside a landmark (region, best practice). Tab
     // closes the list and un-hides the page before focus moves, so no one reaches a hidden
     // control (checked below). Everything else must be clean.
-    const list = await page.getByRole('listbox').getAttribute('id');
+    const listId = await page.getByRole('listbox').getAttribute('id');
     const violations = await axeViolations(page);
     const expected = new Set(['aria-hidden-focus', 'page-has-heading-one', 'region']);
     expect(violations.filter(({ id }) => !expected.has(id))).toEqual([]);
-    expect(violations.find(({ id }) => id === 'region')?.targets ?? [`#${list}`]).toEqual([
-      `#${list}`,
+    expect(violations.find(({ id }) => id === 'region')?.targets ?? [`#${listId}`]).toEqual([
+      `#${listId}`,
     ]);
 
     await page.keyboard.press('Tab');
@@ -121,6 +127,26 @@ test('a replaced place text never offers the old suggestions, and Enter cannot p
   release();
   await expect(page.getByRole('option', { name: /^Chicago, IL/ })).toBeVisible();
   expect(await page.getByRole('option', { name: /Denver/ }).count()).toBe(0);
+});
+
+test('↓ after Esc reopens the list on its first option, so Enter picks it', async ({ page }) => {
+  await stubPlaces(page);
+  await openApp(page);
+  await origin(page).click();
+  await page.keyboard.type('denver');
+  await expect(page.getByRole('option', { name: /^Denver, CO/ })).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown'); // a highlight before Esc, as in QA's probe
+  await page.keyboard.press('Escape');
+  await expect(origin(page)).toHaveAttribute('aria-expanded', 'false');
+  await page.keyboard.press('ArrowDown');
+  const first = page.getByRole('option').first();
+  await expect(origin(page)).toHaveAttribute(
+    'aria-activedescendant',
+    (await first.getAttribute('id')) ?? '',
+  );
+  await page.keyboard.press('Enter');
+  await expect(origin(page)).toHaveValue(/^Denver, CO/);
 });
 
 test('AC 13: every input has a visible <label>', async ({ page }) => {
@@ -282,6 +308,22 @@ test('mobile: 44 px targets and a numeric keyboard for the weight', async ({
     expect(area.width, await action.innerText()).toBeGreaterThanOrEqual(44);
     expect(area.height, await action.innerText()).toBeGreaterThanOrEqual(44);
   }
+});
+
+test('the Find routes bar keeps its height as the last reason goes (QA r3 #4)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await stubPlaces(page);
+  await openApp(page);
+  await page.getByRole('button', { name: /Try Dallas, TX/ }).click();
+  await load(page).fill('');
+  const bar = page.locator('[data-submit-bar]');
+  await expect(bar).toContainText('Enter the load weight.');
+  const before = (await bar.boundingBox())?.height;
+  await load(page).pressSequentially('42000');
+  await expect(bar).not.toContainText('Enter the load weight.');
+  expect((await bar.boundingBox())?.height).toBe(before);
 });
 
 /** How far the focused control reaches under the Find routes bar, in px (0: clear of it). */

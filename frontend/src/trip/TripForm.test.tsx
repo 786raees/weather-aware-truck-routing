@@ -120,12 +120,18 @@ describe('place comboboxes', () => {
     expect(input).toHaveAttribute('aria-expanded', 'false');
     expect(useTripForm.getState().origin.place?.timezone).toBe('America/Chicago');
 
-    await user.type(destination(), 'denv');
+    await user.type(destination(), 'denver');
     await screen.findByRole('listbox');
     expect(destination()).toHaveAttribute('aria-expanded', 'true');
+    await user.keyboard('{ArrowDown}{ArrowDown}'); // a highlight before Esc
     await user.keyboard('{Escape}');
     expect(destination()).toHaveAttribute('aria-expanded', 'false');
-    expect(destination()).toHaveValue('denv'); // closing keeps the typed text
+    expect(destination()).toHaveValue('denver'); // closing keeps the typed text
+    // ↓ reopens it on the first option, so Enter at once picks it (APG combobox pattern).
+    await user.keyboard('{ArrowDown}');
+    expect(destination()).toHaveAttribute('aria-expanded', 'true');
+    const first = (await screen.findAllByRole('option'))[0];
+    expect(destination()).toHaveAttribute('aria-activedescendant', first?.id);
   });
 
   test('suggestions show the name with the region as secondary text', async () => {

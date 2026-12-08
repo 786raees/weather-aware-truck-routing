@@ -75,6 +75,14 @@ function OpenOnAnswer({
     if (retried) onRetryAnswered();
     if (open) state.open();
   }, [searching, answered, retried, state, onRetryAnswered]);
+  // ↓ on a shut list opens it on the first option (APG combobox), also after Esc, when React
+  // Aria opens it with nothing highlighted.
+  const first =
+    state?.isOpen && state.focusStrategy === 'first' ? state.collection.getFirstKey() : null;
+  const highlighted = state?.selectionManager.focusedKey ?? null;
+  useEffect(() => {
+    if (first != null && highlighted == null) state?.selectionManager.setFocusedKey(first);
+  }, [first, highlighted, state]);
   return null;
 }
 

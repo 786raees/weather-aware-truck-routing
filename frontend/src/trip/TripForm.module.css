@@ -135,8 +135,11 @@
 
 /* ---- Suggestions ---------------------------------------------------------------------- */
 
+/* The list's trigger is the input inside the control's border: widen it by that border on each
+   side, so the list's edges are the control's and no field border shows beside it. */
 .popover {
-  width: var(--trigger-width);
+  width: calc(var(--trigger-width) + var(--border-width-hairline) * 2);
+  margin-inline-start: calc(var(--border-width-hairline) * -1);
   max-height: var(--size-suggestion-list);
   overflow-y: auto;
   border: var(--border-width-hairline) solid var(--color-border);
@@ -213,6 +216,7 @@
   color: var(--color-text-muted);
   font-size: var(--font-size-xs);
   line-height: var(--line-height-base);
+  text-wrap: pretty;
 }
 
 .empty {
@@ -361,6 +365,12 @@
 .note,
 .reason {
   color: var(--color-text-muted);
+  text-wrap: pretty;
+}
+
+/* Its line is kept while empty, so the bar does not shrink as the last reason goes. */
+.reason {
+  min-height: calc(var(--font-size-xs) * var(--line-height-base));
 }
 
 /* Icons sit on the first line of a wrapped message. */
