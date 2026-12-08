@@ -101,6 +101,8 @@ export const tokens = {
     // Reading width of a map notice: a blocking card, and the smaller corner banner.
     notice: '26rem',
     noticeBanner: '22rem',
+    // The suggestion list's height cap: five suggestions and the list's padding fit under it.
+    suggestionList: '18rem',
   },
   breakpoint: { tablet: 768, desktop: 1280 },
   // Numbers for what the map draws over the basemap (the heatmap field, its hatch and No

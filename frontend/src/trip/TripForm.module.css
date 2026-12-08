@@ -3,7 +3,6 @@
 .form {
   display: grid;
   gap: var(--space-5);
-  container-type: inline-size;
   margin-top: var(--space-6);
   padding-top: var(--space-6);
   border-top: var(--border-width-hairline) solid var(--color-border);
@@ -135,7 +134,7 @@
 
 .popover {
   width: var(--trigger-width);
-  max-height: 18rem;
+  max-height: var(--size-suggestion-list);
   overflow-y: auto;
   border: var(--border-width-hairline) solid var(--color-border);
   border-radius: var(--radius-md);
@@ -221,9 +220,11 @@
 
 /* ---- Departure ------------------------------------------------------------------------ */
 
+/* Date and time side by side in two equal columns: the panel is at most 400 px wide (its
+   form 320 to 360 px), where the time and its zone chip just fit. */
 .departureRow {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--space-3);
 }
 
@@ -270,8 +271,8 @@
 
 .zone {
   flex: none;
-  margin-left: var(--space-2);
-  padding: var(--space-1) var(--space-2);
+  margin-left: var(--space-1);
+  padding: var(--space-1);
   border-radius: var(--radius-sm);
   background: var(--color-surface-muted);
   color: var(--color-text-muted);
@@ -280,19 +281,6 @@
   letter-spacing: var(--letter-spacing-caps);
   line-height: 1;
   text-decoration: none;
-}
-
-/* Narrow forms (the 360 px sheet): two equal columns, and a tighter zone chip, so the time
-   and its zone fit without overflowing the field. */
-@container (max-width: 25rem) {
-  .departureRow {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-
-  .zone {
-    margin-left: var(--space-1);
-    padding-inline: var(--space-1);
-  }
 }
 
 /* ---- Segmented interval --------------------------------------------------------------- */
