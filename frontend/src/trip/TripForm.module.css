@@ -1,9 +1,12 @@
 /* The trip form. Every value is a token (rule.md section 9). */
 
+/* The bottom margin takes back the panel body's bottom padding, so at the end of the scroll
+   Find routes meets the panel's edge as it does while scrolling, instead of floating. */
 .form {
   display: grid;
   gap: var(--space-5);
   margin-top: var(--space-6);
+  margin-bottom: calc(var(--space-6) * -1);
   padding-top: var(--space-6);
   border-top: var(--border-width-hairline) solid var(--color-border);
 }
