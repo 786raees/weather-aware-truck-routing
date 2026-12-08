@@ -1,6 +1,6 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { LiveRegion } from './LiveRegion';
 import MapArea from './MapArea';
 import { MapInsetContext, NO_INSET } from './mapInset';
@@ -32,6 +32,10 @@ vi.mock('../map/MapController', () => ({
     },
   },
 }));
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 beforeEach(() => {
   controller.options = undefined;
@@ -96,27 +100,28 @@ test('a retry shows it is in flight, and a repeat failure says so', async () => 
     </section>,
   );
   await act(async () => undefined); // the controller opens
+  // Fake time from here, so the 600 ms hold is measured exactly; fireEvent, not userEvent,
+  // whose async clicks wait on timers.
+  vi.useFakeTimers();
   act(() => controller.options?.onReady());
   act(() => controller.options?.onBasemapUnavailable(false));
   const region = screen.getByText('Basemap unavailable').closest('section');
   const live = screen.getAllByRole('status').find((el) => el.getAttribute('aria-live'));
 
-  await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   const waiting = screen.getByRole('button', { name: 'Retrying…' });
   expect(live).toHaveTextContent('Retrying basemap.'); // polite: the press itself is heard
   expect(waiting).toHaveAttribute('aria-disabled', 'true');
   expect(region).toHaveAttribute('aria-busy', 'true');
-  await userEvent.click(waiting); // a second press while in flight does nothing
+  fireEvent.click(waiting); // a second press while in flight does nothing
   expect(controller.retryBasemap).toHaveBeenCalledOnce();
 
   // The retry fails at once; "Retrying…" still shows for RETRY_FEEDBACK_MS (600 ms).
-  vi.useFakeTimers({ now: Date.now() });
   act(() => controller.options?.onBasemapUnavailable(true));
-  act(() => vi.advanceTimersByTime(450));
+  act(() => vi.advanceTimersByTime(599));
   expect(screen.getByRole('button', { name: 'Retrying…' })).toBeInTheDocument();
   expect(region).toHaveAttribute('aria-busy', 'true');
-  act(() => vi.advanceTimersByTime(150));
-  vi.useRealTimers();
+  act(() => vi.advanceTimersByTime(1));
   expect(
     screen.getByText('Still unavailable. Routes and weather still draw on a plain map.'),
   ).toBeInTheDocument();
