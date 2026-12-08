@@ -7,6 +7,9 @@ import styles from './MapArea.module.css';
 
 type Status = 'loading' | 'ready' | 'no-webgl';
 
+/** "Retrying…" shows at least this long, so a fast failure still reads as a retry. */
+const RETRY_FEEDBACK_MS = 600;
+
 /** The lazily loaded map chunk: MapLibre, the muted basemap and the map-area notices. */
 export default function MapArea() {
   const [status, setStatus] = useState<Status>('loading');
@@ -16,6 +19,9 @@ export default function MapArea() {
   const inset = useContext(MapInsetContext);
   const controllerRef = useRef<MapController>(null);
   const bannerRef = useRef<HTMLDivElement>(null);
+  // When the last retry started, and the failure report held back until it has shown.
+  const retryStarted = useRef(0);
+  const heldFailure = useRef<ReturnType<typeof setTimeout>>(undefined);
   // Read when the map is created; later changes go through setInset below.
   const insetRef = useRef(inset);
 
@@ -35,12 +41,18 @@ export default function MapArea() {
         inset: insetRef.current,
         onReady: () => setStatus('ready'),
         onBasemapUnavailable: (again) => {
-          setBasemap({ retrying: false, again });
-          announce(
-            again
-              ? 'Basemap still unavailable.'
-              : 'Basemap unavailable. Routes and weather still draw on a plain map.',
-          );
+          const report = () => {
+            setBasemap({ retrying: false, again });
+            announce(
+              again
+                ? 'Basemap still unavailable.'
+                : 'Basemap unavailable. Routes and weather still draw on a plain map.',
+            );
+          };
+          // A retry that fails at once would flash "Retrying…" for a frame: hold it first.
+          const wait = retryStarted.current + RETRY_FEEDBACK_MS - Date.now();
+          if (again && wait > 0) heldFailure.current = setTimeout(report, wait);
+          else report();
         },
         onBasemapRestored: () => {
           // The banner is about to unmount: focus inside it would fall back to <body>.
@@ -67,6 +79,7 @@ export default function MapArea() {
       );
       return () => {
         removed = true;
+        clearTimeout(heldFailure.current);
         controllerRef.current = null;
         controller?.destroy();
       };
@@ -85,6 +98,7 @@ export default function MapArea() {
           retrying={basemap.retrying}
           again={basemap.again}
           onRetry={() => {
+            retryStarted.current = Date.now();
             setBasemap({ ...basemap, retrying: true });
             controllerRef.current?.retryBasemap();
           }}

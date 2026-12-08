@@ -108,7 +108,14 @@ test('a retry shows it is in flight, and a repeat failure says so', async () => 
   await userEvent.click(waiting); // a second press while in flight does nothing
   expect(controller.retryBasemap).toHaveBeenCalledOnce();
 
+  // The retry fails at once; "Retrying…" still shows for RETRY_FEEDBACK_MS (600 ms).
+  vi.useFakeTimers({ now: Date.now() });
   act(() => controller.options?.onBasemapUnavailable(true));
+  act(() => vi.advanceTimersByTime(450));
+  expect(screen.getByRole('button', { name: 'Retrying…' })).toBeInTheDocument();
+  expect(region).toHaveAttribute('aria-busy', 'true');
+  act(() => vi.advanceTimersByTime(150));
+  vi.useRealTimers();
   expect(
     screen.getByText('Still unavailable. Routes and weather still draw on a plain map.'),
   ).toBeInTheDocument();
