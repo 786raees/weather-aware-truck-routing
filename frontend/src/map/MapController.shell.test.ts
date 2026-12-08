@@ -210,9 +210,13 @@ describe('setInset (QA r3 #3)', () => {
   const padding = (call: unknown[] | undefined) =>
     (call?.[1] as { padding: Record<string, number> } | undefined)?.padding;
 
+  const width = (map: FakeMap, px: number) =>
+    Object.defineProperty(map.container, 'clientWidth', { value: px, configurable: true });
+
   test('refits the US beside the tablet panel until the user moves the map', async () => {
     const controller = await MapController.open(shellOptions());
     const map = FakeMap.last;
+    width(map, 1024); // a 620 px strip beside the panel
     expect(map.fitBounds).toHaveBeenCalledOnce(); // the first view, at once
     expect(map.fitBounds.mock.lastCall?.[1]).toMatchObject({ duration: 0, absolutePadding: true });
     expect(padding(map.fitBounds.mock.lastCall)?.left).toBe(FIT);
@@ -234,6 +238,21 @@ describe('setInset (QA r3 #3)', () => {
     controller.setInset({ top: 0, left: 0 });
     expect(map.fitBounds).toHaveBeenCalledTimes(3);
     expect(map.easeTo).not.toHaveBeenCalled();
+  });
+
+  test('a strip under 420 px beside the panel gets half the room (DD r3 #5)', async () => {
+    const controller = await MapController.open(shellOptions());
+    const map = FakeMap.last;
+    width(map, 768); // portrait tablet: 364 px beside the panel
+    controller.setInset({ top: 0, left: 404 });
+    expect(padding(map.fitBounds.mock.lastCall)).toEqual({
+      top: FIT / 2,
+      right: FIT / 2,
+      bottom: FIT / 2,
+      left: 404 + FIT / 2,
+    });
+    controller.setInset({ top: 300, left: 0 }); // the US fits below the panel instead
+    expect(padding(map.fitBounds.mock.lastCall)?.top).toBe(300 + FIT);
   });
 
   test('after a drag only the padding shifts, so the user’s view is kept', async () => {

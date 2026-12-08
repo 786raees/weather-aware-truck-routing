@@ -78,6 +78,8 @@ export const WARM_UP_QUIET_MS = 5_000;
 
 // Breathing room around the United States in the shell's first view.
 const FIT_PADDING = Number.parseFloat(tokens.space[6]);
+// Narrower than this beside the panel (a portrait tablet), half the room lets the US fill it.
+const NARROW_STRIP = 420;
 const padding = ({ top, left }: MapInset) => ({ top, right: 0, bottom: 0, left });
 
 /**
@@ -331,13 +333,10 @@ export class MapController {
   /** Fits the US into the area the panel leaves free, with breathing room on every side. */
   private fitUnitedStates(duration: number): void {
     const { top, left } = this.inset;
+    const narrow = left > 0 && this.map.getContainer().clientWidth - left < NARROW_STRIP;
+    const room = narrow ? FIT_PADDING / 2 : FIT_PADDING;
     this.map.fitBounds(US_BOUNDS, {
-      padding: {
-        top: top + FIT_PADDING,
-        right: FIT_PADDING,
-        bottom: FIT_PADDING,
-        left: left + FIT_PADDING,
-      },
+      padding: { top: top + room, right: room, bottom: room, left: left + room },
       // The padding becomes the map's own, animated with the fit, so the inset moves with it.
       absolutePadding: true,
       linear: true,
