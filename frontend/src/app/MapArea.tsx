@@ -100,6 +100,7 @@ export default function MapArea() {
           onRetry={() => {
             retryStarted.current = Date.now();
             setBasemap({ ...basemap, retrying: true });
+            announce('Retrying basemap.');
             controllerRef.current?.retryBasemap();
           }}
         />

@@ -103,6 +103,7 @@ test('a retry shows it is in flight, and a repeat failure says so', async () => 
 
   await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
   const waiting = screen.getByRole('button', { name: 'Retrying…' });
+  expect(live).toHaveTextContent('Retrying basemap.'); // polite: the press itself is heard
   expect(waiting).toHaveAttribute('aria-disabled', 'true');
   expect(region).toHaveAttribute('aria-busy', 'true');
   await userEvent.click(waiting); // a second press while in flight does nothing

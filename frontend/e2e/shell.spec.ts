@@ -363,6 +363,7 @@ test.describe('AC 6: a basemap retry that fails again', () => {
     const waiting = page.getByRole('button', { name: 'Retrying…' });
     await expect(waiting).toHaveAttribute('aria-disabled', 'true');
     await expect(page.locator(MAP)).toHaveAttribute('aria-busy', 'true');
+    await expect(page.getByRole('status').filter({ hasText: 'Retrying basemap.' })).toHaveCount(1);
     await shot(page, testInfo, 'basemap-retrying');
 
     await expect.poll(() => held).toBeDefined();
