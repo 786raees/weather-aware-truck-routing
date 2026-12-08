@@ -49,13 +49,21 @@ It must already look like a commercial product.
      passes Performance ≥ 90 and Accessibility ≥ 95, median of 3 (rule.md §10). Outside CI
      the config asserts 0.90 and passes `--enable-gpu`. **The binding run is on an idle GPU
      laptop; STORY-18 records it** against production.
-   - Evidence for this story, CI on software WebGL: the round-3 head 865b241 (pre-rebase;
-     94fc637 after; run 47796257318) scored Performance 0.84 / 0.88 / 0.88, a median of
-     **0.88**, and Accessibility 1.00 in all three runs (TBT 282–371 ms, Lighthouse
-     benchmark index 2008–2164). Its worst single run, 0.84, still clears the 0.80 guard.
-     The run before it, on 7477b67, scored 0.98 three times at index ~2860; the round-2 head
-     (pre-rebase) e62c8dc (run 47753694033) scored 0.89 / 0.88 / 0.88 at ~2200. The CI score
-     of 0.84–0.99 follows runner speed.
+   - Evidence for this story, CI on software WebGL: the round-4 head 6e2551e (run
+     47956193291) scored Performance **0.97 / 0.98 / 0.98** and Accessibility 1.00 in all
+     three runs (TBT 118–155 ms), on a fast runner (benchmark index 2935–2968), which
+     explains part of the 0.98. The integration commit before it, 7aea34f (run
+     47953326326), dipped to 0.83 / 0.83 / 0.74 (TBT 377–659 ms, index 1838–2084): the
+     shell ran STORY-11's dashed-line warm-up and solid-line restyle during start-up.
+     6e2551e moved both out of it; in an interleaved local A/B on one machine its TBT
+     was 1429–1530 ms against 1685–2275 ms for 7aea34f.
+   - Earlier: the round-3 head 865b241 (pre-rebase; 94fc637 after; run 47796257318)
+     scored Performance 0.84 / 0.88 / 0.88, a median of **0.88**, and Accessibility 1.00
+     in all three runs (TBT 282–371 ms, Lighthouse benchmark index 2008–2164). Its worst
+     single run, 0.84, still clears the 0.80 guard. The run before it, on 7477b67, scored
+     0.98 three times at index ~2860; the round-2 head (pre-rebase) e62c8dc (run
+     47753694033) scored 0.89 / 0.88 / 0.88 at ~2200. The CI score of 0.84–0.99 follows
+     runner speed.
    - Local runs below are **not valid as the binding run**: 6–8 other sessions loaded the
      laptop (Lighthouse benchmark index 616–937). They stay as the attribution record.
    - Recorded runs, 2026-12-07, Windows 11 laptop, Intel(R) Graphics (0x7DD1) through ANGLE
