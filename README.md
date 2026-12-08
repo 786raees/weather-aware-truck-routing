@@ -1,19 +1,178 @@
+<p align="center">
+  <img src="docs/screenshots/hero-banner.png" alt="Weather-Aware Truck Routing: compare truck routes by the weather each one meets at your ETA, with a 0–48 h risk heatmap along the corridor" width="100%">
+</p>
+
 # Weather-Aware Truck Routing
 
-Plan a US truck trip, compare up to three routes and see the forecast weather risk at the
-truck's ETA along each one. A Django REST API does the routing, weather and risk work; a
-React SPA shows the routes, checkpoints and a 0–48 h corridor heatmap. Both ship as one
-site on one origin.
+<p>
+  <a href="https://github.com/786raees/weather-aware-truck-routing/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/786raees/weather-aware-truck-routing/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://truckwx.vercel.app"><img alt="Live demo" src="https://img.shields.io/badge/live-truckwx.vercel.app-2b5a85?style=flat&logo=vercel&logoColor=white"></a>
+  <img alt="React 19" src="https://img.shields.io/badge/React-19-161b22?style=flat&logo=react&logoColor=61dafb">
+  <img alt="TypeScript 6" src="https://img.shields.io/badge/TypeScript-6.0-161b22?style=flat&logo=typescript&logoColor=3178c6">
+  <img alt="MapLibre GL" src="https://img.shields.io/badge/MapLibre_GL-WebGL2-161b22?style=flat&logo=maplibre&logoColor=white">
+  <img alt="Django 5.2" src="https://img.shields.io/badge/Django-5.2_·_DRF-161b22?style=flat&logo=django&logoColor=white">
+  <img alt="Python 3.12" src="https://img.shields.io/badge/Python-3.12-161b22?style=flat&logo=python&logoColor=ffd43b">
+</p>
 
-Live: **https://truckwx.vercel.app** (health: `/api/v1/health`).
+**Plan a US truck trip, compare up to three routes and see the forecast weather risk at the
+truck's ETA along each one.** A Django REST API asks TomTom for distinct truck routes, samples
+each one every 10, 25 or 50 miles, works out when the truck reaches each checkpoint and reads
+the Open-Meteo forecast for that hour. Wind, rain and snow are classified against fixed
+thresholds, with wind rules that tighten for heavy loads; routes are ranked by their No
+Travel, Severe and High miles, and a WebGL2 heatmap shows how the risk moves across the
+corridor over the next 48 hours. A React SPA and the API ship as one site on one origin.
 
-Status: the deploy skeleton is live (STORY-02), the risk domain and the routing,
-assessment and heatmap APIs are built (STORY-03 to STORY-10), and the frontend shell shows
-the S1 empty state over the map (STORY-12). The heatmap layer runs on a dev harness
-(STORY-11) but is not in the app yet; the trip form and results are not built yet either.
-The architecture summary, external APIs and the rest of the rules are added by the stories
-that build them. Design details: [ARCHITECTURE.md](ARCHITECTURE.md); requirements:
-[PRD.md](PRD.md); project rules: [rule.md](rule.md).
+**[Open the live app →](https://truckwx.vercel.app)** · [Tour](#tour) ·
+[How it works](#how-it-works) · [Architecture](#architecture) · [Quick start](#quick-start)
+
+> **Status.** The routing, assessment and heatmap APIs (STORY-03 to STORY-10), the WebGL2
+> heatmap layer (STORY-11, on its dev harness), the app shell (STORY-12) and the trip form
+> (STORY-13) are on `main`. Submitting the form does not search yet: the search flow, route
+> results and the in-app timeline come next ([Roadmap](#roadmap)).
+> Design details: [ARCHITECTURE.md](ARCHITECTURE.md); requirements: [PRD.md](PRD.md);
+> project rules: [rule.md](rule.md).
+
+## Tour
+
+The app screenshots are from a production build of `main` at 1440 × 900 with live place
+search; the heatmap is the STORY-11 layer on its dev harness, drawing a recorded corridor
+with a synthetic storm.
+
+### Plan a trip on one screen
+
+![Desktop layout: the trip planner panel with Dallas, TX to Denver, CO filled in, the muted US map beside it and the forecast timeline underneath, with four numbered callouts](docs/screenshots/desktop-overview.png)
+
+### The trip form
+
+Every field explains its rules; only resolved places and a valid departure instant get
+through.
+
+![The trip form with seven numbered callouts: origin, destination and swap, departure date and time in the origin's time zone, the day and zone line, load weight with its wind load rules, the checkpoint interval and Find routes](docs/screenshots/trip-form-fields.png)
+
+![Place search open on "denver" with four suggestions (Denver CO, IA, PA, IN), the first highlighted, and five callouts on how suggestions work](docs/screenshots/place-autocomplete.png)
+
+![Validation errors for the same origin and destination, a departure outside the 48-hour window, a 95,000 lb load and a 2:30 AM time that does not exist on the spring-forward night](docs/screenshots/form-validation.png)
+
+### The corridor heatmap
+
+![The heatmap dev harness at departure plus 10 hours: a No Travel storm band with dots crosses the Dallas to Denver corridor, an Unknown node is hatched, and six callouts explain the field and the harness controls](docs/screenshots/heatmap-corridor.png)
+
+![Close-up of the heatmap between Raton Pass and Amarillo showing No Travel dots, the Unknown hatch, the blend band between nodes and the hover readout of 56.0 mph wind](docs/screenshots/heatmap-closeup.png)
+
+### Every screen size, every input method
+
+![The app on a 768 px tablet with a floating panel, a 360 px phone with the bottom sheet at its peek, and the same phone with the sheet expanded](docs/screenshots/responsive-layouts.png)
+
+![Keyboard focus ring on the checkpoint interval, the notice shown without WebGL2, and the Basemap unavailable banner with Retry](docs/screenshots/accessibility-fallbacks.png)
+
+## How it works
+
+1. **Places.** Origin and destination come from Geoapify place search, kept to the lower 48;
+   each carries its IANA time zone, and the departure is read in the origin's zone.
+2. **Routes.** TomTom computes up to three distinct truck routes (A, B, C by travel time) for
+   a fully loaded 80,000 lb tractor-trailer, aiming at a 2.7 s budget.
+3. **Checkpoints.** Each route gets a checkpoint every 10, 25 or 50 miles plus the destination;
+   the ETA at each is departure + TomTom's travel time to that point.
+4. **Weather at the ETA.** The forecast hour containing each ETA is read from Open-Meteo
+   (cached 30 min) and classified. A checkpoint's level is the worst of wind (after the load
+   rules), rain and snow; missing data is **Unknown**, never Low.
+5. **Decision.** Miles per level are summed per route, routes are ranked, and a fixed-template
+   explanation says why the winner won.
+6. **Heatmap.** Lattice nodes within 30 mi of the routes are classified for all 49 hours
+   (0–48 h) and drawn as one WebGL2 layer; scrubbing the hour changes one shader uniform.
+
+### Risk levels
+
+Each band includes its lower bound and excludes its upper bound, except that the brief's strict
+"No Travel >" for rain and snow keeps the top value itself in Severe.
+
+| Level | Wind (mph) | Rain (in/hr) | Snow (in/hr) |
+|---|---|---|---|
+| ![Low](https://img.shields.io/badge/-Low-b46d0f?style=flat-square) | < 25 | < 0.10 | < 0.5 |
+| ![Moderate](https://img.shields.io/badge/-Moderate-973e16?style=flat-square) | 25 – < 35 | 0.10 – < 0.25 | 0.5 – < 1.0 |
+| ![High](https://img.shields.io/badge/-High-740604?style=flat-square) | 35 – < 45 | 0.25 – < 0.50 | 1.0 – < 2.0 |
+| ![Severe](https://img.shields.io/badge/-Severe-4a002a?style=flat-square) | 45 – < 55 | 0.50 – 1.00 | 2.0 – 3.0 |
+| ![No Travel](https://img.shields.io/badge/-No_Travel-010055?style=flat-square) | ≥ 55 | > 1.00 | > 3.0 |
+| ![Unknown](https://img.shields.io/badge/-Unknown-71777d?style=flat-square) | forecast missing or beyond its range | | |
+
+Wind is the sustained 10 m wind (gusts are shown, not classified); rain is liquid only; snow
+is the snowfall rate.
+
+### Load rules
+
+The cargo weight only escalates wind, with strict ">" as the brief writes it: a load of exactly
+30,000 or 40,000 lb does not escalate.
+
+| Wind | Cargo load | Result |
+|---|---|---|
+| ≥ 55 mph | any | No Travel |
+| 45 – < 55 mph | > 30,000 lb | No Travel (instead of Severe) |
+| 35 – < 45 mph | > 40,000 lb | Severe (instead of High) |
+
+The load never changes the routes, which are always computed for an 80,000 lb gross truck, so
+a load change only re-scores the risk.
+
+### Recommendation order
+
+Routes are sorted by these keys in order; the first key on which the winner beats a route is
+the reason given for it.
+
+0. Any forecast at all: a route with every checkpoint Unknown sorts last.
+1. Fewest **No Travel** miles.
+2. Fewest **Severe** miles.
+3. Fewest **High** miles.
+4. Lowest average risk (mile-weighted, Low 0 … No Travel 4, known miles only).
+5. Shortest travel time; a full tie keeps A, B, C order.
+
+The best route is **Recommended** when it has no No Travel miles and **Least risk** when it
+has some; with no forecast anywhere the recommendation is **withheld**. It is marked low
+confidence when any route has more than 10.0% of its miles Unknown. The details are under
+[Route summary and recommendation](#route-summary-and-recommendation).
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph B["Browser · React 19 SPA"]
+    F["Trip form<br/>React Aria · zustand"]
+    M["MapLibre GL map<br/>+ WebGL2 heatmap layer"]
+    W["Web Worker<br/>decode · triangulate"]
+  end
+  subgraph V["Vercel · one origin"]
+    S["Static SPA<br/>(Vite build)"]
+    subgraph D["Django REST API · /api/v1"]
+      direction TB
+      VW["Views + serializers"] --> SV["Services"]
+      SV --> DM["Domain, pure<br/>risk · ETA · ranking"]
+      SV --> CL["Clients"]
+    end
+  end
+  S --> B
+  F -- "GET /places" --> VW
+  F -. "POST /routes · /assessments · /heatmap<br/>(search flow, STORY-14)" .-> VW
+  VW -. "heatmap typed arrays" .-> W --> M
+  CL --> G["Geoapify<br/>place search"]
+  CL --> T["TomTom<br/>truck routing"]
+  CL --> O["Open-Meteo<br/>hourly forecast"]
+```
+
+The browser holds the route set and sends it back for re-scoring, so a load or interval change
+never calls TomTom again (its terms forbid shared caching). Dotted edges are built on the API
+side and wired into the app by the next stories.
+
+## Roadmap
+
+- [x] Risk domain, routing, assessment and heatmap APIs (STORY-03 to STORY-10)
+- [x] WebGL2 heatmap layer and dev harness (STORY-11)
+- [x] App shell, responsive layouts and map (STORY-12)
+- [x] Trip form: places, departure, load and interval (STORY-13)
+- [ ] Search flow: routes, assessments and heatmap from the form (STORY-14)
+- [ ] Routes and checkpoints on the map (STORY-15)
+- [ ] Results panel: route cards, recommendation and explanation (STORY-16)
+- [ ] Forecast timeline driving the heatmap in the app (STORY-17)
+- [ ] Hardening, recorded demo scenario and walkthrough (STORY-18 to STORY-20)
+
+---
 
 ## Quick start
 
@@ -1119,3 +1278,6 @@ form; its state is one zustand store (`useTripForm`), and the search itself is S
   bundle size and per-tick layer descriptors, MapLibre's `heatmap` layer for its density
   semantics (it sums points; risk levels must not add up), and GeoJSON cells because every
   tick would re-layout them.
+- **Top-level `docs/`** (rule.md §4): `docs/screenshots/` holds the README's annotated
+  images and, in `tools/`, the scripts that capture and annotate them from the running app,
+  so they can be regenerated after a UI change instead of edited by hand.
