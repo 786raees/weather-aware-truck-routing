@@ -5,6 +5,7 @@ import {
   axeViolations,
   expect,
   hasHorizontalScroll,
+  MAP_START_MS,
   openApp,
   stubBasemap,
   test,
@@ -446,7 +447,7 @@ test.describe('the loading cover when tiles hang', () => {
     const cover = page.getByText('Loading map');
     await expect(cover).toBeVisible();
     // STYLE_TIMEOUT_MS after the style, the staged reveal, then READY_FALLBACK_MS; with margin.
-    await expect(cover).toBeHidden({ timeout: 10_000 + 1_500 + 5_000 });
+    await expect(cover).toBeHidden({ timeout: MAP_START_MS + 10_000 + 1_500 + 5_000 });
     expect(Date.now() - start).toBeGreaterThan(10_000); // it did wait for the tiles first
     expect(held.length).toBeGreaterThan(0);
     // The map works: no notice, since the basemap style itself loaded.
@@ -472,7 +473,7 @@ test.describe('the basemap banner beside the tablet panel', () => {
       const toggle = page.getByRole('button', { name: 'Trip panel' });
       for (const open of [true, false]) {
         await expect(toggle).toHaveAttribute('aria-expanded', String(open));
-        await expect(box).toBeVisible();
+        await expect(box).toBeVisible({ timeout: MAP_START_MS + 5_000 });
         await page.waitForTimeout(400); // the panel's slide (duration.base) has settled
         const [t, b] = await Promise.all([toggle.boundingBox(), box.boundingBox()]);
         if (!t || !b) throw new Error('no toggle or banner');

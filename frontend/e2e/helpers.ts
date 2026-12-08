@@ -51,13 +51,21 @@ export const test = base.extend<{ consoleWatch: ConsoleWatch; basemapStatus: num
 
 export { expect };
 
+/**
+ * How late the map may start: MapSlot waits for the trip form to commit, then for idle time
+ * (at most 1.5 s), so the form is interactive first. Five seconds covers both on a busy runner.
+ */
+export const MAP_START_MS = 5_000;
+
 /** Opens the app and waits until the map (or its fallback notice) has settled. */
 export async function openApp(page: Page): Promise<void> {
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Weather-Aware Truck Routing');
   // The cover may last STYLE_TIMEOUT_MS after the style, the staged reveal, then
   // READY_FALLBACK_MS: the same budget as the "tiles hang" test in shell.spec.ts.
-  await expect(page.getByText('Loading map')).toBeHidden({ timeout: 10_000 + 1_500 + 5_000 });
+  await expect(page.getByText('Loading map')).toBeHidden({
+    timeout: MAP_START_MS + 10_000 + 1_500 + 5_000,
+  });
 }
 
 /** axe-core scan for WCAG 2.1 A/AA (plus 2.2 target size) and best practices. */
