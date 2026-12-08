@@ -7,13 +7,13 @@ site on one origin.
 
 Live: **https://truckwx.vercel.app** (health: `/api/v1/health`).
 
-Status: the deploy skeleton is live (STORY-02), the risk domain and the routing and
-assessment APIs are built (STORY-03 to STORY-09), the heatmap layer runs on a dev harness
-(STORY-11), and the frontend shell shows the S1 empty state over the map (STORY-12). The
-trip form and results are not built yet. The architecture summary, external APIs and the
-rest of the rules are added by the stories that build them. Design details:
-[ARCHITECTURE.md](ARCHITECTURE.md); requirements: [PRD.md](PRD.md); project rules:
-[rule.md](rule.md).
+Status: the deploy skeleton is live (STORY-02), the risk domain and the routing,
+assessment and heatmap APIs are built (STORY-03 to STORY-10), and the frontend shell shows
+the S1 empty state over the map (STORY-12). The heatmap layer runs on a dev harness
+(STORY-11) but is not in the app yet; the trip form and results are not built yet either.
+The architecture summary, external APIs and the rest of the rules are added by the stories
+that build them. Design details: [ARCHITECTURE.md](ARCHITECTURE.md); requirements:
+[PRD.md](PRD.md); project rules: [rule.md](rule.md).
 
 ## Quick start
 
@@ -179,7 +179,7 @@ layer type, each a single synchronous call. Three changes cut what the app contr
 dashed disputed-boundary layer starts at zoom 5 (one shader fewer at S1, which renders
 byte-identical without it), style validation is skipped for the style `muteBasemap` produces,
 and basemap lines, label text and icons are revealed one frame apart after `load`
-(`src/app/basemapStages.ts`), so their shaders compile in separate 100–220 ms tasks instead
+(`src/map/basemapStages.ts`), so their shaders compile in separate 100–220 ms tasks instead
 of one 460–600 ms task. In an alternating A/B on a busy laptop this cut the blocking time
 after first paint from 639 ms to 395 ms (median of 5). The Lighthouse median there stayed at
 0.68–0.70, because every remaining task is a single call inside MapLibre or Chrome; the
@@ -818,7 +818,8 @@ decoded, uploaded or re-created.
   60–75 ms main-thread task. Positron's truly dashed lines (county boundaries from zoom 8,
   rail from 13) need that shader on the first zoom-in, so `MapController.create` draws one
   transparent dashed line after load and resolves after that frame: the 55–80 ms link
-  happens behind the loading state instead of mid-zoom.
+  happens behind the loading state instead of mid-zoom. The shell's `MapController.open`
+  draws it once the page is idle after its loading cover fades, outside the load.
 - **Hover.** `sampleHeatmap()` (pure TS, `lattice.ts`) returns the nearest node's level and
   raw values for an hour and layer, or `null` off the corridor.
 
@@ -949,10 +950,15 @@ every `--duration-*` to `0s`, so every transition built from the tokens switches
 - **Type:** Inter (variable, Latin subset, self-hosted from `@fontsource-variable/inter`)
   with tabular numerals on figures (the `.num` class); four sizes (12, 14, 16, 20 px).
 - **Basemap:** OpenFreeMap Positron with its paints replaced from `tokens.map` on load
-  (`src/design/basemap.ts`). If the style cannot load, the map switches to a plain
-  land-coloured style and shows "Basemap unavailable" (risk R4). Its lines and labels are
-  revealed one frame apart once it has drawn (`src/app/basemapStages.ts`, see "Lighthouse and
-  the GPU").
+  (`src/map/basemap.ts`). If the style fails, or does not answer within 10 s
+  (`STYLE_TIMEOUT_MS`), the map switches to a plain land-coloured style and shows "Basemap
+  unavailable" (risk R4); a late answer is dropped. Retry asks for the style again: the
+  button reads "Retrying…" for at least 600 ms, and the banner then either goes ("Basemap
+  restored.") or says it is still unavailable. Its lines and labels are revealed one frame
+  apart once it has drawn (`src/map/basemapStages.ts`, see "Lighthouse and the GPU"), and
+  the loading cover fades on the next `idle`, 1.5 s after the reveal at the latest. A tile
+  that never arrives holds MapLibre's `load` back for good, so the reveal starts 10 s
+  after the style at the latest.
 
 **Responsive layout** (`src/app/AppShell.tsx`). The layout is picked in JS from the token
 breakpoints and set as `data-layout`, so the CSS has no pixel media queries.
@@ -960,7 +966,7 @@ breakpoints and set as `data-layout`, so the CSS has no pixel media queries.
 | Width | Layout |
 |---|---|
 | ≥ 1280 px | Side panel (400 px), map beside it, forecast timeline under the map |
-| 768–1279 px | Floating panel over the map that hugs its content; a tab collapses it, and the map camera re-centres on the free area |
+| 768–1279 px | Floating panel over the map that hugs its content; a tab collapses it. Until the user pans or zooms, the camera refits the US to the area the panel leaves free; after that it only shifts the padding, so the user's view stays |
 | < 768 px | Map on top, timeline pinned above a bottom sheet; the sheet snaps between a peek and expanded with CSS scroll-snap, and its header is a button that toggles it |
 
 DOM order is the tab order: skip link → panel → map → timeline. The panel holds the
@@ -968,9 +974,12 @@ DOM order is the tab order: skip link → panel → map → timeline. The panel 
 One `LiveRegion` (polite and assertive) announces changes. Without WebGL2 the map chunk is
 never downloaded and the map area explains why (S11); a failed map download shows a retry.
 
-**Map chunk.** MapLibre is loaded with `React.lazy`, so it stays out of the 250 KB initial
-budget (77.4 KB gzip at STORY-12). Until STORY-11's `MapController` lands, a local stub with
-the same shape (`src/app/mapControllerStub.ts`) owns the map.
+**Map chunk.** The map area is loaded with `React.lazy`, and MapLibre is fetched beside it
+(`loadMapLibre`), so both stay out of the 250 KB initial budget (77.6 KB gzip). One
+`MapController` (`src/map/MapController.ts`, from STORY-11) owns the map: `open` builds the
+shell's map (muted basemap, loading cover, fallback, panel inset), `create` the dev
+harness's. The shell credits the basemap in the panel footnote, so its map has no
+attribution control; the heatmap layer and its worker start with the first heatmap.
 
 ## Decisions
 
