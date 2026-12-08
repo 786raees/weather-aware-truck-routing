@@ -22,7 +22,7 @@ export const tokens = {
     focus: '#2b5a85',
     scrim: 'rgb(22 27 34 / 0.32)',
   },
-  // Paint overrides for the OpenFreeMap Positron basemap (src/design/basemap.ts).
+  // Paint overrides for the OpenFreeMap Positron basemap (src/map/basemap.ts).
   map: {
     land: '#f8f8f6',
     landAlt: '#f3f4f1',
