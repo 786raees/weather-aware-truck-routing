@@ -91,6 +91,38 @@ for (const viewport of [
   });
 }
 
+test('a replaced place text never offers the old suggestions, and Enter cannot pick one', async ({
+  page,
+}) => {
+  await stubPlaces(page);
+  // "chicago" answers only when released, so the window where the old list could show is long.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(
+    (url) => url.pathname === '/api/v1/places' && url.searchParams.get('q') === 'chicago',
+    async (route) => {
+      await held;
+      await route.fallback();
+    },
+  );
+  await openApp(page);
+  await origin(page).click();
+  await page.keyboard.type('denver');
+  await expect(page.getByRole('option', { name: /^Denver, CO/ })).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.type('chicago', { delay: 40 });
+  for (let i = 0; i < 20; i += 1) {
+    expect(await page.getByRole('option', { name: /Denver/ }).count()).toBe(0);
+    await page.waitForTimeout(50);
+  }
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(origin(page)).toHaveValue('chicago'); // not resolved to Denver
+  release();
+  await expect(page.getByRole('option', { name: /^Chicago, IL/ })).toBeVisible();
+  expect(await page.getByRole('option', { name: /Denver/ }).count()).toBe(0);
+});
+
 test('AC 13: every input has a visible <label>', async ({ page }) => {
   await stubPlaces(page);
   await openApp(page);

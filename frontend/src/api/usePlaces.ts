@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { getJson } from './http';
 import { limits } from './limits';
@@ -38,10 +38,16 @@ export function usePlaces(text: string, enabled: boolean) {
     enabled: enabled && long,
     staleTime: Infinity, // the server caches places for 24 h; a session never needs a refetch
     retry: false, // the field offers its own retry
-    // The last answer stays up while a longer query loads, never once the text is too short.
-    placeholderData: long ? keepPreviousData : undefined,
+    // The last answer stays up while a query that extends it loads ("denv" to "denve"); a
+    // replaced text ("denver" to "austin") or one too short shows none of it.
+    placeholderData: (previous, previousQuery) =>
+      long && previousQuery && query.startsWith(String(previousQuery.queryKey[1]))
+        ? previous
+        : undefined,
   });
   const typing = normalise(text) !== query;
+  // Within the debounce the answer is for the last query: shown only while the text extends it.
+  const stale = !normalise(text).startsWith(query);
 
   let status: PlacesStatus;
   if (normalise(text).length < limits.place_query_min_chars) status = 'short';
@@ -50,10 +56,10 @@ export function usePlaces(text: string, enabled: boolean) {
   else status = 'success';
   // "dal" then "d": the debounced query is still "dal" for 250 ms; its answer is not shown.
   // Memoised: a new array each keystroke would make the combobox rebuild its collection.
-  const short = status === 'short';
+  const hidden = status === 'short' || stale;
   const results = useMemo<readonly Place[]>(
-    () => (short ? NONE : (result.data?.results.slice(0, MAX_SUGGESTIONS) ?? NONE)),
-    [short, result.data],
+    () => (hidden ? NONE : (result.data?.results.slice(0, MAX_SUGGESTIONS) ?? NONE)),
+    [hidden, result.data],
   );
   // Resolves to whether the search answered this time.
   const retry = () => result.refetch().then((answer) => answer.isSuccess);

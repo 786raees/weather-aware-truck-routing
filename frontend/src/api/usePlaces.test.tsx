@@ -96,6 +96,24 @@ test('"dall" then "d": the old suggestions go at once, and never come back', asy
   expect(hook.result.current).toMatchObject({ status: 'short', results: [] });
 });
 
+test('an extended text keeps the last answer while it loads; a replaced text drops it', async () => {
+  server.use(placesHandler());
+  const hook = setup('dall');
+  act(() => vi.advanceTimersByTime(PLACES_DEBOUNCE_MS));
+  vi.useRealTimers();
+  await waitFor(() => expect(hook.result.current.results).not.toHaveLength(0));
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  hook.rerender({ text: 'dalla', on: true });
+  expect(hook.result.current.status).toBe('loading');
+  expect(hook.result.current.results).not.toHaveLength(0); // within the debounce
+  act(() => vi.advanceTimersByTime(PLACES_DEBOUNCE_MS));
+  expect(hook.result.current.results).not.toHaveLength(0); // "dalla" loads over "dall"
+  hook.rerender({ text: 'austin', on: true });
+  expect(hook.result.current).toMatchObject({ status: 'loading', results: [] });
+  act(() => vi.advanceTimersByTime(PLACES_DEBOUNCE_MS));
+  expect(hook.result.current.results).toHaveLength(0);
+});
+
 test('a search the text has moved past is aborted, not just ignored', async () => {
   const signals = new Map<string, AbortSignal>();
   server.use(

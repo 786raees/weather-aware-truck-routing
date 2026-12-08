@@ -7,6 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vi
 import { AnnounceContext } from '../app/announce';
 import { LiveRegion } from '../app/LiveRegion';
 import { placesHandler, PLACES_URL } from '../test/places';
+import denver from '../test/fixtures/api/places/denver.json';
 import { testQueryClient } from '../test/query';
 import { server } from '../test/server';
 import { formChunk } from './formChunk';
@@ -178,6 +179,41 @@ describe('place comboboxes', () => {
     await vi.waitFor(() => expect(pending).toHaveLength(1)); // the debounced search is sent
     await act(async () => pending.forEach((resolve) => resolve()));
     expect(await screen.findByText('No US places match.')).toBeInTheDocument();
+  });
+
+  test('replacing the text drops the old suggestions: none shows or resolves', async () => {
+    const pending: (() => void)[] = [];
+    const austin = {
+      ...denver.results[0],
+      id: 'austin',
+      label: 'Austin, TX, USA',
+      name: 'Austin',
+      region: 'TX',
+      timezone: 'America/Chicago',
+    };
+    server.use(
+      http.get(PLACES_URL, async ({ request }) => {
+        if (new URL(request.url).searchParams.get('q') !== 'austin')
+          return HttpResponse.json(denver);
+        await new Promise<void>((resolve) => pending.push(resolve)); // answers late
+        return HttpResponse.json({ results: [austin] });
+      }),
+    );
+    const { user } = await setup();
+    await user.type(origin(), 'denver');
+    expect(await screen.findAllByRole('option', { name: /Denver/ })).not.toHaveLength(0);
+    // Select all and type over it, as people change a place: no short text in between.
+    (origin() as HTMLInputElement).setSelectionRange(0, 'denver'.length);
+    await user.paste('austin');
+    expect(screen.queryAllByRole('option', { name: /Denver/ })).toHaveLength(0);
+    await vi.waitFor(() => expect(pending).toHaveLength(1)); // the austin search is out
+    expect(screen.queryAllByRole('option', { name: /Denver/ })).toHaveLength(0);
+    expect(await screen.findByText('Searching…')).toBeInTheDocument();
+    await user.keyboard('{ArrowDown}{Enter}');
+    expect(useTripForm.getState().origin.place).toBeNull();
+    await act(async () => pending.forEach((resolve) => resolve()));
+    expect(await screen.findByRole('option', { name: /Austin/ })).toBeInTheDocument();
+    expect(screen.queryAllByRole('option', { name: /Denver/ })).toHaveLength(0);
   });
 
   test('too few letters: a hint under the field, and no list', async () => {
