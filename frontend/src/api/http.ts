@@ -1,4 +1,4 @@
-import type { z } from 'zod';
+import type { z } from 'zod/mini';
 import { ApiErrorSchema } from './schemas';
 
 /** A failed API call: the HTTP status and, when the body has the error shape, its code. */
@@ -15,7 +15,7 @@ export class ApiError extends Error {
 }
 
 /** GETs `path` and returns the body parsed by `schema`; anything else throws. */
-export async function getJson<T>(path: string, schema: z.ZodType<T>, signal?: AbortSignal) {
+export async function getJson<T>(path: string, schema: z.ZodMiniType<T>, signal?: AbortSignal) {
   const response = await fetch(path, { signal, headers: { Accept: 'application/json' } });
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {
