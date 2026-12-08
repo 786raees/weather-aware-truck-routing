@@ -36,6 +36,23 @@ export function undashSolidLines(map: MapLibreMap): void {
   }
 }
 
+/**
+ * `undashSolidLines` for a style not yet loaded: the same rule applied to the JSON, as part of
+ * `transformStyle`. On a loaded map each reset is a paint change MapLibre redoes work for
+ * during start-up; here the layers are simply created without it.
+ */
+export function undashStyle(style: StyleSpecification): StyleSpecification {
+  return {
+    ...style,
+    layers: style.layers.map((layer) => {
+      if (layer.type !== 'line' || !isSolidDash(layer.paint?.['line-dasharray'])) return layer;
+      const paint = { ...layer.paint };
+      delete paint['line-dasharray'];
+      return { ...layer, paint };
+    }),
+  };
+}
+
 const WARM_UP_ID = 'warm-up-dashed-line';
 
 /** True when the style still draws a dashed line layer after `undashSolidLines`. */

@@ -819,7 +819,9 @@ decoded, uploaded or re-created.
   rail from 13) need that shader on the first zoom-in, so `MapController.create` draws one
   transparent dashed line after load and resolves after that frame: the 55–80 ms link
   happens behind the loading state instead of mid-zoom. The shell's `MapController.open`
-  draws it once the page is idle after its loading cover fades, outside the load.
+  drops the solid patterns from the style JSON before it loads, and draws the warm-up line
+  once its map has been still for 5 s after the loading cover fades: done during start-up,
+  both cost CI's software-WebGL Lighthouse run about 90 ms of blocking time.
 - **Hover.** `sampleHeatmap()` (pure TS, `lattice.ts`) returns the nearest node's level and
   raw values for an hour and layer, or `null` off the corridor.
 

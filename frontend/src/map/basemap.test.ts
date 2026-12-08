@@ -7,6 +7,7 @@ import {
   isSolidDash,
   muteBasemap,
   undashSolidLines,
+  undashStyle,
   warmDashedLines,
 } from './basemap';
 
@@ -229,4 +230,31 @@ test('blankStyle is a single land-coloured background', () => {
     { id: 'background', type: 'background', paint: { 'background-color': tokens.map.land } },
   ]);
   expect(style.sources).toEqual({});
+});
+
+test('undashStyle drops solid dash patterns from line layers in the JSON, and nothing else', () => {
+  const style = {
+    version: 8,
+    sources: {},
+    layers: [
+      {
+        id: 'casing',
+        type: 'line',
+        source: 's',
+        paint: { 'line-dasharray': [2, 0], 'line-width': 2 },
+      },
+      { id: 'border', type: 'line', source: 's', paint: { 'line-dasharray': [2, 2] } },
+      { id: 'road', type: 'line', source: 's' },
+      { id: 'land', type: 'background' },
+    ],
+  } as StyleSpecification;
+  const out = undashStyle(style);
+  expect(out.layers[0]).toEqual({
+    id: 'casing',
+    type: 'line',
+    source: 's',
+    paint: { 'line-width': 2 },
+  });
+  for (const k of [1, 2, 3]) expect(out.layers[k]).toBe(style.layers[k]);
+  expect(style.layers[0]).toMatchObject({ paint: { 'line-dasharray': [2, 0] } }); // input kept
 });

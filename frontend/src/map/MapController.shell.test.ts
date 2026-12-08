@@ -2,7 +2,12 @@ import type { StyleSpecification } from 'maplibre-gl';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { tokens } from '../design/tokens';
 import { READY_FALLBACK_MS } from './basemapStages';
-import { MapController, STYLE_TIMEOUT_MS, type ShellMapOptions } from './MapController';
+import {
+  MapController,
+  STYLE_TIMEOUT_MS,
+  WARM_UP_QUIET_MS,
+  type ShellMapOptions,
+} from './MapController';
 
 type Listener = (event?: unknown) => void;
 
@@ -45,10 +50,15 @@ class FakeMap {
   }
 
   // The staged reveal: every layer exists, and each repaint draws a frame a tick later.
-  getLayer = (id: string) => ({ id });
+  // 'rail' is a dashed line, which the dashed-line warm-up looks for.
+  getLayer = (id: string) => (id === 'rail' ? { id, type: 'line' } : { id });
   setPaintProperty = vi.fn();
   triggerRepaint = () => setTimeout(() => this.emit('render'), 16);
-  getLayersOrder = () => [];
+  getLayersOrder = () => ['rail'];
+  getPaintProperty = (id: string) => (id === 'rail' ? [1, 1] : undefined);
+  getBounds = () => ({ getCenter: () => ({ lat: 38 }), getWest: () => -125, getEast: () => -66 });
+  addSource = vi.fn();
+  addLayer = vi.fn();
   getContainer = () => this.container;
   getCanvasContainer = () => this.container;
   addControl = vi.fn();
@@ -151,6 +161,48 @@ describe('the loading cover (QA r3 #2)', () => {
     await vi.advanceTimersByTimeAsync(STYLE_TIMEOUT_MS + READY_FALLBACK_MS);
     expect(FakeMap.last.setPaintProperty).not.toHaveBeenCalled();
     expect(options.onReady).not.toHaveBeenCalled();
+  });
+});
+
+describe('the dashed-line warm-up', () => {
+  test('waits until the map has been still for WARM_UP_QUIET_MS after the cover fades', async () => {
+    const options = shellOptions();
+    await MapController.open(options);
+    const map = FakeMap.last;
+    map.arrive(POSITRON);
+    map.emit('load');
+    await vi.advanceTimersByTimeAsync(4 * 16);
+    map.emit('idle');
+    expect(options.onReady).toHaveBeenCalledOnce();
+
+    await vi.advanceTimersByTimeAsync(WARM_UP_QUIET_MS - 1000);
+    map.emit('movestart', { originalEvent: new MouseEvent('mousedown') });
+    await vi.advanceTimersByTimeAsync(5000); // a long drag: nothing links during it
+    map.emit('moveend');
+    await vi.advanceTimersByTimeAsync(WARM_UP_QUIET_MS - 1);
+    expect(map.addLayer).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(map.addLayer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'line',
+        paint: expect.objectContaining({ 'line-dasharray': [1, 1] }),
+      }),
+    );
+  });
+
+  test('the shell loads the basemap without its solid dash patterns', async () => {
+    await MapController.open(shellOptions());
+    const map = FakeMap.last;
+    const transform = (
+      map.setStyle.mock.lastCall?.[1] as {
+        transformStyle: (p: unknown, n: StyleSpecification) => StyleSpecification;
+      }
+    ).transformStyle;
+    const out = transform(undefined, {
+      ...POSITRON,
+      layers: [{ id: 'casing', type: 'line', source: 's', paint: { 'line-dasharray': [2, 0] } }],
+    } as StyleSpecification);
+    expect(out.layers[0]).not.toHaveProperty(['paint', 'line-dasharray']);
   });
 });
 

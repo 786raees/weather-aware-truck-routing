@@ -11,6 +11,7 @@ import {
   firstSymbolLayer,
   muteBasemap,
   undashSolidLines,
+  undashStyle,
   US_BOUNDS,
   warmDashedLines,
 } from './basemap';
@@ -71,6 +72,9 @@ export interface ShellMapOptions {
 
 /** A style request still unanswered after this is treated as an outage (risk R4). */
 export const STYLE_TIMEOUT_MS = 10_000;
+
+/** How long the shell's map stays still before it links the dashed-line shader. */
+export const WARM_UP_QUIET_MS = 5_000;
 
 // Breathing room around the United States in the shell's first view.
 const FIT_PADDING = Number.parseFloat(tokens.space[6]);
@@ -222,7 +226,6 @@ export class MapController {
       if (this.decoder) this.attachHeat(); // a new style drops every custom layer
       if (!this.styleTimer) return; // the blank fallback
       this.stopWaiting();
-      undashSolidLines(map);
       if (!this.basemapFailed) return;
       this.basemapFailed = false;
       this.revealBasemap?.(map);
@@ -240,11 +243,7 @@ export class MapController {
         const ready = () => {
           if (this.removed) return;
           shell.onReady();
-          // The dashed-line shader the first zoom-in would link, linked once the page is idle
-          // rather than inside the load the loading cover hides (Lighthouse counts that).
-          const warm = () => void warmDashedLines(map);
-          if ('requestIdleCallback' in window) requestIdleCallback(warm);
-          else setTimeout(warm); // Safari
+          this.warmUpWhenQuiet();
         };
         if (this.revealBasemap) {
           this.revealBasemap(map, () => onceOrAfter(map, 'idle', READY_FALLBACK_MS, ready));
@@ -259,6 +258,30 @@ export class MapController {
     this.loadBasemap();
   }
 
+  /**
+   * Links the dashed-line shader the first zoom-in to county level would otherwise link
+   * mid-zoom (55–80 ms on an integrated GPU), once the map has been still for
+   * WARM_UP_QUIET_MS. Not during start-up: on a software-WebGL runner the link and its frames
+   * added about 90 ms of blocking time and half a second to time-to-interactive.
+   */
+  private warmUpWhenQuiet(): void {
+    const { map } = this;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const hold = () => clearTimeout(timer);
+    const wait = () => {
+      clearTimeout(timer);
+      timer = setTimeout(warm, WARM_UP_QUIET_MS);
+    };
+    const warm = () => {
+      map.off('movestart', hold);
+      map.off('moveend', wait);
+      if (!this.removed) void warmDashedLines(map);
+    };
+    map.on('movestart', hold);
+    map.on('moveend', wait);
+    wait();
+  }
+
   /** Asks for the basemap style again after an outage; `onBasemapRestored` reports success. */
   retryBasemap(): void {
     if (this.shell && !this.styleTimer) this.loadBasemap();
@@ -271,7 +294,7 @@ export class MapController {
     this.map.setStyle(this.shell?.styleUrl ?? MAP_STYLE_URL, {
       diff: false,
       transformStyle: (_, next) => {
-        const staged = stageBasemap(muteBasemap(next));
+        const staged = stageBasemap(muteBasemap(undashStyle(next)));
         this.revealBasemap = staged.reveal;
         return staged.style;
       },
