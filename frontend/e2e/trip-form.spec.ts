@@ -298,6 +298,26 @@ for (const viewport of [
   });
 }
 
+test('at 360 px, tabbing into the form from the sheet peek shows the focused field', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await openApp(page);
+  // The chip shows in the peek; Origin is below it, under the fold.
+  await page.getByRole('button', { name: /Try Dallas, TX/ }).focus();
+  await page.keyboard.press('Tab');
+  await expect(origin(page)).toBeFocused();
+  // The mandatory snap must not pull the sheet back to the peek with the field off screen.
+  await expect
+    .poll(() =>
+      origin(page).evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      }),
+    )
+    .toBe(true);
+});
+
 test.describe('suggestion list motion', () => {
   test('opens within the 120 ms token', async ({ page }) => {
     await stubPlaces(page);

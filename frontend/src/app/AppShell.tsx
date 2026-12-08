@@ -67,13 +67,25 @@ export function AppShell({ brand, main, footer, map, timeline }: AppShellProps) 
     if (layout === 'mobile' && sheetExpanded) sheetScroller.current?.scrollTo({ top: 0 });
   };
 
+  // The expanded snap point leaves the sheet's scroll-margin of map visible above it.
+  const expandedTop = (sheet: HTMLElement) =>
+    sheet.offsetTop - parseFloat(getComputedStyle(sheet).scrollMarginTop);
+
   const toggleSheet = () => {
     const sheet = panelRef.current;
     if (!sheet) return;
-    // The expanded snap point leaves the sheet's scroll-margin of map visible above it.
-    const expandedTop = sheet.offsetTop - parseFloat(getComputedStyle(sheet).scrollMarginTop);
     // Scroll behaviour (smooth, or instant under reduced motion) comes from the CSS.
-    sheetScroller.current?.scrollTo({ top: sheetExpanded ? 0 : expandedTop });
+    sheetScroller.current?.scrollTo({ top: sheetExpanded ? 0 : expandedTop(sheet) });
+  };
+
+  // Focus moving into the panel's content raises the sheet: below the peek, a focused field
+  // would be off screen, and the mandatory snap would pull a focus scroll back to the peek.
+  const raiseSheet = () => {
+    const sheet = panelRef.current;
+    const scroller = sheetScroller.current;
+    if (layout !== 'mobile' || !sheet || !scroller) return;
+    const top = expandedTop(sheet);
+    if (scroller.scrollTop < top - 1) scroller.scrollTo({ top });
   };
 
   return (
@@ -123,7 +135,14 @@ export function AppShell({ brand, main, footer, map, timeline }: AppShellProps) 
               </button>
             )}
           </header>
-          <main id="main" ref={mainRef} tabIndex={-1} className={styles.main} inert={collapsed}>
+          <main
+            id="main"
+            ref={mainRef}
+            tabIndex={-1}
+            className={styles.main}
+            inert={collapsed}
+            onFocus={raiseSheet}
+          >
             {main}
           </main>
           <footer className={styles.footer} inert={collapsed}>
