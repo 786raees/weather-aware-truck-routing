@@ -803,8 +803,8 @@ decoded, uploaded or re-created.
   0.45, High 0.60, Severe 0.74, No Travel 0.88, UNKNOWN 0.62). The risk colours are dark
   enough for lines and badges, so on the field the opacity carries the order: Low is a
   tint (1.40:1 on the land), contrast with the land rises 2.13, 4.10, 7.36 and 13.68 to No
-  Travel, and neighbouring levels stay at least 0.12 OKLab apart (`tokens.a11y.test.ts`
-  holds Low ≤ 1.6:1, a strict rise and ≥ 0.10). The route keeps at least 4.36:1 against
+  Travel, and neighbouring levels stay at least 0.10 OKLab apart (the closest pair is 0.123;
+  `tokens.a11y.test.ts` holds Low ≤ 1.6:1, a strict rise and ≥ 0.10). The route keeps at least 4.36:1 against
   every level on positron's land, water and parks: its dark line carries it over Low and
   Moderate, its white casing over High, Severe and No Travel. STORY-15's route layer must
   keep that casing: over Severe and No Travel the line alone is 2.2:1 and 1.2:1.
