@@ -970,7 +970,7 @@ App
     (Brettel/Viénot matrices, ΔE threshold).
 
   Colour is never the only cue: every risk display carries a text label, and No Travel
-  adds a hatch and an icon. UNKNOWN is a neutral hatch with "?".
+  adds a dot pattern and an icon. UNKNOWN is a neutral hatch with "?".
 - Typography: one variable sans (Inter, self-hosted, subset, `font-display: swap`) with
   `font-variant-numeric: tabular-nums`, and at most 4 sizes in the panel.
 
