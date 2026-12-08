@@ -104,21 +104,23 @@ export const tokens = {
   // Numbers for what the map draws over the basemap (the heatmap field, its hatch and No
   // Travel marks, the harness route line, the camera fit): named here, not in map code.
   mapLayer: {
-    /** Heatmap field opacity over the muted basemap, per level: worse levels weigh more, so
-     * the field's strength follows the risk. UNKNOWN's hatch sits mid-range. Low to High stop
-     * at 0.78 so a motorway casing still differs from the land under the tint (OKLab ΔE ≥ 2). */
+    /** Heatmap field opacity over the muted basemap, per level. The risk colours are dark
+     * enough for lines and badges, so the opacity carries the order on the field: Low is a
+     * tint (at most 1.6:1 on the land) and each worse level stands out more against the land,
+     * with neighbours at least 0.10 OKLab apart (`tokens.a11y.test.ts`). Low at 0.28 keeps
+     * a No Travel–Low blend over 25 RGB from Moderate. UNKNOWN's hatch sits mid-range. */
     heatOpacity: {
-      low: 0.7,
-      moderate: 0.74,
-      high: 0.78,
-      severe: 0.82,
-      noTravel: 0.9,
+      low: 0.28,
+      moderate: 0.45,
+      high: 0.6,
+      severe: 0.74,
+      noTravel: 0.88,
       unknown: 0.62,
     },
     /** Half-width, in lattice cells, of the colour transition around the midline between two
      * nodes: wide enough that a lone node reads as a soft patch, not a block, at zoom 5–8.
      * Each cell's core (±0.17 cell) shows its node's exact level colour, and its centre half
-     * stays within ΔE 5 of it (FR-19); 0.35 broke that once Low to High grew more opaque. */
+     * stays within ΔE 5 of it (FR-19); 0.35 broke that with Low to High at 0.70–0.78 opacity. */
     heatBlendHalfWidth: 0.33,
     /** Heatmap hour cross-fade (PRD §4.4: at most 150 ms). */
     heatFadeMs: 150,

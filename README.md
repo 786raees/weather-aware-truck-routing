@@ -799,11 +799,15 @@ decoded, uploaded or re-created.
   laptop's Intel iGPU it raised the uncapped median frame from 4.6 to 6.8 ms and the p99
   from 19.2 to 32.5 ms, for every basemap line as well as the field.
 - **Palette and opacity.** The palette is a 6 × 1 texture built from `tokens.risk`; its
-  alpha is each level's field opacity (`tokens.mapLayer.heatOpacity`: Low 0.70, Moderate
-  0.74, High 0.78, Severe 0.82, No Travel 0.90, UNKNOWN 0.62), so worse levels weigh more.
-  Low to High stop at 0.78 so a motorway casing still shows through the tint (OKLab ΔE ≥ 2). The
-  route keeps at least 4.49:1 against every level on positron's land, water and parks
-  (through its white casing over Severe and No Travel, through its dark line elsewhere).
+  alpha is each level's field opacity (`tokens.mapLayer.heatOpacity`: Low 0.28, Moderate
+  0.45, High 0.60, Severe 0.74, No Travel 0.88, UNKNOWN 0.62). The risk colours are dark
+  enough for lines and badges, so on the field the opacity carries the order: Low is a
+  tint (1.40:1 on the land), contrast with the land rises 2.13, 4.10, 7.36 and 13.68 to No
+  Travel, and neighbouring levels stay at least 0.12 OKLab apart (`tokens.a11y.test.ts`
+  holds Low ≤ 1.6:1, a strict rise and ≥ 0.10). The route keeps at least 4.36:1 against
+  every level on positron's land, water and parks: its dark line carries it over Low and
+  Moderate, its white casing over High, Severe and No Travel. STORY-15's route layer must
+  keep that casing: over Severe and No Travel the line alone is 2.2:1 and 1.2:1.
 - **Hour change.** `setHour` cross-fades from the previous hour in 150 ms (`uMix`) on
   `tokens.easing.standard`. An hour that arrives within a fade of the last one (a slider
   drag, a held key) switches at once, so the field tracks the thumb; a single step and Play

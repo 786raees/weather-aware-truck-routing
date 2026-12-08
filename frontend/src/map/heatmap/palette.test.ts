@@ -37,6 +37,6 @@ describe('paletteFromTokens', () => {
 
   test('worse levels are more opaque', () => {
     const alpha = Array.from(paletteFromTokens()).filter((_, k) => k % 4 === 3);
-    expect(alpha).toEqual([179, 189, 199, 209, 230, 158]);
+    expect(alpha).toEqual([71, 115, 153, 189, 224, 158]);
   });
 });

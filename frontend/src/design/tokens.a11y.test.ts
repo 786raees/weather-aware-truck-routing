@@ -121,6 +121,43 @@ describe('risk palette', () => {
   });
 });
 
+// A level's heatmap field as drawn on the land: its colour at its field opacity, blended per
+// sRGB channel as the premultiplied layer draws it.
+function drawnField(level: RiskLevel): string {
+  const opacity = tokens.mapLayer.heatOpacity[level];
+  const channels = (hex: string) => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
+  const land = channels(tokens.map.land);
+  const mixed = channels(tokens.risk[level]).map((c, k) =>
+    Math.round(c * opacity + (land[k] ?? 0) * (1 - opacity)),
+  );
+  return `#${mixed.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+}
+
+describe('heatmap field (risk colour at its field opacity, over the land)', () => {
+  const fields = ORDER.map(drawnField);
+
+  test('Low is a tint: at most 1.6:1 against the land', () => {
+    expect(contrastRatio(drawnField('low'), tokens.map.land)).toBeLessThanOrEqual(1.6);
+  });
+
+  test('contrast against the land rises strictly, Low to No Travel', () => {
+    const ratios = fields.map((hex) => contrastRatio(hex, tokens.map.land));
+    ratios.slice(1).forEach((ratio, i) => {
+      expect(ratio, `${ORDER[i]} → ${ORDER[i + 1]}`).toBeGreaterThan(ratios[i] ?? ratio);
+    });
+  });
+
+  test('neighbouring levels are at least 0.10 OKLab apart', () => {
+    const seen = fields.map(hexToLinear);
+    seen.slice(1).forEach((colour, i) => {
+      expect(
+        deltaE(seen[i] ?? colour, colour),
+        `${ORDER[i]} vs ${ORDER[i + 1]}`,
+      ).toBeGreaterThanOrEqual(MIN_DELTA_E);
+    });
+  });
+});
+
 describe('text and control colours', () => {
   test.each(['text', 'textMuted', 'accent'] as const)(
     '%s is at least 4.5:1 on every panel background',
