@@ -1,8 +1,11 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { formChunk } from './formChunk';
 import { TripPanel } from './TripPanel';
+
+// Importing the panel starts the real form download; it is transformed once, here.
+beforeAll(() => formChunk.load(), 60_000);
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -17,7 +20,9 @@ test('the statement shows at once; the form arrives as a lazy chunk', async () =
   vi.spyOn(formChunk, 'load').mockImplementation(fakeForm);
   render(<TripPanel />);
   expect(screen.getByRole('button', { name: /Try Dallas, TX/ })).toBeInTheDocument();
+  expect(screen.getByTestId('form-skeleton')).toHaveAttribute('aria-hidden', 'true');
   expect(await screen.findByRole('form', { name: 'Trip' })).toBeInTheDocument();
+  expect(screen.queryByTestId('form-skeleton')).not.toBeInTheDocument();
 });
 
 test('a failed form download shows an error with a retry that loads it again', async () => {
