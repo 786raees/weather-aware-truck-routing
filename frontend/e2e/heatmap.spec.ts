@@ -501,6 +501,7 @@ test.describe('heatmap harness', () => {
   test('on a phone the long trip’s field shows beside its route lines, which thin out', async ({
     page,
   }) => {
+    test.slow(); // 9 s alone, over the 30 s default on a loaded shared machine
     await page.setViewportSize({ width: 360, height: 740 });
     await openHarness(page, 'long_trip');
     const zoom = await page.evaluate(() => window.__heatmapHarness?.controller.map.getZoom());
