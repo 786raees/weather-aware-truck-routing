@@ -19,12 +19,13 @@ test('a /places answer parses, without keys it does not know', () => {
   expect(ok({ ...denver, lat: 90, lon: -180 })).toBe(true);
 });
 
-test('out-of-range coordinates, a missing or empty field, or a wrong type are rejected', () => {
+test('out-of-range coordinates, an unknown time zone, a missing field or a wrong type are rejected', () => {
   expect(ok({ ...denver, lat: 90.001 })).toBe(false);
   expect(ok({ ...denver, lat: -90.001 })).toBe(false);
   expect(ok({ ...denver, lon: 180.001 })).toBe(false);
   expect(ok({ ...denver, lon: -180.001 })).toBe(false);
   expect(ok({ ...denver, timezone: '' })).toBe(false);
+  expect(ok({ ...denver, timezone: 'Mars/Olympus_Mons' })).toBe(false); // the form could not format it
   expect(ok({ ...denver, label: undefined })).toBe(false);
   expect(ok({ ...denver, lat: '39.74' })).toBe(false);
   expect(PlacesResponseSchema.safeParse({}).success).toBe(false);
