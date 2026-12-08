@@ -60,11 +60,6 @@ const ON_ROUTE = { lon: routeLon, lat: routeLat };
 
 const NEAR = 6; // RGB distance for "this colour", allowing for GPU rounding
 const FAR = 25; // RGB distance for "clearly not this colour"
-// STORY-12's darker risk palette puts a No Travel–Low colour mix within 21 of Moderate (Low
-// weight 0.83), and lets a neighbour's 4% blend weight at the edge of a cell's centre half
-// move a pixel 6.6 from the UNKNOWN hatch. Those two checks allow twice NEAR, which still
-// tells a mix from a drawn level and the hatch from a neighbour's hue (55 or more away).
-const PALETTE_NEAR = 2 * NEAR;
 
 /** Counts calls to the layer's setters and the map's layer/source changes, and requests. */
 async function spyOnMap(page: Page) {
@@ -342,8 +337,8 @@ test.describe('heatmap harness', () => {
       const label = `${cells.toFixed(3)} cells west, Low weight ${w.toFixed(2)}`;
       // The No Travel side may fall on one of its dots: between the two mixes.
       expect(distanceToMix(pixel, mix(noTravel), mix(dot)), label).toBeLessThan(NEAR);
-      expect(distance(pixel, overBackground('high')), label).toBeGreaterThan(PALETTE_NEAR);
-      expect(distance(pixel, overBackground('moderate')), label).toBeGreaterThan(PALETTE_NEAR);
+      expect(distance(pixel, overBackground('high')), label).toBeGreaterThan(FAR);
+      expect(distance(pixel, overBackground('moderate')), label).toBeGreaterThan(FAR);
     }
   });
 
@@ -357,9 +352,7 @@ test.describe('heatmap harness', () => {
     const gap = overBackground('unknown', tokens.mapLayer.hatchGapAlpha);
     const pixels = await screenshotPixels(page, await cellCentre(page, GAP, STEP));
     // Only the hatch's own two colours and their anti-aliased mix: no neighbour's hue.
-    for (const pixel of pixels) {
-      expect(distanceToMix(pixel, gap, stripe)).toBeLessThan(PALETTE_NEAR);
-    }
+    for (const pixel of pixels) expect(distanceToMix(pixel, gap, stripe)).toBeLessThan(NEAR);
     expect(pixels.some((p) => distance(p, stripe) < NEAR)).toBe(true);
     expect(pixels.some((p) => distance(p, gap) < NEAR)).toBe(true);
   });
