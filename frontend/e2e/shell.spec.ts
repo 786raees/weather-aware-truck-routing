@@ -207,7 +207,7 @@ test.describe('tablet panel and mobile sheet', () => {
         };
       });
       // The element hit at its centre is the element itself (or its content), once any sheet
-      // movement has settled.
+      // movement has settled. A radio's input is hidden inside its label, so there the label.
       await expect
         .poll(
           () =>
@@ -215,7 +215,8 @@ test.describe('tablet panel and mobile sheet', () => {
               const el = document.activeElement as HTMLElement;
               const r = el.getBoundingClientRect();
               const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-              return hit !== null && el.contains(hit);
+              const own = el.closest('label') ?? el;
+              return hit !== null && own.contains(hit);
             }),
           { message: `${focused.name} is visible when focused` },
         )

@@ -258,7 +258,7 @@ const underBar = (page: Page) =>
     const active = document.activeElement as HTMLElement | null;
     const bar = document.querySelector('[data-submit-bar]');
     if (!active || !bar || bar.contains(active)) return 0;
-    const control = active.closest('[data-field-control]') ?? active;
+    const control = active.closest('[data-field-control], label') ?? active;
     const box = control.getBoundingClientRect();
     const barBox = bar.getBoundingClientRect();
     return box.bottom > barBox.top && box.top < barBox.bottom ? box.bottom - barBox.top : 0;

@@ -82,7 +82,8 @@ export function TripForm({ onSubmit }: TripFormProps) {
     const target = event.target as HTMLElement;
     const bar = form.current?.querySelector('[data-submit-bar]');
     if (!bar || bar.contains(target)) return;
-    const control = target.closest<HTMLElement>('[data-field-control]') ?? target;
+    // A radio's input is hidden inside its label: the label is what shows the focus.
+    const control = target.closest<HTMLElement>('[data-field-control], label') ?? target;
     if (control.getBoundingClientRect().bottom > bar.getBoundingClientRect().top)
       control.scrollIntoView({ block: 'nearest' });
   };
