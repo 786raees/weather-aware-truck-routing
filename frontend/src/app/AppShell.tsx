@@ -40,7 +40,7 @@ export function AppShell({ brand, main, footer, map, timeline }: AppShellProps) 
     if (layout !== 'tablet' || !frame || !map) return;
     const observer = new ResizeObserver(() => {
       const bottom = frame.getBoundingClientRect().bottom - map.getBoundingClientRect().top;
-      const next = overlayInset(map.clientWidth, bottom);
+      const next = overlayInset(map.clientWidth, map.clientHeight, bottom);
       setOverlay((prev) => (prev.top === next.top && prev.left === next.left ? prev : next));
     });
     observer.observe(frame);
