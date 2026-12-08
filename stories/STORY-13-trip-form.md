@@ -2,6 +2,7 @@
 
 | | |
 |---|---|
+| Status | Done — merged to main in 6ade2aa before the round-4 review (user decision) |
 | Branch | `story/STORY-13-trip-form` |
 | Depends on | STORY-07, STORY-12 |
 | External prerequisites | None for AC 1–13 (MSW serves recorded `/places` fixtures). AC 14 needs `GEOAPIFY_API_KEY` on the deployed app. |
