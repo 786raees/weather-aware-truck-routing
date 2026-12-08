@@ -2,7 +2,15 @@
  * Layouts are chosen by `data-layout` (set from useLayout, whose breakpoints are tokens), so
  * no pixel media query lives here. Grid areas: panel, map, timeline.
  */
+/* The room the panel keeps at its bottom for the trip form's sticky Find routes bar, so a
+   focused control is scrolled clear of it (WCAG 2.4.11): its 44 px button and one-line
+   reason, 12 px padding each side, an 8 px gap and its hairline, plus 8 px of air. */
 .shell {
+  --panel-bar-room: calc(
+    var(--size-target) + var(--font-size-xs) * var(--line-height-base) + var(--space-3) * 2 +
+      var(--space-2) * 2 + var(--border-width-hairline)
+  );
+
   position: relative;
   display: grid;
   height: 100vh;
@@ -110,6 +118,7 @@
   inset: 0;
   z-index: var(--z-sheet);
   overflow-y: auto;
+  scroll-padding-block-end: var(--panel-bar-room);
   overscroll-behavior: contain;
   scroll-snap-type: y mandatory;
   scroll-behavior: smooth;
@@ -173,6 +182,7 @@
   min-height: 0;
   overflow-y: auto;
   padding: var(--space-6) var(--space-5);
+  scroll-padding-block-end: var(--panel-bar-room);
 }
 
 .main:focus-visible {

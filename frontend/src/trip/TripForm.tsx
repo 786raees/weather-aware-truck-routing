@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FocusEvent, type FormEvent } from 'react';
 import { Button, I18nProvider } from 'react-aria-components';
 import { useAnnounce } from '../app/announce';
 import { DepartureField } from './DepartureField';
@@ -70,6 +70,17 @@ export function TripForm({ onSubmit }: TripFormProps) {
     if (blocked > 0) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [blocked]);
 
+  // The panel scrollers keep room for the sticky Find routes bar (scroll-padding), but a
+  // focused control can still end up under it where nothing scrolls on focus (WCAG 2.4.11).
+  const keepClearOfBar = (event: FocusEvent<HTMLFormElement>) => {
+    const target = event.target as HTMLElement;
+    const bar = form.current?.querySelector('[data-submit-bar]');
+    if (!bar || bar.contains(target)) return;
+    const control = target.closest<HTMLElement>('[data-field-control]') ?? target;
+    if (control.getBoundingClientRect().bottom > bar.getBoundingClientRect().top)
+      control.scrollIntoView({ block: 'nearest' });
+  };
+
   // Memoised: a new element each render would re-render the (memoised) destination field.
   const swapButton = useMemo(
     () => (
@@ -84,7 +95,14 @@ export function TripForm({ onSubmit }: TripFormProps) {
   return (
     // US English throughout: dates, times and numbers read the same for every visitor.
     <I18nProvider locale="en-US">
-      <form ref={form} className={styles.form} aria-label="Trip" noValidate onSubmit={submit}>
+      <form
+        ref={form}
+        className={styles.form}
+        aria-label="Trip"
+        noValidate
+        onSubmit={submit}
+        onFocus={keepClearOfBar}
+      >
         <PlaceCombobox field="origin" label="Origin" error={originError} />
         <PlaceCombobox
           field="destination"

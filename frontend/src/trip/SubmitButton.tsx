@@ -13,7 +13,7 @@ export const SubmitButton = memo(function SubmitButton({
 }) {
   const reasonId = useId();
   return (
-    <div className={styles.submitArea}>
+    <div className={styles.submitArea} data-submit-bar>
       <button
         type="submit"
         className={styles.submit}

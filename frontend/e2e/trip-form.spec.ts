@@ -207,6 +207,52 @@ test('mobile: 44 px targets and a numeric keyboard for the weight', async ({ pag
   expect(originBox && formBox && originBox.width).toBeGreaterThan((formBox?.width ?? 0) - 30);
 });
 
+/** How far the focused control reaches under the Find routes bar, in px (0: clear of it). */
+const underBar = (page: Page) =>
+  page.evaluate(() => {
+    const active = document.activeElement as HTMLElement | null;
+    const bar = document.querySelector('[data-submit-bar]');
+    if (!active || !bar || bar.contains(active)) return 0;
+    const control = active.closest('[data-field-control]') ?? active;
+    const box = control.getBoundingClientRect();
+    const barBox = bar.getBoundingClientRect();
+    return box.bottom > barBox.top && box.top < barBox.bottom ? box.bottom - barBox.top : 0;
+  });
+
+for (const viewport of [
+  { width: 1280, height: 720 },
+  { width: 1024, height: 768 },
+  { width: 360, height: 640 },
+  { width: 360, height: 800 },
+]) {
+  test(`no focused control is hidden by the Find routes bar at ${viewport.width}×${viewport.height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await stubPlaces(page);
+    await openApp(page);
+    await page.getByRole('button', { name: /Try Dallas, TX/ }).click(); // every control shows
+    await origin(page).focus();
+    const visited: string[] = [];
+    for (;;) {
+      const inForm = await page.evaluate(
+        () => document.activeElement?.closest('form[aria-label="Trip"]') !== null,
+      );
+      if (!inForm) break;
+      const name = await page.evaluate(() => {
+        const active = document.activeElement as HTMLElement;
+        return active.getAttribute('aria-label') ?? active.textContent ?? active.tagName;
+      });
+      visited.push(name);
+      // The sheet scrolls smoothly on mobile: wait for it to settle.
+      await expect.poll(() => underBar(page), { message: name }).toBe(0);
+      await page.keyboard.press('Tab');
+    }
+    // Origin, Swap, Destination, 3 date and 3 time segments, Now, load, interval, Find routes.
+    expect(visited.length).toBeGreaterThanOrEqual(13);
+  });
+}
+
 test.describe('suggestion list motion', () => {
   test('opens within the 120 ms token', async ({ page }) => {
     await stubPlaces(page);
