@@ -55,7 +55,9 @@ export { expect };
 export async function openApp(page: Page): Promise<void> {
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Weather-Aware Truck Routing');
-  await expect(page.getByText('Loading map')).toBeHidden();
+  // The cover may last STYLE_TIMEOUT_MS after the style, the staged reveal, then
+  // READY_FALLBACK_MS: the same budget as the "tiles hang" test in shell.spec.ts.
+  await expect(page.getByText('Loading map')).toBeHidden({ timeout: 10_000 + 1_500 + 5_000 });
 }
 
 /** axe-core scan for WCAG 2.1 A/AA (plus 2.2 target size) and best practices. */
