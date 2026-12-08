@@ -133,32 +133,29 @@ confidence when any route has more than 10.0% of its miles Unknown. The details 
 
 ```mermaid
 flowchart LR
-  subgraph B["Browser · React 19 SPA"]
-    F["Trip form<br/>React Aria · zustand"]
-    M["MapLibre GL map<br/>+ WebGL2 heatmap layer"]
-    W["Web Worker<br/>decode · triangulate"]
-  end
-  subgraph V["Vercel · one origin"]
-    S["Static SPA<br/>(Vite build)"]
-    subgraph D["Django REST API · /api/v1"]
-      direction TB
-      VW["Views + serializers"] --> SV["Services"]
-      SV --> DM["Domain, pure<br/>risk · ETA · ranking"]
-      SV --> CL["Clients"]
-    end
-  end
-  S --> B
-  F -- "GET /places" --> VW
-  F -. "POST /routes · /assessments · /heatmap<br/>(search flow, STORY-14)" .-> VW
-  VW -. "heatmap typed arrays" .-> W --> M
-  CL --> G["Geoapify<br/>place search"]
-  CL --> T["TomTom<br/>truck routing"]
-  CL --> O["Open-Meteo<br/>hourly forecast"]
+  UI["<b>React 19 SPA</b><br/>trip form · MapLibre map<br/>WebGL2 heatmap layer"]
+  API["<b>Django REST API</b><br/>/api/v1 · same origin<br/>views → services → domain"]
+  G["<b>Geoapify</b><br/>place search"]
+  T["<b>TomTom</b><br/>truck routing"]
+  O["<b>Open-Meteo</b><br/>hourly forecast"]
+  UI -- "GET /places" --> API
+  UI -. "POST /routes, /assessments, /heatmap" .-> API
+  API --> G
+  API --> T
+  API --> O
+  classDef app fill:#ffffff,stroke:#2b5a85,stroke-width:1.5px,color:#161b22
+  classDef ext fill:#f4f5f7,stroke:#7b8490,color:#161b22
+  class UI,API app
+  class G,T,O ext
 ```
 
-The browser holds the route set and sends it back for re-scoring, so a load or interval change
-never calls TomTom again (its terms forbid shared caching). Dotted edges are built on the API
-side and wired into the app by the next stories.
+The API keeps its layers apart: views and serializers validate, services orchestrate, the
+pure domain package classifies, samples and ranks (no I/O, 100% branch coverage), and one
+client per upstream owns timeouts, retries and caching. The browser holds the route set and
+sends it back for re-scoring, so a load or interval change never calls TomTom again (its terms
+forbid shared caching); the heatmap arrives as base64 typed arrays that a Web Worker decodes
+for the WebGL2 layer. The dotted edge is built on the API side and wired into the app by the
+search flow (STORY-14).
 
 ## Roadmap
 
