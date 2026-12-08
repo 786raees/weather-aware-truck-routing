@@ -107,11 +107,14 @@ export const DepartureField = memo(function DepartureField({
           </div>
         </TimeField>
       </div>
+      {/* The day first, kept whole, so it never ends a line on its own. */}
       <p id={ids.helper} className={styles.helper}>
+        {departure.date && (
+          <span className={styles.nowrap}>{relativeDay(departure.date, nowMs, zone)} · </span>
+        )}
         {hasOrigin
-          ? `${name}, the origin's time zone`
-          : `${name}, your time zone until you choose an origin`}
-        {departure.date && ` · ${relativeDay(departure.date, nowMs, zone)}`}.
+          ? `${name}, the origin's time zone.`
+          : `${name}, your time zone until you choose an origin.`}
       </p>
       {note && (
         <p id={ids.note} className={styles.note}>

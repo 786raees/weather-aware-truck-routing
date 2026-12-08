@@ -70,6 +70,8 @@ const timeText = () => {
   const zone = form().getByText(/^[A-Z]{3}$/).textContent;
   return `${time.replace(/[\u2066-\u2069]/g, '').replace(/\u202f/g, ' ')} ${zone}`;
 };
+// The departure's helper: the day (kept whole on its line), then the zone.
+const zoneHelper = () => form().getByText(/time zone/).textContent;
 const describedBy = (element: HTMLElement) =>
   (element.getAttribute('aria-describedby') ?? '')
     .split(' ')
@@ -348,9 +350,7 @@ describe('departure', () => {
     const { user } = await setup();
     expect(timeText()).toBe('08:00 AM CST');
     expect(screen.getByRole('group', { name: 'Departure date' })).toHaveTextContent('12/08/2026');
-    expect(
-      form().getByText('Central Time, your time zone until you choose an origin · Today.'),
-    ).toBeInTheDocument();
+    expect(zoneHelper()).toBe('Today · Central Time, your time zone until you choose an origin.');
 
     act(() => useTripForm.getState().setTime(new Time(13, 45)));
     expect(timeText()).toBe('01:45 PM CST');
@@ -368,7 +368,7 @@ describe('departure', () => {
     act(() => useTripForm.getState().setTime(new Time(8, 0)));
 
     expect(timeText()).toBe('08:00 AM MST');
-    expect(form().getByText("Mountain Time, the origin's time zone · Today.")).toBeInTheDocument();
+    expect(zoneHelper()).toBe("Today · Mountain Time, the origin's time zone.");
     await user.click(submit());
     expect(onSubmit).toHaveBeenLastCalledWith(
       expect.objectContaining({
