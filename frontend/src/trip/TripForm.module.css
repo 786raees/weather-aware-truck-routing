@@ -390,15 +390,25 @@
   cursor: pointer;
 }
 
-/* The visible chip is small; the hit area is the full 44 px target (PRD 3.3). */
+/* The visible chip is small; the hit area is the full 44 px target (PRD 3.3), laid over
+   empty space only, never over a field: Swap and Now reach up into the gap above their label
+   line, and Retry down into the gap below its message. */
 .textAction::before,
 .inlineAction::before {
   content: '';
   position: absolute;
-  inset: 50% auto auto 50%;
+  left: 50%;
   width: max(100%, var(--size-target));
   height: var(--size-target);
-  transform: translate(-50%, -50%);
+  transform: translateX(-50%);
+}
+
+.textAction::before {
+  bottom: calc(var(--border-width-strong) * -1);
+}
+
+.inlineAction::before {
+  top: calc(var(--border-width-strong) * -1);
 }
 
 .textAction[data-hovered],
@@ -409,6 +419,11 @@
 
 .inlineAction {
   flex: none;
+}
+
+/* As Swap and Now: the chip's padding hangs past the field's edge, so its text lines up. */
+.messageRow .inlineAction {
+  margin-right: calc(var(--space-2) * -1);
 }
 
 .actionIcon {

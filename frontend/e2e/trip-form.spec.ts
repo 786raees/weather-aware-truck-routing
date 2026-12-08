@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { axeViolations, expect, openApp, test } from './helpers.ts';
 
@@ -188,7 +188,31 @@ test('a geocoder failure shows the inline message and a reachable retry', async 
   await expect(page.getByRole('option', { name: 'Dallas, TX' })).toBeVisible();
 });
 
-test('mobile: 44 px targets and a numeric keyboard for the weight', async ({ page }) => {
+/** The span of points around `target`'s centre that hit it (elementFromPoint), in px. */
+const hitArea = (target: Locator) =>
+  target.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const hits = (x: number, y: number) => {
+      const found = document.elementFromPoint(x, y);
+      return found !== null && element.contains(found);
+    };
+    const x = box.left + box.width / 2;
+    let top = box.top + box.height / 2;
+    let bottom = top;
+    while (hits(x, top - 1)) top -= 1;
+    while (hits(x, bottom + 1)) bottom += 1;
+    const y = (top + bottom) / 2;
+    let left = x;
+    let right = x;
+    while (hits(left - 1, y)) left -= 1;
+    while (hits(right + 1, y)) right += 1;
+    return { width: right - left + 1, height: bottom - top + 1 };
+  });
+
+test('mobile: 44 px targets and a numeric keyboard for the weight', async ({
+  page,
+  consoleWatch,
+}) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await stubPlaces(page);
   await openApp(page);
@@ -205,6 +229,27 @@ test('mobile: 44 px targets and a numeric keyboard for the weight', async ({ pag
   const formBox = await form.boundingBox();
   const originBox = await origin(page).boundingBox();
   expect(originBox && formBox && originBox.width).toBeGreaterThan((formBox?.width ?? 0) - 30);
+
+  // The small text actions: 44 px of the page answers to each, not only its box.
+  const swap = page.getByRole('button', { name: 'Swap origin and destination' });
+  const now = page.getByRole('button', { name: 'Now' });
+  const retry = page.getByRole('button', { name: 'Retry' });
+  consoleWatch.allow(/status of 503/);
+  await page.route('**/api/v1/places?*', (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { code: 'upstream_unavailable', message: 'x' } }),
+    }),
+  );
+  await origin(page).fill('dall');
+  await expect(retry).toBeVisible();
+  for (const action of [swap, now, retry]) {
+    await action.scrollIntoViewIfNeeded();
+    const area = await hitArea(action);
+    expect(area.width, await action.innerText()).toBeGreaterThanOrEqual(44);
+    expect(area.height, await action.innerText()).toBeGreaterThanOrEqual(44);
+  }
 });
 
 /** How far the focused control reaches under the Find routes bar, in px (0: clear of it). */
