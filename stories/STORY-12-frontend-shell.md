@@ -2,6 +2,7 @@
 
 | | |
 |---|---|
+| Status | Done — merged to main in f2f20b9 |
 | Branch | `story/STORY-12-frontend-shell` |
 | Depends on | STORY-11 |
 | External prerequisites | None |

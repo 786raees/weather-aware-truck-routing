@@ -39,7 +39,7 @@ says "Hobby", it now means the Vercel Hobby deployment.
 | [STORY-09](STORY-09-assessments-api.md) | Assessment service and `/assessments` | 05, 06, 08 | FR-02–FR-04, FR-07–FR-15, FR-24, NFR-P4, NFR-P5, NFR-R3 | TomTom key (AC 13) | Done |
 | [STORY-10](STORY-10-heatmap-api.md) | Heatmap backend `/heatmap` | 09 | FR-19, FR-20, FR-24, NFR-P4, NFR-P8, NFR-R5 | — | Done |
 | [STORY-11](STORY-11-heatmap-webgl-layer.md) | Heatmap WebGL2 layer | 10 | FR-19, NFR-P1, NFR-P2, NFR-P8, §3.5 | — | Done |
-| [STORY-12](STORY-12-frontend-shell.md) | Frontend shell, tokens, empty state | 11 | §3.3, §3.4, §3.5, §4.2 S1/S11, §4.4, FR-24, NFR-P7 | — | In review |
+| [STORY-12](STORY-12-frontend-shell.md) | Frontend shell, tokens, empty state | 11 | §3.3, §3.4, §3.5, §4.2 S1/S11, §4.4, FR-24, NFR-P7 | — | Done |
 | [STORY-13](STORY-13-trip-form.md) | Trip form | 07, 12 | FR-01–FR-04, §4.2 S2, NFR-P9 | Geoapify key (AC 14) | In review |
 | [STORY-14](STORY-14-search-flow.md) | Search flow: hooks, progress, cancellation | 10, 13 | FR-04, FR-05, FR-23, FR-24, NFR-P3, NFR-P4, §4.2 S3 | Both keys (AC 9) | Not started |
 | [STORY-15](STORY-15-map-results.md) | Map results: routes, checkpoints, labels | 14 | FR-08, FR-10, FR-16, FR-17, FR-18, NFR-P1, NFR-P2, §4.2 S4 | — | Not started |
